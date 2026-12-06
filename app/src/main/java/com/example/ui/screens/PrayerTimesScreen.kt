@@ -2,9 +2,14 @@ package com.example.ui.screens
 
 import android.Manifest
 import android.content.Context
+import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -28,8 +33,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -43,8 +52,9 @@ import com.example.ui.theme.IslamicGreenLight
 import com.example.ui.theme.IslamicGreenPrimary
 import kotlinx.coroutines.launch
 import java.util.Locale
-import java.util.TimeZone
+import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -57,29 +67,46 @@ fun PrayerTimesScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val settings by userPrefs.settings.collectAsState()
-    var gpsCity by remember { mutableStateOf<IslamicCity?>(null) }
+    var isDetectingGps by remember { mutableStateOf(false) }
 
-    val selectedCity = remember(settings.selectedCityId, gpsCity) {
-        gpsCity ?: PrayerTimeCalculator.predefinedCities.find { it.id == settings.selectedCityId }
-            ?: PrayerTimeCalculator.predefinedCities.first()
+    val selectedCity = remember(
+        settings.selectedCityId,
+        settings.useAutoLocation,
+        settings.autoLocationName,
+        settings.autoLocationLat,
+        settings.autoLocationLon
+    ) {
+        userPrefs.resolveActiveCity(settings)
     }
 
-    fun detectGpsLocation() {
+    val requestedMethod = remember(settings.calculationMethodId) {
+        PrayerCalculationMethod.fromId(settings.calculationMethodId)
+    }
+    val asrMadhab = remember(settings.asrMadhabId) {
+        AsrMadhab.fromId(settings.asrMadhabId)
+    }
+
+    fun detectGpsLocation(silent: Boolean = false) {
+        if (isDetectingGps) return
         scope.launch {
-            val loc = LocationHelper.requestFreshLocation(context)
-            if (loc != null) {
-                val tzOffsetHours = TimeZone.getDefault().getOffset(System.currentTimeMillis()) / (1000.0 * 3600.0)
-                gpsCity = IslamicCity(
-                    id = "gps_live",
-                    nameArabic = "موقعك الحالي (GPS)",
-                    country = String.format(Locale.US, "%.3f, %.3f", loc.latitude, loc.longitude),
-                    latitude = loc.latitude,
-                    longitude = loc.longitude,
-                    timezoneOffset = tzOffsetHours
-                )
-                Toast.makeText(context, "تم تحديث المواقيت والقبلة حسب موقعك الجغرافي 📍", Toast.LENGTH_SHORT).show()
-            } else {
-                Toast.makeText(context, "تعذر جلب إشارة GPS، تم الإبقاء على المدينة المختارة", Toast.LENGTH_SHORT).show()
+            isDetectingGps = true
+            val resolved = LocationHelper.detectAndResolveLocation(context)
+            isDetectingGps = false
+            if (resolved != null) {
+                userPrefs.saveAutoDetectedLocation(resolved)
+                if (!silent) {
+                    Toast.makeText(
+                        context,
+                        "تم تحديد موقعك: ${resolved.displayTitle} (${resolved.countryName}) 📍",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            } else if (!silent) {
+                Toast.makeText(
+                    context,
+                    "تعذر جلب إشارة GPS، يمكنك اختيار محافظتك من القائمة",
+                    Toast.LENGTH_SHORT
+                ).show()
             }
         }
     }
@@ -90,17 +117,29 @@ fun PrayerTimesScreen(
         val granted = perms[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
                 perms[Manifest.permission.ACCESS_COARSE_LOCATION] == true
         if (granted) {
-            detectGpsLocation()
+            detectGpsLocation(silent = false)
         } else {
-            Toast.makeText(context, "يمكنك اختيار مدينتك يدوياً من القائمة", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "يمكنك اختيار مدينتك أو محافظتك يدوياً من القائمة", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    // Automatically refresh GPS & city name on enter if auto-location is enabled and permission granted
+    LaunchedEffect(Unit) {
+        if (settings.useAutoLocation && LocationHelper.hasLocationPermission(context)) {
+            detectGpsLocation(silent = true)
         }
     }
 
     var showCityDialog by remember { mutableStateOf(false) }
+    var showMethodDialog by remember { mutableStateOf(false) }
     var notificationSentMessage by remember { mutableStateOf<String?>(null) }
 
-    val schedule = remember(selectedCity) {
-        PrayerTimeCalculator.calculateTimes(selectedCity)
+    val schedule = remember(selectedCity, requestedMethod, asrMadhab) {
+        PrayerTimeCalculator.calculateTimes(
+            city = selectedCity,
+            method = requestedMethod,
+            asrMadhab = asrMadhab
+        )
     }
 
     Scaffold(
@@ -127,7 +166,7 @@ fun PrayerTimesScreen(
                     IconButton(
                         onClick = {
                             if (LocationHelper.hasLocationPermission(context)) {
-                                detectGpsLocation()
+                                detectGpsLocation(silent = false)
                             } else {
                                 gpsPermissionLauncher.launch(
                                     arrayOf(
@@ -139,29 +178,35 @@ fun PrayerTimesScreen(
                         },
                         modifier = Modifier.testTag("prayer_gps_auto_btn")
                     ) {
-                        Icon(
-                            Icons.Filled.MyLocation,
-                            contentDescription = "تحديد المواقيت عبر GPS",
-                            tint = IslamicGreenPrimary
-                        )
+                        if (isDetectingGps) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                                color = IslamicGreenPrimary
+                            )
+                        } else {
+                            Icon(
+                                Icons.Filled.MyLocation,
+                                contentDescription = "تحديد المواقيت عبر GPS",
+                                tint = IslamicGreenPrimary
+                            )
+                        }
                     }
                     TextButton(
-                        onClick = {
-                            gpsCity = null
-                            showCityDialog = true
-                        },
+                        onClick = { showCityDialog = true },
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                         modifier = Modifier.testTag("select_city_button")
                     ) {
                         Icon(Icons.Filled.LocationOn, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(3.dp))
                         Text(
-                            text = if (selectedCity.id == "gps_live") "GPS" else selectedCity.nameArabic,
+                            text = selectedCity.nameArabic,
                             fontWeight = FontWeight.Bold,
                             fontSize = 12.sp,
                             maxLines = 1,
                             softWrap = false,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.widthIn(max = 110.dp)
                         )
                     }
                 },
@@ -213,7 +258,11 @@ fun PrayerTimesScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
-                                Icons.Filled.LocationOn,
+                                imageVector = if (settings.useAutoLocation && selectedCity.id == "gps_auto") {
+                                    Icons.Filled.MyLocation
+                                } else {
+                                    Icons.Filled.LocationOn
+                                },
                                 contentDescription = null,
                                 tint = IslamicGoldPrimary,
                                 modifier = Modifier.size(16.dp)
@@ -222,8 +271,35 @@ fun PrayerTimesScreen(
                             Text(
                                 text = "${selectedCity.nameArabic} - ${selectedCity.country}",
                                 color = Color(0xFFD1FAE5),
-                                fontSize = 13.sp
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold
                             )
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Surface(
+                            color = Color.White.copy(alpha = 0.14f),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.clickable { showMethodDialog = true }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    Icons.Filled.Tune,
+                                    contentDescription = null,
+                                    tint = IslamicGoldPrimary,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text(
+                                    text = "${schedule.effectiveMethod.titleArabic} • ${if (asrMadhab == AsrMadhab.HANAFI) "عصر حنفي" else "عصر الجمهور"}",
+                                    color = Color.White.copy(alpha = 0.92f),
+                                    fontSize = 11.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                         Spacer(modifier = Modifier.height(12.dp))
                         FilledTonalButton(
@@ -615,46 +691,47 @@ fun PrayerTimesScreen(
                 }
             }
 
-            // Qibla Compass Section
+            // Interactive Live Qibla Compass Section
             item {
                 Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = "اتجاه القبلة نحو الكعبة المشرفة",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp,
-                    color = MaterialTheme.colorScheme.primary
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "بوصلة القبلة التفاعلية الحية",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 18.sp,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Surface(
+                        color = IslamicGreenLight,
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text(
+                            text = "${String.format(Locale.US, "%.1f", schedule.qiblaAngle)}°",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp,
+                            color = IslamicGreenPrimary,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                }
                 Spacer(modifier = Modifier.height(8.dp))
 
                 Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("interactive_qibla_card"),
+                    shape = RoundedCornerShape(22.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(20.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            text = "زاوية القبلة: ${String.format(Locale.US, "%.1f", schedule.qiblaAngle)}° من الشمال",
-                            fontWeight = FontWeight.SemiBold,
-                            color = IslamicGoldPrimary,
-                            fontSize = 16.sp
-                        )
-                        Spacer(modifier = Modifier.height(16.dp))
-
-                        QiblaCompassView(qiblaAngle = schedule.qiblaAngle)
-
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text(
-                            text = "وجّه هاتفك نحو السهم الذهبي للتوجه إلى المسجد الحرام",
-                            fontSize = 13.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center
-                        )
-                    }
+                    InteractiveQiblaCompass(
+                        qiblaAngle = schedule.qiblaAngle,
+                        latitude = selectedCity.latitude,
+                        longitude = selectedCity.longitude
+                    )
                 }
             }
 
@@ -829,132 +906,704 @@ fun PrayerTimesScreen(
     }
 
     if (showCityDialog) {
-        AlertDialog(
-            onDismissRequest = { showCityDialog = false },
-            title = {
-                Text("اختر مدينتك لمواقيت الصلاة", fontWeight = FontWeight.Bold)
-            },
-            text = {
-                LazyColumn(modifier = Modifier.heightIn(max = 350.dp)) {
-                    items(PrayerTimeCalculator.predefinedCities.size) { index ->
-                        val city = PrayerTimeCalculator.predefinedCities[index]
-                        val isSelected = city.id == selectedCity.id
-                        ListItem(
-                            headlineContent = {
-                                Text(
-                                    text = city.nameArabic,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                    color = if (isSelected) IslamicGreenPrimary else MaterialTheme.colorScheme.onSurface
-                                )
-                            },
-                            supportingContent = {
-                                Text(city.country)
-                            },
-                            trailingContent = {
-                                if (isSelected) {
-                                    Icon(Icons.Filled.Check, contentDescription = null, tint = IslamicGreenPrimary)
-                                }
-                            },
-                            modifier = Modifier
-                                .clickable {
-                                    userPrefs.setSelectedCity(city.id)
-                                    showCityDialog = false
-                                }
-                                .padding(vertical = 2.dp)
+        CitySearchPickerDialog(
+            selectedCity = selectedCity,
+            useAutoLocation = settings.useAutoLocation,
+            isDetectingGps = isDetectingGps,
+            onRequestAutoGps = {
+                showCityDialog = false
+                if (LocationHelper.hasLocationPermission(context)) {
+                    detectGpsLocation(silent = false)
+                } else {
+                    gpsPermissionLauncher.launch(
+                        arrayOf(
+                            Manifest.permission.ACCESS_FINE_LOCATION,
+                            Manifest.permission.ACCESS_COARSE_LOCATION
                         )
-                    }
+                    )
                 }
             },
-            confirmButton = {
-                TextButton(onClick = { showCityDialog = false }) {
-                    Text("إغلاق")
-                }
-            }
+            onSelectCity = { city ->
+                userPrefs.setSelectedCity(city.id)
+                showCityDialog = false
+                Toast.makeText(context, "تم ضبط المدينة: ${city.nameArabic}", Toast.LENGTH_SHORT).show()
+            },
+            onDismiss = { showCityDialog = false }
+        )
+    }
+
+    if (showMethodDialog) {
+        CalculationMethodDialog(
+            selectedMethod = requestedMethod,
+            effectiveMethod = schedule.effectiveMethod,
+            selectedAsrMadhab = asrMadhab,
+            onSelectMethod = { userPrefs.setCalculationMethod(it.id) },
+            onSelectAsrMadhab = { userPrefs.setAsrMadhab(it.id) },
+            onDismiss = { showMethodDialog = false }
         )
     }
 }
 
 @Composable
-fun QiblaCompassView(qiblaAngle: Float) {
-    val animatedAngle by animateFloatAsState(
-        targetValue = qiblaAngle,
-        animationSpec = tween(durationMillis = 800),
-        label = "qibla_rotation"
+fun InteractiveQiblaCompass(
+    qiblaAngle: Float,
+    latitude: Double,
+    longitude: Double
+) {
+    val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    val compass = rememberCompassState(latitude = latitude, longitude = longitude)
+
+    val isLive = compass.hasCompassSensor && compass.isReceivingData
+    val signedDelta = remember(compass.azimuthDegrees, qiblaAngle, isLive) {
+        if (isLive) CompassMath.shortestAngleDelta(compass.azimuthDegrees, qiblaAngle) else 0f
+    }
+    val isAligned = isLive && CompassMath.isAligned(compass.azimuthDegrees, qiblaAngle, toleranceDeg = 5f)
+
+    // Continuous unwrapped dial rotation to avoid 359 -> 0 snap
+    var continuousDialRotation by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(compass.azimuthDegrees, isLive) {
+        if (isLive) {
+            val target = -compass.azimuthDegrees
+            val curNorm = CompassMath.normalizeDegrees(continuousDialRotation)
+            val targetNorm = CompassMath.normalizeDegrees(target)
+            continuousDialRotation += CompassMath.shortestAngleDelta(curNorm, targetNorm)
+        } else {
+            continuousDialRotation = 0f
+        }
+    }
+
+    val animatedDialRotation by animateFloatAsState(
+        targetValue = continuousDialRotation,
+        animationSpec = tween(durationMillis = 120),
+        label = "qibla_dial_rotation"
     )
 
-    Box(
+    val bezelColor by animateColorAsState(
+        targetValue = if (isAligned) Color(0xFF10B981) else IslamicGoldPrimary,
+        animationSpec = tween(durationMillis = 250),
+        label = "qibla_bezel_color"
+    )
+
+    // One-shot haptic pulse whenever user aligns with the Kaaba
+    var wasAligned by remember { mutableStateOf(false) }
+    LaunchedEffect(isAligned) {
+        if (isAligned && !wasAligned) {
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    val vm = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
+                    vm?.defaultVibrator?.vibrate(
+                        VibrationEffect.createOneShot(45L, VibrationEffect.DEFAULT_AMPLITUDE)
+                    )
+                } else {
+                    @Suppress("DEPRECATION")
+                    val vibrator = context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        vibrator?.vibrate(VibrationEffect.createOneShot(45L, VibrationEffect.DEFAULT_AMPLITUDE))
+                    } else {
+                        @Suppress("DEPRECATION")
+                        vibrator?.vibrate(45L)
+                    }
+                }
+            } catch (_: Exception) {}
+        }
+        wasAligned = isAligned
+    }
+
+    Column(
         modifier = Modifier
-            .size(200.dp)
-            .clip(CircleShape)
-            .background(Color(0xFFF1EDE4))
-            .border(3.dp, IslamicGoldPrimary, CircleShape),
-        contentAlignment = Alignment.Center
+            .fillMaxWidth()
+            .padding(20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Canvas(modifier = Modifier.fillMaxSize().padding(16.dp)) {
-            val center = Offset(size.width / 2f, size.height / 2f)
-            val radius = size.width / 2f
+        // Alignment Status Pill
+        val statusBg = when {
+            !compass.hasCompassSensor -> Color(0xFFFEF3C7)
+            isAligned -> Color(0xFFDCFCE7)
+            else -> IslamicGreenLight
+        }
+        val statusFg = when {
+            !compass.hasCompassSensor -> Color(0xFF92400E)
+            isAligned -> Color(0xFF047857)
+            else -> IslamicGreenPrimary
+        }
+        val statusText = when {
+            !compass.hasCompassSensor -> "حساس البوصلة غير متوفر — زاوية القبلة ${String.format(Locale.US, "%.1f", qiblaAngle)}°"
+            !compass.isReceivingData -> "حرّك الهاتف أفقياً لتنشيط البوصلة الحية..."
+            isAligned -> "أنت الآن باتجاه القبلة الصحيح ✓"
+            signedDelta > 0f -> "أدر الهاتف لليمين بمقدار ${abs(signedDelta).roundToInt()}° ↻"
+            else -> "أدر الهاتف لليسار بمقدار ${abs(signedDelta).roundToInt()}° ↺"
+        }
 
-            // Draw 4 cardinal ticks (North, East, South, West)
-            for (i in 0 until 360 step 30) {
-                val rad = Math.toRadians(i.toDouble())
-                val isCardinal = i % 90 == 0
-                val tickLength = if (isCardinal) 12f else 6f
-                val startX = (center.x + (radius - tickLength) * sin(rad)).toFloat()
-                val startY = (center.y - (radius - tickLength) * cos(rad)).toFloat()
-                val endX = (center.x + radius * sin(rad)).toFloat()
-                val endY = (center.y - radius * cos(rad)).toFloat()
-
-                drawLine(
-                    color = if (i == 0) Color(0xFFDC2626) else Color(0xFF888888),
-                    start = Offset(startX, startY),
-                    end = Offset(endX, endY),
-                    strokeWidth = if (isCardinal) 3f else 1.5f
+        Surface(
+            color = statusBg,
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.testTag("qibla_status_pill")
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = when {
+                        !compass.hasCompassSensor -> Icons.Filled.Info
+                        isAligned -> Icons.Filled.CheckCircle
+                        else -> Icons.Filled.Explore
+                    },
+                    contentDescription = null,
+                    tint = statusFg,
+                    modifier = Modifier.size(18.dp)
                 )
-            }
-
-            // Draw Needle pointing to Qibla
-            rotate(animatedAngle, pivot = center) {
-                // Golden Qibla pointer towards top
-                val arrowPath = Path().apply {
-                    moveTo(center.x, center.y - radius + 20f)
-                    lineTo(center.x - 14f, center.y)
-                    lineTo(center.x, center.y - 8f)
-                    lineTo(center.x + 14f, center.y)
-                    close()
-                }
-                drawPath(path = arrowPath, color = IslamicGoldPrimary)
-
-                // South needle tail
-                val tailPath = Path().apply {
-                    moveTo(center.x, center.y + radius - 20f)
-                    lineTo(center.x - 10f, center.y)
-                    lineTo(center.x, center.y + 6f)
-                    lineTo(center.x + 10f, center.y)
-                    close()
-                }
-                drawPath(path = tailPath, color = Color(0xFF6B7280))
-
-                // Center pin
-                drawCircle(color = Color.White, radius = 9f, center = center)
-                drawCircle(color = IslamicGreenPrimary, radius = 5f, center = center)
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = statusText,
+                    fontWeight = FontWeight.Bold,
+                    color = statusFg,
+                    fontSize = 13.sp,
+                    textAlign = TextAlign.Center
+                )
             }
         }
 
-        // Kaaba Icon indicator at the top
-        Surface(
+        Spacer(modifier = Modifier.height(16.dp))
+
+        // Fixed phone-top indicator triangle
+        Icon(
+            imageVector = Icons.Filled.ArrowDropDown,
+            contentDescription = "اتجاه الهاتف",
+            tint = if (isAligned) Color(0xFF10B981) else IslamicGreenPrimary,
+            modifier = Modifier.size(28.dp)
+        )
+
+        // Live Rotating Compass Dial
+        Box(
             modifier = Modifier
-                .align(Alignment.TopCenter)
-                .offset(y = 8.dp),
-            shape = RoundedCornerShape(4.dp),
-            color = IslamicGreenPrimary
+                .size(236.dp)
+                .clip(CircleShape)
+                .background(
+                    if (isAligned) Color(0xFFECFDF5) else Color(0xFFF6F2E9)
+                )
+                .border(
+                    width = if (isAligned) 5.dp else 3.dp,
+                    color = bezelColor,
+                    shape = CircleShape
+                )
+                .testTag("qibla_compass_dial"),
+            contentAlignment = Alignment.Center
         ) {
+            Canvas(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(14.dp)
+            ) {
+                val center = Offset(size.width / 2f, size.height / 2f)
+                val radius = size.minDimension / 2f
+
+                // Outer guide ring
+                drawCircle(
+                    color = bezelColor.copy(alpha = 0.22f),
+                    radius = radius,
+                    center = center,
+                    style = Stroke(width = 2.5f)
+                )
+                drawCircle(
+                    color = bezelColor.copy(alpha = 0.14f),
+                    radius = radius * 0.68f,
+                    center = center,
+                    style = Stroke(width = 1.5f)
+                )
+
+                // Everything inside this rotate block spins with the phone's live heading
+                rotate(degrees = animatedDialRotation, pivot = center) {
+                    // Degree ticks every 5 degrees
+                    for (deg in 0 until 360 step 5) {
+                        val rad = Math.toRadians(deg.toDouble())
+                        val isCardinal = deg % 90 == 0
+                        val isMajor = deg % 30 == 0
+                        val tickLen = when {
+                            isCardinal -> 18f
+                            isMajor -> 12f
+                            else -> 6f
+                        }
+                        val startX = (center.x + (radius - tickLen) * sin(rad)).toFloat()
+                        val startY = (center.y - (radius - tickLen) * cos(rad)).toFloat()
+                        val endX = (center.x + radius * sin(rad)).toFloat()
+                        val endY = (center.y - radius * cos(rad)).toFloat()
+
+                        drawLine(
+                            color = when {
+                                deg == 0 -> Color(0xFFDC2626) // True North Red
+                                isCardinal -> Color(0xFF1F2937)
+                                isMajor -> Color(0xFF6B7280)
+                                else -> Color(0xFF9CA3AF).copy(alpha = 0.6f)
+                            },
+                            start = Offset(startX, startY),
+                            end = Offset(endX, endY),
+                            strokeWidth = when {
+                                deg == 0 -> 5f
+                                isCardinal -> 3.5f
+                                isMajor -> 2f
+                                else -> 1f
+                            },
+                            cap = StrokeCap.Round
+                        )
+                    }
+
+                    // Red North triangle marker
+                    val northPath = Path().apply {
+                        moveTo(center.x, center.y - radius + 22f)
+                        lineTo(center.x - 7f, center.y - radius + 34f)
+                        lineTo(center.x + 7f, center.y - radius + 34f)
+                        close()
+                    }
+                    drawPath(path = northPath, color = Color(0xFFDC2626))
+
+                    // Qibla pointer rotated to exact qiblaAngle from North
+                    rotate(degrees = qiblaAngle, pivot = center) {
+                        val pointerColor = if (isAligned) Color(0xFF059669) else IslamicGoldPrimary
+
+                        // Glowing halo line towards Kaaba
+                        drawLine(
+                            color = pointerColor.copy(alpha = 0.35f),
+                            start = center,
+                            end = Offset(center.x, center.y - radius + 20f),
+                            strokeWidth = 10f,
+                            cap = StrokeCap.Round
+                        )
+
+                        // Golden/Emerald Kaaba arrow
+                        val arrowPath = Path().apply {
+                            moveTo(center.x, center.y - radius + 14f)
+                            lineTo(center.x - 16f, center.y + 4f)
+                            lineTo(center.x, center.y - 10f)
+                            lineTo(center.x + 16f, center.y + 4f)
+                            close()
+                        }
+                        drawPath(path = arrowPath, color = pointerColor)
+
+                        // Kaaba miniature cube icon near arrow tip
+                        val cubeSize = 18f
+                        drawRect(
+                            color = Color(0xFF111827),
+                            topLeft = Offset(center.x - cubeSize / 2f, center.y - radius + 36f),
+                            size = androidx.compose.ui.geometry.Size(cubeSize, cubeSize)
+                        )
+                        drawLine(
+                            color = IslamicGoldPrimary,
+                            start = Offset(center.x - cubeSize / 2f, center.y - radius + 42f),
+                            end = Offset(center.x + cubeSize / 2f, center.y - radius + 42f),
+                            strokeWidth = 2.5f
+                        )
+
+                        // Subtle counterweight tail
+                        val tailPath = Path().apply {
+                            moveTo(center.x, center.y + radius * 0.45f)
+                            lineTo(center.x - 8f, center.y)
+                            lineTo(center.x + 8f, center.y)
+                            close()
+                        }
+                        drawPath(path = tailPath, color = Color(0xFF9CA3AF).copy(alpha = 0.65f))
+                    }
+                }
+
+                // Center hub
+                drawCircle(color = Color.White, radius = 14f, center = center)
+                drawCircle(color = bezelColor, radius = 8f, center = center)
+            }
+
+            // Live Center Kaaba / Aligned Badge
+            if (isAligned) {
+                Surface(
+                    shape = CircleShape,
+                    color = Color(0xFF10B981),
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            Icons.Filled.Check,
+                            contentDescription = "اتجاه القبلة صحيح",
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        // Live Telemetry Row (Current Heading vs Qibla Bearing)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = "اتجاه هاتفك الآن",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = if (isLive) "${compass.azimuthDegrees.roundToInt()}°" else "--°",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = "زاوية الكعبة",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = "${String.format(Locale.US, "%.1f", qiblaAngle)}°",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = IslamicGoldPrimary
+                )
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = "الفرق المتبقي",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = if (isLive) "${abs(signedDelta).roundToInt()}°" else "--°",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (isAligned) Color(0xFF059669) else IslamicGreenPrimary
+                )
+            }
+        }
+
+        // Calibration Hint Banner when magnetometer accuracy is low
+        if (compass.needsCalibration) {
+            Spacer(modifier = Modifier.height(12.dp))
+            Surface(
+                color = Color(0xFFFEF3C7),
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Filled.ScreenRotation,
+                        contentDescription = null,
+                        tint = Color(0xFFB45309),
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "دقة البوصلة منخفضة — حرّك الهاتف في الهواء على شكل رقم (8) وأبعده عن المعادن لمعايرته.",
+                        fontSize = 11.sp,
+                        lineHeight = 16.sp,
+                        color = Color(0xFF92400E)
+                    )
+                }
+            }
+        } else {
+            Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = "الكعبة",
-                color = Color.White,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                text = "أمسك الهاتف بشكل مسطح وأدر جسمك حتى يصبح السهم الذهبي والكعبة في أعلى الدائرة.",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
             )
         }
     }
+}
+
+@Composable
+fun CitySearchPickerDialog(
+    selectedCity: IslamicCity,
+    useAutoLocation: Boolean,
+    isDetectingGps: Boolean,
+    onRequestAutoGps: () -> Unit,
+    onSelectCity: (IslamicCity) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var searchQuery by remember { mutableStateOf("") }
+    val filteredCities = remember(searchQuery) {
+        val q = searchQuery.trim()
+        if (q.isEmpty()) {
+            PrayerTimeCalculator.predefinedCities
+        } else {
+            PrayerTimeCalculator.predefinedCities.filter {
+                it.nameArabic.contains(q, ignoreCase = true) ||
+                    it.country.contains(q, ignoreCase = true)
+            }
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = "اختر المحافظة أو المدينة",
+                fontWeight = FontWeight.Bold,
+                fontSize = 17.sp
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                // Auto GPS Banner Button
+                Surface(
+                    color = if (useAutoLocation && selectedCity.id == "gps_auto") IslamicGreenLight else MaterialTheme.colorScheme.surfaceVariant,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable(onClick = onRequestAutoGps)
+                        .testTag("city_dialog_auto_gps_btn")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(IslamicGreenPrimary),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (isDetectingGps) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp,
+                                    color = Color.White
+                                )
+                            } else {
+                                Icon(
+                                    Icons.Filled.MyLocation,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "تحديد موقعي تلقائياً (GPS)",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                                color = IslamicGreenPrimary
+                            )
+                            Text(
+                                text = if (useAutoLocation && selectedCity.id == "gps_auto") {
+                                    "الموقع الحالي: ${selectedCity.nameArabic} - ${selectedCity.country}"
+                                } else {
+                                    "التعرف التلقائي على مدينتك ومحافظتك لدقة المواقيت"
+                                },
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+
+                // Instant Search Input
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("city_search_input"),
+                    placeholder = { Text("ابحث عن محافظة أو مدينة...", fontSize = 13.sp) },
+                    leadingIcon = {
+                        Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(20.dp))
+                    },
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { searchQuery = "" }) {
+                                Icon(Icons.Filled.Close, contentDescription = "مسح", modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp)
+                )
+
+                // Filtered Cities List
+                if (filteredCities.isEmpty()) {
+                    Text(
+                        text = "لم يتم العثور على مدينة مطابقة. استخدم التحديد التلقائي عبر GPS أعلاه.",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 16.dp)
+                    )
+                } else {
+                    LazyColumn(modifier = Modifier.heightIn(max = 280.dp)) {
+                        items(filteredCities, key = { it.id }) { city ->
+                            val isSelected = !useAutoLocation && city.id == selectedCity.id
+                            ListItem(
+                                headlineContent = {
+                                    Text(
+                                        text = city.nameArabic,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                        color = if (isSelected) IslamicGreenPrimary else MaterialTheme.colorScheme.onSurface,
+                                        fontSize = 14.sp
+                                    )
+                                },
+                                supportingContent = {
+                                    Text(city.country, fontSize = 11.sp)
+                                },
+                                trailingContent = {
+                                    if (isSelected) {
+                                        Icon(Icons.Filled.Check, contentDescription = null, tint = IslamicGreenPrimary)
+                                    }
+                                },
+                                modifier = Modifier
+                                    .clickable { onSelectCity(city) }
+                                    .padding(vertical = 1.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("إغلاق")
+            }
+        }
+    )
+}
+
+@Composable
+fun CalculationMethodDialog(
+    selectedMethod: PrayerCalculationMethod,
+    effectiveMethod: PrayerCalculationMethod,
+    selectedAsrMadhab: AsrMadhab,
+    onSelectMethod: (PrayerCalculationMethod) -> Unit,
+    onSelectAsrMadhab: (AsrMadhab) -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = "طريقة حساب المواقيت ومذهب العصر",
+                fontWeight = FontWeight.Bold,
+                fontSize = 16.sp
+            )
+        },
+        text = {
+            LazyColumn(
+                modifier = Modifier.heightIn(max = 380.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                item {
+                    Text(
+                        text = "الهيئة الفلكية المعتمدة:",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp,
+                        color = IslamicGreenPrimary
+                    )
+                    if (selectedMethod == PrayerCalculationMethod.AUTO) {
+                        Text(
+                            text = "المطبق تلقائياً الآن: ${effectiveMethod.titleArabic}",
+                            fontSize = 11.sp,
+                            color = IslamicGoldPrimary
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                }
+
+                items(PrayerCalculationMethod.entries) { method ->
+                    val isSelected = method == selectedMethod
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (isSelected) IslamicGreenLight else Color.Transparent)
+                            .clickable { onSelectMethod(method) }
+                            .padding(horizontal = 8.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(
+                            selected = isSelected,
+                            onClick = { onSelectMethod(method) },
+                            colors = RadioButtonDefaults.colors(selectedColor = IslamicGreenPrimary)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = method.titleArabic,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                fontSize = 13.sp,
+                                color = if (isSelected) IslamicGreenPrimary else MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = method.descriptionArabic,
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+
+                item {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Divider()
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "مذهب حساب صلاة العصر:",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp,
+                        color = IslamicGreenPrimary
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                }
+
+                items(AsrMadhab.entries) { madhab ->
+                    val isSelected = madhab == selectedAsrMadhab
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (isSelected) IslamicGreenLight else Color.Transparent)
+                            .clickable { onSelectAsrMadhab(madhab) }
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(
+                            selected = isSelected,
+                            onClick = { onSelectAsrMadhab(madhab) },
+                            colors = RadioButtonDefaults.colors(selectedColor = IslamicGreenPrimary)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = madhab.titleArabic,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                            fontSize = 13.sp,
+                            color = if (isSelected) IslamicGreenPrimary else MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onDismiss,
+                colors = ButtonDefaults.buttonColors(containerColor = IslamicGreenPrimary)
+            ) {
+                Text("حفظ وإغلاق")
+            }
+        }
+    )
 }

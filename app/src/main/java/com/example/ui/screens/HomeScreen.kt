@@ -34,6 +34,8 @@ import com.example.data.AdhkarCategory
 import com.example.data.DawahCardsData
 import com.example.data.HadithData
 import com.example.data.NamesOfAllahData
+import com.example.service.AsrMadhab
+import com.example.service.PrayerCalculationMethod
 import com.example.service.PrayerTimeCalculator
 import com.example.service.UserPreferencesRepository
 import com.example.ui.components.MainDestination
@@ -62,13 +64,22 @@ fun HomeScreen(
     val context = LocalContext.current
     val settings by userPrefs.settings.collectAsState()
 
-    val selectedCity = remember(settings.selectedCityId) {
-        PrayerTimeCalculator.predefinedCities.find { it.id == settings.selectedCityId }
-            ?: PrayerTimeCalculator.predefinedCities.first()
+    val selectedCity = remember(
+        settings.selectedCityId,
+        settings.useAutoLocation,
+        settings.autoLocationName,
+        settings.autoLocationLat,
+        settings.autoLocationLon
+    ) {
+        userPrefs.resolveActiveCity(settings)
     }
 
-    val schedule = remember(selectedCity) {
-        PrayerTimeCalculator.calculateTimes(selectedCity)
+    val schedule = remember(selectedCity, settings.calculationMethodId, settings.asrMadhabId) {
+        PrayerTimeCalculator.calculateTimes(
+            city = selectedCity,
+            method = PrayerCalculationMethod.fromId(settings.calculationMethodId),
+            asrMadhab = AsrMadhab.fromId(settings.asrMadhabId)
+        )
     }
 
     val todayHadith = remember { HadithData.nawawiHadiths.first() }
@@ -126,21 +137,28 @@ fun HomeScreen(
                         modifier = Modifier.clickable(onClick = onOpenPrayerTimes)
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
-                                Icons.Filled.LocationOn,
+                                imageVector = if (settings.useAutoLocation && selectedCity.id == "gps_auto") {
+                                    Icons.Filled.MyLocation
+                                } else {
+                                    Icons.Filled.LocationOn
+                                },
                                 contentDescription = null,
                                 tint = IslamicGoldPrimary,
-                                modifier = Modifier.size(16.dp)
+                                modifier = Modifier.size(15.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
                                 text = selectedCity.nameArabic,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp,
-                                color = IslamicGreenPrimary
+                                fontSize = 12.sp,
+                                color = IslamicGreenPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.widthIn(max = 120.dp)
                             )
                         }
                     }

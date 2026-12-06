@@ -86,4 +86,69 @@ class ExampleUnitTest {
     assertTrue(com.example.data.HadithData.riyadSalihinHadiths.isNotEmpty())
     assertTrue(com.example.data.HadithData.bukhariHadiths.isNotEmpty())
   }
+
+  @Test
+  fun testCompassMathWrapAroundAndAlignment() {
+    assertEquals(10f, com.example.service.CompassMath.shortestAngleDelta(355f, 5f), 0.01f)
+    assertEquals(-10f, com.example.service.CompassMath.shortestAngleDelta(5f, 355f), 0.01f)
+    assertTrue(com.example.service.CompassMath.isAligned(358f, 2f, toleranceDeg = 5f))
+    assertFalse(com.example.service.CompassMath.isAligned(180f, 195f, toleranceDeg = 5f))
+
+    // Low-pass filter must move smoothly across 359 -> 0 boundary without jumping through 180
+    val filtered = com.example.service.CompassMath.lowPassFilterAngle(358f, 2f, alpha = 0.5f)
+    assertEquals(0f, filtered, 0.01f)
+  }
+
+  @Test
+  fun testIraqiGovernoratesAndPrayerMethods() {
+    val iraqiCities = com.example.service.PrayerTimeCalculator.predefinedCities.filter { it.countryCode == "IQ" }
+    assertEquals("All 18 Iraqi governorates must be included", 18, iraqiCities.size)
+
+    val baghdad = iraqiCities.first { it.id == "baghdad" }
+    val makkah = com.example.service.PrayerTimeCalculator.predefinedCities.first { it.id == "makkah" }
+
+    assertEquals(
+      com.example.service.PrayerCalculationMethod.IRAQ_EGYPT,
+      com.example.service.PrayerTimeCalculator.resolveMethodForCity(baghdad, com.example.service.PrayerCalculationMethod.AUTO)
+    )
+    assertEquals(
+      com.example.service.PrayerCalculationMethod.UMM_AL_QURA,
+      com.example.service.PrayerTimeCalculator.resolveMethodForCity(makkah, com.example.service.PrayerCalculationMethod.AUTO)
+    )
+
+    // Hanafi Asr must be later than Shafi Asr
+    val shafiSchedule = com.example.service.PrayerTimeCalculator.calculateTimes(
+      city = baghdad,
+      method = com.example.service.PrayerCalculationMethod.IRAQ_EGYPT,
+      asrMadhab = com.example.service.AsrMadhab.SHAFI
+    )
+    val hanafiSchedule = com.example.service.PrayerTimeCalculator.calculateTimes(
+      city = baghdad,
+      method = com.example.service.PrayerCalculationMethod.IRAQ_EGYPT,
+      asrMadhab = com.example.service.AsrMadhab.HANAFI
+    )
+    val shafiAsrMins = shafiSchedule.asr.hour24 * 60 + shafiSchedule.asr.minute
+    val hanafiAsrMins = hanafiSchedule.asr.hour24 * 60 + hanafiSchedule.asr.minute
+    assertTrue("Hanafi Asr ($hanafiAsrMins) must be later than Shafi Asr ($shafiAsrMins)", hanafiAsrMins > shafiAsrMins)
+
+    // Nearest city lookup around Basra coordinates must resolve to Basra
+    val nearest = com.example.service.PrayerTimeCalculator.findNearestPredefinedCity(30.52, 47.79)
+    assertEquals("basra", nearest.id)
+  }
+
+  @Test
+  fun testOsmProjectionRoundTripAndResolvedLocationTitle() {
+    val lat = 33.3152
+    val lon = 44.3661
+    val tx = com.example.ui.components.OsmMapProjection.lonToTileX(lon, 15)
+    val ty = com.example.ui.components.OsmMapProjection.latToTileY(lat, 15)
+    assertEquals(lon, com.example.ui.components.OsmMapProjection.tileXToLon(tx, 15), 0.0001)
+    assertEquals(lat, com.example.ui.components.OsmMapProjection.tileYToLat(ty, 15), 0.0001)
+
+    val locBaghdad = com.example.service.ResolvedLocation(33.31, 44.36, "بغداد", "محافظة بغداد", "العراق", "IQ", 3.0)
+    assertEquals("بغداد", locBaghdad.displayTitle)
+
+    val locDistrict = com.example.service.ResolvedLocation(32.46, 44.42, "الحلة", "محافظة بابل", "العراق", "IQ", 3.0)
+    assertEquals("الحلة، بابل", locDistrict.displayTitle)
+  }
 }

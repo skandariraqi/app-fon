@@ -5,6 +5,8 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.location.Address
+import android.location.Geocoder
 import android.location.Location
 import android.location.LocationManager
 import android.net.Uri
@@ -20,9 +22,34 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
 import java.util.Locale
+import java.util.TimeZone
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.math.*
+
+data class ResolvedLocation(
+    val latitude: Double,
+    val longitude: Double,
+    val cityName: String,
+    val governorate: String,
+    val countryName: String,
+    val countryCode: String,
+    val timezoneOffsetHours: Double
+) {
+    val displayTitle: String
+        get() {
+            val cleanCity = cityName.trim()
+            val cleanGov = governorate.replace("محافظة", "").trim()
+            return when {
+                cleanCity.isNotBlank() && cleanGov.isNotBlank() &&
+                    !cleanCity.contains(cleanGov, ignoreCase = true) &&
+                    !cleanGov.contains(cleanCity, ignoreCase = true) -> "$cleanCity، $cleanGov"
+                cleanCity.isNotBlank() -> cleanCity
+                cleanGov.isNotBlank() -> cleanGov
+                else -> "موقعك الحالي"
+            }
+        }
+}
 
 data class UserCoordinates(
     val latitude: Double,
@@ -144,6 +171,139 @@ object LocationHelper {
             }
         }
         return cached
+    }
+
+    /**
+     * Detects live GPS/Network location and resolves it into an accurate Arabic City/Governorate/Country.
+     */
+    suspend fun detectAndResolveLocation(context: Context): ResolvedLocation? {
+        val coords = requestFreshLocation(context) ?: return null
+        return reverseGeocodeLocation(context, coords.latitude, coords.longitude)
+    }
+
+    /**
+     * Resolves coordinates into an Arabic city, governorate, and country name using:
+     * 1) Android Geocoder (Locale("ar"))
+     * 2) OpenStreetMap Nominatim Arabic reverse geocoding
+     * 3) Offline nearest predefined city fallback
+     */
+    suspend fun reverseGeocodeLocation(
+        context: Context,
+        latitude: Double,
+        longitude: Double
+    ): ResolvedLocation = withContext(Dispatchers.IO) {
+        val tzOffsetHours = TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 3600000.0
+        val nearestFallback = PrayerTimeCalculator.findNearestPredefinedCity(latitude, longitude)
+
+        // 1. Try Android Geocoder with Arabic locale
+        try {
+            if (Geocoder.isPresent()) {
+                val geocoder = Geocoder(context, Locale("ar"))
+                val address: Address? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    withTimeoutOrNull(4500L) {
+                        suspendCancellableCoroutine<Address?> { cont ->
+                            try {
+                                geocoder.getFromLocation(latitude, longitude, 1) { addresses ->
+                                    if (cont.isActive) cont.resume(addresses.firstOrNull())
+                                }
+                            } catch (_: Exception) {
+                                if (cont.isActive) cont.resume(null)
+                            }
+                        }
+                    }
+                } else {
+                    @Suppress("DEPRECATION")
+                    geocoder.getFromLocation(latitude, longitude, 1)?.firstOrNull()
+                }
+
+                if (address != null) {
+                    val city = listOfNotNull(
+                        address.locality?.takeIf { it.isNotBlank() },
+                        address.subAdminArea?.takeIf { it.isNotBlank() },
+                        address.subLocality?.takeIf { it.isNotBlank() }
+                    ).firstOrNull().orEmpty()
+                    val gov = address.adminArea?.takeIf { it.isNotBlank() }.orEmpty()
+                    val country = address.countryName?.takeIf { it.isNotBlank() }.orEmpty()
+                    val countryCode = address.countryCode?.uppercase(Locale.US).orEmpty()
+
+                    if (city.isNotBlank() || gov.isNotBlank()) {
+                        return@withContext ResolvedLocation(
+                            latitude = latitude,
+                            longitude = longitude,
+                            cityName = city.ifBlank { gov },
+                            governorate = gov,
+                            countryName = country.ifBlank { nearestFallback.country },
+                            countryCode = countryCode.ifBlank { nearestFallback.countryCode },
+                            timezoneOffsetHours = tzOffsetHours
+                        )
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            // Fall through to Nominatim
+        }
+
+        // 2. Fallback to OpenStreetMap Nominatim in Arabic
+        try {
+            val latStr = String.format(Locale.US, "%.6f", latitude)
+            val lonStr = String.format(Locale.US, "%.6f", longitude)
+            val url = "https://nominatim.openstreetmap.org/reverse?format=json&lat=$latStr&lon=$lonStr&accept-language=ar&zoom=10"
+            val request = Request.Builder()
+                .url(url)
+                .header("User-Agent", "ZadAlMuslimAndroid/1.0 (Islamic Companion App)")
+                .get()
+                .build()
+
+            httpClient.newCall(request).execute().use { response ->
+                if (response.isSuccessful) {
+                    val body = response.body?.string().orEmpty()
+                    if (body.isNotBlank()) {
+                        val root = JSONObject(body)
+                        val addr = root.optJSONObject("address")
+                        if (addr != null) {
+                            val city = listOfNotNull(
+                                addr.optString("city").takeIf { it.isNotBlank() },
+                                addr.optString("town").takeIf { it.isNotBlank() },
+                                addr.optString("village").takeIf { it.isNotBlank() },
+                                addr.optString("county").takeIf { it.isNotBlank() }
+                            ).firstOrNull().orEmpty()
+                            val gov = listOfNotNull(
+                                addr.optString("state").takeIf { it.isNotBlank() },
+                                addr.optString("governorate").takeIf { it.isNotBlank() },
+                                addr.optString("region").takeIf { it.isNotBlank() }
+                            ).firstOrNull().orEmpty()
+                            val country = addr.optString("country").takeIf { it.isNotBlank() }.orEmpty()
+                            val cc = addr.optString("country_code").uppercase(Locale.US)
+
+                            if (city.isNotBlank() || gov.isNotBlank()) {
+                                return@withContext ResolvedLocation(
+                                    latitude = latitude,
+                                    longitude = longitude,
+                                    cityName = city.ifBlank { gov },
+                                    governorate = gov,
+                                    countryName = country.ifBlank { nearestFallback.country },
+                                    countryCode = cc.ifBlank { nearestFallback.countryCode },
+                                    timezoneOffsetHours = tzOffsetHours
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            // Fall through to offline nearest city
+        }
+
+        // 3. Offline nearest predefined city fallback
+        ResolvedLocation(
+            latitude = latitude,
+            longitude = longitude,
+            cityName = nearestFallback.nameArabic,
+            governorate = "",
+            countryName = nearestFallback.country,
+            countryCode = nearestFallback.countryCode,
+            timezoneOffsetHours = tzOffsetHours
+        )
     }
 
     /**
@@ -351,5 +511,29 @@ object LocationHelper {
             webIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             context.startActivity(webIntent)
         }
+    }
+
+    /**
+     * Shares a mosque's name, distance, and Google Maps link via Android's share sheet.
+     */
+    fun shareMosqueLocation(context: Context, mosque: NearbyMosque) {
+        val latStr = String.format(Locale.US, "%.6f", mosque.latitude)
+        val lonStr = String.format(Locale.US, "%.6f", mosque.longitude)
+        val mapUrl = "https://www.google.com/maps/search/?api=1&query=$latStr,$lonStr"
+        val shareText = buildString {
+            append("🕌 ${mosque.name}\n")
+            if (mosque.neighborhood.isNotBlank()) {
+                append("📍 ${mosque.neighborhood}\n")
+            }
+            append("📏 المسافة: ${formatDistance(mosque.distanceMeters)} (قرابة ${mosque.walkingMinutes} د سيراً)\n")
+            append("🗺️ الموقع على الخريطة:\n$mapUrl\n\n")
+            append("تمت المشاركة عبر تطبيق زاد المسلم")
+        }
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, shareText)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(Intent.createChooser(intent, "مشاركة موقع المسجد"))
     }
 }

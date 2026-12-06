@@ -1,8 +1,11 @@
 package com.example.ui.screens
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -26,8 +29,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.service.AsrMadhab
 import com.example.service.AthanData
 import com.example.service.AthanPlayerController
+import com.example.service.LocationHelper
+import com.example.service.PrayerCalculationMethod
 import com.example.service.PrayerTimeCalculator
 import com.example.service.UserPreferencesRepository
 import com.example.ui.theme.AmiriFontFamily
@@ -36,6 +42,7 @@ import com.example.ui.theme.IslamicGoldLight
 import com.example.ui.theme.IslamicGoldPrimary
 import com.example.ui.theme.IslamicGreenLight
 import com.example.ui.theme.IslamicGreenPrimary
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -44,6 +51,7 @@ fun SettingsScreen(
     onBack: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val settings by userPrefs.settings.collectAsState()
     val athanController = remember { AthanPlayerController.getInstance() }
     val isAthanPlaying by athanController.isPlaying.collectAsState()
@@ -56,11 +64,59 @@ fun SettingsScreen(
     var showResetKhatmahDialog by remember { mutableStateOf(false) }
     var showResetTasbihDialog by remember { mutableStateOf(false) }
     var showCityDialog by remember { mutableStateOf(false) }
+    var showMethodDialog by remember { mutableStateOf(false) }
     var showMuadhinDialog by remember { mutableStateOf(false) }
+    var isDetectingGps by remember { mutableStateOf(false) }
 
-    val currentCity = remember(settings.selectedCityId) {
-        PrayerTimeCalculator.predefinedCities.find { it.id == settings.selectedCityId }
-            ?: PrayerTimeCalculator.predefinedCities.first()
+    val currentCity = remember(
+        settings.selectedCityId,
+        settings.useAutoLocation,
+        settings.autoLocationName,
+        settings.autoLocationLat,
+        settings.autoLocationLon
+    ) {
+        userPrefs.resolveActiveCity(settings)
+    }
+
+    val requestedMethod = remember(settings.calculationMethodId) {
+        PrayerCalculationMethod.fromId(settings.calculationMethodId)
+    }
+    val effectiveMethod = remember(currentCity, requestedMethod) {
+        PrayerTimeCalculator.resolveMethodForCity(currentCity, requestedMethod)
+    }
+    val asrMadhab = remember(settings.asrMadhabId) {
+        AsrMadhab.fromId(settings.asrMadhabId)
+    }
+
+    fun detectGpsInSettings() {
+        if (isDetectingGps) return
+        scope.launch {
+            isDetectingGps = true
+            val resolved = LocationHelper.detectAndResolveLocation(context)
+            isDetectingGps = false
+            if (resolved != null) {
+                userPrefs.saveAutoDetectedLocation(resolved)
+                Toast.makeText(
+                    context,
+                    "تم تحديد موقعك: ${resolved.displayTitle} (${resolved.countryName}) 📍",
+                    Toast.LENGTH_SHORT
+                ).show()
+            } else {
+                Toast.makeText(context, "تعذر جلب إشارة GPS، يمكنك اختيار محافظتك من القائمة", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    val gpsPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { perms ->
+        val granted = perms[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+                perms[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        if (granted) {
+            detectGpsInSettings()
+        } else {
+            Toast.makeText(context, "يمكنك اختيار المحافظة يدوياً من القائمة", Toast.LENGTH_SHORT).show()
+        }
     }
 
     val currentMuadhin = remember(settings.selectedMuadhinId) {
@@ -298,9 +354,10 @@ fun SettingsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(text = "المدينة المختارة للمواقيت", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                Text(text = "المدينة / المحافظة للمواقيت", fontWeight = FontWeight.Bold, fontSize = 14.sp)
                                 Text(
-                                    text = "${currentCity.nameArabic} (${currentCity.country})",
+                                    text = "${currentCity.nameArabic} (${currentCity.country})" +
+                                        if (settings.useAutoLocation && currentCity.id == "gps_auto") " • تلقائي GPS" else "",
                                     fontSize = 12.sp,
                                     color = IslamicGreenPrimary,
                                     maxLines = 1,
@@ -309,6 +366,32 @@ fun SettingsScreen(
                             }
                             Spacer(modifier = Modifier.width(8.dp))
                             Icon(Icons.Filled.ArrowBack, contentDescription = null, tint = IslamicGoldPrimary)
+                        }
+
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Divider()
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        // Calculation Method & Asr Madhab Row
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { showMethodDialog = true },
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(text = "طريقة الحساب ومذهب العصر", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                Text(
+                                    text = "${effectiveMethod.titleArabic} • ${if (asrMadhab == AsrMadhab.HANAFI) "حنفي" else "الجمهور"}",
+                                    fontSize = 12.sp,
+                                    color = IslamicGoldPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Icon(Icons.Filled.Tune, contentDescription = null, tint = IslamicGoldPrimary)
                         }
 
                         Spacer(modifier = Modifier.height(14.dp))
@@ -879,42 +962,43 @@ fun SettingsScreen(
         )
     }
 
-    // Dialog 6: City Picker
+    // Dialog 6: Searchable City & Governorates Picker
     if (showCityDialog) {
-        AlertDialog(
-            onDismissRequest = { showCityDialog = false },
-            title = { Text("اختر مدينتك لمواقيت الصلاة", fontWeight = FontWeight.Bold) },
-            text = {
-                LazyColumn(modifier = Modifier.heightIn(max = 350.dp)) {
-                    items(PrayerTimeCalculator.predefinedCities.size) { idx ->
-                        val city = PrayerTimeCalculator.predefinedCities[idx]
-                        val isSelected = city.id == settings.selectedCityId
-                        ListItem(
-                            headlineContent = {
-                                Text(
-                                    text = city.nameArabic,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                    color = if (isSelected) IslamicGreenPrimary else MaterialTheme.colorScheme.onSurface
-                                )
-                            },
-                            supportingContent = { Text(city.country, fontSize = 11.sp) },
-                            trailingContent = {
-                                if (isSelected) Icon(Icons.Filled.Check, contentDescription = null, tint = IslamicGreenPrimary)
-                            },
-                            modifier = Modifier.clickable {
-                                userPrefs.setSelectedCity(city.id)
-                                showCityDialog = false
-                                Toast.makeText(context, "تم ضبط المدينة: ${city.nameArabic}", Toast.LENGTH_SHORT).show()
-                            }
+        CitySearchPickerDialog(
+            selectedCity = currentCity,
+            useAutoLocation = settings.useAutoLocation,
+            isDetectingGps = isDetectingGps,
+            onRequestAutoGps = {
+                showCityDialog = false
+                if (LocationHelper.hasLocationPermission(context)) {
+                    detectGpsInSettings()
+                } else {
+                    gpsPermissionLauncher.launch(
+                        arrayOf(
+                            Manifest.permission.ACCESS_FINE_LOCATION,
+                            Manifest.permission.ACCESS_COARSE_LOCATION
                         )
-                    }
+                    )
                 }
             },
-            confirmButton = {
-                TextButton(onClick = { showCityDialog = false }) {
-                    Text("إغلاق")
-                }
-            }
+            onSelectCity = { city ->
+                userPrefs.setSelectedCity(city.id)
+                showCityDialog = false
+                Toast.makeText(context, "تم ضبط المدينة: ${city.nameArabic}", Toast.LENGTH_SHORT).show()
+            },
+            onDismiss = { showCityDialog = false }
+        )
+    }
+
+    // Dialog 6b: Calculation Method & Asr Madhab Picker
+    if (showMethodDialog) {
+        CalculationMethodDialog(
+            selectedMethod = requestedMethod,
+            effectiveMethod = effectiveMethod,
+            selectedAsrMadhab = asrMadhab,
+            onSelectMethod = { userPrefs.setCalculationMethod(it.id) },
+            onSelectAsrMadhab = { userPrefs.setAsrMadhab(it.id) },
+            onDismiss = { showMethodDialog = false }
         )
     }
 

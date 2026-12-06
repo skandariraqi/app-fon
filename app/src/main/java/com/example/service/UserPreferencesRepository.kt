@@ -56,7 +56,16 @@ data class UserSettings(
     val eveningReminderTime: String = "17:30",
     val khatmahReminder: Boolean = true,
     val tasbihMilestoneVibration: Boolean = true,
-    val tasbihWeeklyHistory: List<Pair<String, Int>> = emptyList()
+    val tasbihWeeklyHistory: List<Pair<String, Int>> = emptyList(),
+    val useAutoLocation: Boolean = true,
+    val autoLocationLat: Double = Double.NaN,
+    val autoLocationLon: Double = Double.NaN,
+    val autoLocationName: String = "",
+    val autoLocationCountry: String = "",
+    val autoLocationCountryCode: String = "",
+    val autoLocationTzOffset: Double = 3.0,
+    val calculationMethodId: String = PrayerCalculationMethod.AUTO.id,
+    val asrMadhabId: String = AsrMadhab.SHAFI.id
 )
 
 class UserPreferencesRepository(context: Context) {
@@ -141,7 +150,17 @@ class UserPreferencesRepository(context: Context) {
             eveningReminderTime = prefs.getString("evening_reminder_time", "17:30") ?: "17:30",
             khatmahReminder = prefs.getBoolean("khatmah_reminder", true),
             tasbihMilestoneVibration = prefs.getBoolean("tasbih_milestone_vib", true),
-            tasbihWeeklyHistory = buildWeeklyTasbihHistory(daily)
+            tasbihWeeklyHistory = buildWeeklyTasbihHistory(daily),
+            useAutoLocation = prefs.getBoolean("use_auto_location", true),
+            autoLocationLat = prefs.getString("auto_loc_lat", null)?.toDoubleOrNull() ?: Double.NaN,
+            autoLocationLon = prefs.getString("auto_loc_lon", null)?.toDoubleOrNull() ?: Double.NaN,
+            autoLocationName = prefs.getString("auto_loc_name", "") ?: "",
+            autoLocationCountry = prefs.getString("auto_loc_country", "") ?: "",
+            autoLocationCountryCode = prefs.getString("auto_loc_cc", "") ?: "",
+            autoLocationTzOffset = prefs.getString("auto_loc_tz", null)?.toDoubleOrNull() ?: 3.0,
+            calculationMethodId = prefs.getString("prayer_calc_method", PrayerCalculationMethod.AUTO.id)
+                ?: PrayerCalculationMethod.AUTO.id,
+            asrMadhabId = prefs.getString("prayer_asr_madhab", AsrMadhab.SHAFI.id) ?: AsrMadhab.SHAFI.id
         )
     }
 
@@ -265,8 +284,72 @@ class UserPreferencesRepository(context: Context) {
     }
 
     fun setSelectedCity(cityId: String) {
-        prefs.edit().putString("selected_city_id", cityId).apply()
-        _settings.value = _settings.value.copy(selectedCityId = cityId)
+        prefs.edit()
+            .putString("selected_city_id", cityId)
+            .putBoolean("use_auto_location", false)
+            .apply()
+        _settings.value = _settings.value.copy(
+            selectedCityId = cityId,
+            useAutoLocation = false
+        )
+    }
+
+    fun saveAutoDetectedLocation(resolved: ResolvedLocation) {
+        val displayName = resolved.displayTitle
+        prefs.edit()
+            .putBoolean("use_auto_location", true)
+            .putString("auto_loc_lat", resolved.latitude.toString())
+            .putString("auto_loc_lon", resolved.longitude.toString())
+            .putString("auto_loc_name", displayName)
+            .putString("auto_loc_country", resolved.countryName)
+            .putString("auto_loc_cc", resolved.countryCode)
+            .putString("auto_loc_tz", resolved.timezoneOffsetHours.toString())
+            .apply()
+
+        _settings.value = _settings.value.copy(
+            useAutoLocation = true,
+            autoLocationLat = resolved.latitude,
+            autoLocationLon = resolved.longitude,
+            autoLocationName = displayName,
+            autoLocationCountry = resolved.countryName,
+            autoLocationCountryCode = resolved.countryCode,
+            autoLocationTzOffset = resolved.timezoneOffsetHours
+        )
+    }
+
+    fun setUseAutoLocation(enabled: Boolean) {
+        prefs.edit().putBoolean("use_auto_location", enabled).apply()
+        _settings.value = _settings.value.copy(useAutoLocation = enabled)
+    }
+
+    fun setCalculationMethod(methodId: String) {
+        prefs.edit().putString("prayer_calc_method", methodId).apply()
+        _settings.value = _settings.value.copy(calculationMethodId = methodId)
+    }
+
+    fun setAsrMadhab(madhabId: String) {
+        prefs.edit().putString("prayer_asr_madhab", madhabId).apply()
+        _settings.value = _settings.value.copy(asrMadhabId = madhabId)
+    }
+
+    fun resolveActiveCity(current: UserSettings = _settings.value): IslamicCity {
+        if (current.useAutoLocation &&
+            current.autoLocationName.isNotBlank() &&
+            !current.autoLocationLat.isNaN() &&
+            !current.autoLocationLon.isNaN()
+        ) {
+            return IslamicCity(
+                id = "gps_auto",
+                nameArabic = current.autoLocationName,
+                country = current.autoLocationCountry.ifBlank { "الموقع التلقائي" },
+                latitude = current.autoLocationLat,
+                longitude = current.autoLocationLon,
+                timezoneOffset = current.autoLocationTzOffset,
+                countryCode = current.autoLocationCountryCode
+            )
+        }
+        return PrayerTimeCalculator.predefinedCities.find { it.id == current.selectedCityId }
+            ?: PrayerTimeCalculator.predefinedCities.first()
     }
 
     fun setPrayerNotifications(enabled: Boolean) {

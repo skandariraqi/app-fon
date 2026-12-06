@@ -4,6 +4,8 @@ import android.Manifest
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -27,9 +29,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -38,17 +43,22 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.service.CompassMath
 import com.example.service.LocationHelper
 import com.example.service.NearbyMosque
-import com.example.service.PrayerTimeCalculator
 import com.example.service.UserCoordinates
 import com.example.service.UserPreferencesRepository
+import com.example.service.rememberCompassState
+import com.example.ui.components.LiveMosqueDirectionBadge
+import com.example.ui.components.LiveOsmMosqueMap
 import com.example.ui.theme.IslamicGoldPrimary
 import com.example.ui.theme.IslamicGreenLight
 import com.example.ui.theme.IslamicGreenPrimary
 import kotlinx.coroutines.launch
 import kotlin.math.cos
 import kotlin.math.sin
+
+private enum class MosqueVisualMode { MAP, RADAR }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -60,9 +70,14 @@ fun NearestMosqueScreen(
     val coroutineScope = rememberCoroutineScope()
     val settings by userPrefs.settings.collectAsState()
 
-    val currentCity = remember(settings.selectedCityId) {
-        PrayerTimeCalculator.predefinedCities.find { it.id == settings.selectedCityId }
-            ?: PrayerTimeCalculator.predefinedCities.first()
+    val currentCity = remember(
+        settings.selectedCityId,
+        settings.useAutoLocation,
+        settings.autoLocationName,
+        settings.autoLocationLat,
+        settings.autoLocationLon
+    ) {
+        userPrefs.resolveActiveCity(settings)
     }
 
     var hasPermission by remember {
@@ -75,45 +90,18 @@ fun NearestMosqueScreen(
     var mosques by remember { mutableStateOf<List<NearbyMosque>>(emptyList()) }
     var selectedFilter by remember { mutableStateOf("الكل") }
     var selectedMosque by remember { mutableStateOf<NearbyMosque?>(null) }
+    var visualMode by remember { mutableStateOf(MosqueVisualMode.MAP) }
+    var searchRadiusMeters by remember { mutableIntStateOf(3000) }
+    var searchQuery by remember { mutableStateOf("") }
 
-    fun loadLocationAndMosques(showToast: Boolean = false) {
+    fun fetchMosquesForCoords(lat: Double, lon: Double, radius: Int) {
         coroutineScope.launch {
-            isLocating = true
-            fetchError = null
-
-            val resolvedCoords = if (hasPermission) {
-                val loc = LocationHelper.requestFreshLocation(context)
-                if (loc != null) {
-                    if (showToast) {
-                        Toast.makeText(context, "تم تحديد موقعك بدقة عبر GPS 📍", Toast.LENGTH_SHORT).show()
-                    }
-                    loc
-                } else {
-                    if (showToast) {
-                        Toast.makeText(context, "تعذر التقاط إشارة GPS، سيتم البحث حول ${currentCity.nameArabic}", Toast.LENGTH_SHORT).show()
-                    }
-                    UserCoordinates(
-                        latitude = currentCity.latitude,
-                        longitude = currentCity.longitude,
-                        label = "${currentCity.nameArabic} (المدينة المحددة)"
-                    )
-                }
-            } else {
-                UserCoordinates(
-                    latitude = currentCity.latitude,
-                    longitude = currentCity.longitude,
-                    label = "${currentCity.nameArabic} (المدينة المحددة)"
-                )
-            }
-
-            userCoords = resolvedCoords
-            isLocating = false
-
             isFetchingMosques = true
+            fetchError = null
             val result = LocationHelper.fetchRealNearbyMosques(
-                centerLat = resolvedCoords.latitude,
-                centerLon = resolvedCoords.longitude,
-                radiusMeters = 3000
+                centerLat = lat,
+                centerLon = lon,
+                radiusMeters = radius
             )
             isFetchingMosques = false
 
@@ -121,13 +109,61 @@ fun NearestMosqueScreen(
                 mosques = list
                 selectedMosque = list.firstOrNull()
                 if (list.isEmpty()) {
-                    fetchError = "لم يتم العثور على مساجد مسجلة ضمن 3 كم في قاعدة بيانات الخرائط المفتوحة، يمكنك عرض جميع المساجد مباشرة عبر خرائط Google."
+                    val kmLabel = radius / 1000
+                    fetchError = "لم يتم العثور على مساجد مسجلة ضمن $kmLabel كم في قاعدة الخرائط المفتوحة، جرّب توسيع النطاق إلى 5 أو 10 كم أو افتح خرائط Google."
                 }
             }.onFailure {
                 mosques = emptyList()
                 selectedMosque = null
                 fetchError = "تعذر جلب قائمة المساجد الحقيقية حالياً (تحقق من الاتصال بالإنترنت)، أو افتح خرائط Google مباشرة."
             }
+        }
+    }
+
+    fun loadLocationAndMosques(showToast: Boolean = false) {
+        coroutineScope.launch {
+            isLocating = true
+            fetchError = null
+
+            val resolvedCoords = if (hasPermission) {
+                val resolved = LocationHelper.detectAndResolveLocation(context)
+                if (resolved != null) {
+                    userPrefs.saveAutoDetectedLocation(resolved)
+                    if (showToast) {
+                        Toast.makeText(
+                            context,
+                            "تم تحديد موقعك: ${resolved.displayTitle} (${resolved.countryName}) 📍",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                    UserCoordinates(
+                        latitude = resolved.latitude,
+                        longitude = resolved.longitude,
+                        isGpsActive = true,
+                        label = "${resolved.displayTitle} - ${resolved.countryName} (GPS)"
+                    )
+                } else {
+                    if (showToast) {
+                        Toast.makeText(context, "تعذر التقاط إشارة GPS، سيتم البحث حول ${currentCity.nameArabic}", Toast.LENGTH_SHORT).show()
+                    }
+                    UserCoordinates(
+                        latitude = currentCity.latitude,
+                        longitude = currentCity.longitude,
+                        label = "${currentCity.nameArabic} - ${currentCity.country}"
+                    )
+                }
+            } else {
+                UserCoordinates(
+                    latitude = currentCity.latitude,
+                    longitude = currentCity.longitude,
+                    label = "${currentCity.nameArabic} - ${currentCity.country}"
+                )
+            }
+
+            userCoords = resolvedCoords
+            isLocating = false
+
+            fetchMosquesForCoords(resolvedCoords.latitude, resolvedCoords.longitude, searchRadiusMeters)
         }
     }
 
@@ -151,12 +187,23 @@ fun NearestMosqueScreen(
     val activeLat = userCoords?.latitude ?: currentCity.latitude
     val activeLon = userCoords?.longitude ?: currentCity.longitude
 
-    val filteredMosques = remember(mosques, selectedFilter) {
-        when (selectedFilter) {
-            "أقل من 500م" -> mosques.filter { it.distanceMeters <= 500 }
-            "أقل من 1 كم" -> mosques.filter { it.distanceMeters <= 1000 }
-            "أقل من 2 كم" -> mosques.filter { it.distanceMeters <= 2000 }
-            else -> mosques
+    // Live phone compass state for rotating radar, map heading cone, and selected mosque pointer
+    val compassState = rememberCompassState(latitude = activeLat, longitude = activeLon)
+
+    val filteredMosques = remember(mosques, selectedFilter, searchQuery) {
+        val q = searchQuery.trim()
+        mosques.filter { mosque ->
+            val matchesFilter = when (selectedFilter) {
+                "أقل من 500م" -> mosque.distanceMeters <= 500
+                "أقل من 1 كم" -> mosque.distanceMeters <= 1000
+                "مصلى نساء" -> mosque.hasWomenPrayerArea
+                "مواقف" -> mosque.hasParking
+                else -> true
+            }
+            val matchesQuery = q.isEmpty() ||
+                mosque.name.contains(q, ignoreCase = true) ||
+                mosque.neighborhood.contains(q, ignoreCase = true)
+            matchesFilter && matchesQuery
         }
     }
 
@@ -164,6 +211,13 @@ fun NearestMosqueScreen(
         if (selectedMosque == null || filteredMosques.none { it.id == selectedMosque?.id }) {
             selectedMosque = filteredMosques.firstOrNull()
         }
+    }
+
+    val defaultZoomForRadius = when (searchRadiusMeters) {
+        1000 -> 16
+        3000 -> 15
+        5000 -> 14
+        else -> 13
     }
 
     Scaffold(
@@ -179,7 +233,7 @@ fun NearestMosqueScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = userCoords?.label ?: currentCity.nameArabic,
+                            text = userCoords?.label ?: "${currentCity.nameArabic} - ${currentCity.country}",
                             fontSize = 11.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -235,7 +289,7 @@ fun NearestMosqueScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // Permission Banner (if not granted)
             if (!hasPermission) {
@@ -298,23 +352,194 @@ fun NearestMosqueScreen(
                 }
             }
 
-            // Interactive Radar / Map Canvas
+            // View Mode Toggle (Interactive Live Map vs Live Compass Radar) + Radius Selector
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (visualMode == MosqueVisualMode.MAP) IslamicGreenPrimary else MaterialTheme.colorScheme.surfaceVariant,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(40.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { visualMode = MosqueVisualMode.MAP }
+                                .testTag("mosque_mode_map_btn")
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center,
+                                modifier = Modifier.fillMaxSize()
+                            ) {
+                                Icon(
+                                    Icons.Filled.Map,
+                                    contentDescription = null,
+                                    tint = if (visualMode == MosqueVisualMode.MAP) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "خريطة حية",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.sp,
+                                    color = if (visualMode == MosqueVisualMode.MAP) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (visualMode == MosqueVisualMode.RADAR) IslamicGreenPrimary else MaterialTheme.colorScheme.surfaceVariant,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(40.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { visualMode = MosqueVisualMode.RADAR }
+                                .testTag("mosque_mode_radar_btn")
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center,
+                                modifier = Modifier.fillMaxSize()
+                            ) {
+                                Icon(
+                                    Icons.Filled.Radar,
+                                    contentDescription = null,
+                                    tint = if (visualMode == MosqueVisualMode.RADAR) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "رادار حي",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.sp,
+                                    color = if (visualMode == MosqueVisualMode.RADAR) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+
+                    // Flexible Search Radius Chips (1 / 3 / 5 / 10 km)
+                    val radiusOptions = listOf(1000 to "نطاق 1 كم", 3000 to "نطاق 3 كم", 5000 to "نطاق 5 كم", 10000 to "نطاق 10 كم")
+                    LazyRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(radiusOptions) { (radiusMeters, label) ->
+                            val isSelected = searchRadiusMeters == radiusMeters
+                            FilterChip(
+                                selected = isSelected,
+                                onClick = {
+                                    if (searchRadiusMeters != radiusMeters) {
+                                        searchRadiusMeters = radiusMeters
+                                        fetchMosquesForCoords(activeLat, activeLon, radiusMeters)
+                                    }
+                                },
+                                label = {
+                                    Text(
+                                        text = label,
+                                        fontSize = 11.sp,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                                    )
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = IslamicGoldPrimary,
+                                    selectedLabelColor = Color.White
+                                ),
+                                modifier = Modifier.testTag("radius_chip_$radiusMeters")
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Interactive Live Map OR Live Rotating Compass Radar
             item {
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(250.dp),
+                        .height(280.dp),
                     shape = RoundedCornerShape(20.dp),
                     colors = CardDefaults.cardColors(containerColor = Color(0xFF0F1E17)),
-                    border = CardDefaults.outlinedCardBorder().copy(brush = androidx.compose.ui.graphics.SolidColor(IslamicGoldPrimary.copy(alpha = 0.4f)))
+                    border = CardDefaults.outlinedCardBorder().copy(
+                        brush = androidx.compose.ui.graphics.SolidColor(IslamicGoldPrimary.copy(alpha = 0.45f))
+                    )
                 ) {
                     Box(modifier = Modifier.fillMaxSize()) {
-                        MosqueRadarCanvas(
-                            mosques = filteredMosques,
-                            selectedMosque = selectedMosque,
-                            onSelectMosque = { m -> selectedMosque = m },
-                            modifier = Modifier.fillMaxSize()
-                        )
+                        if (visualMode == MosqueVisualMode.MAP) {
+                            LiveOsmMosqueMap(
+                                userLat = activeLat,
+                                userLon = activeLon,
+                                mosques = filteredMosques,
+                                selectedMosque = selectedMosque,
+                                compass = compassState,
+                                defaultZoom = defaultZoomForRadius,
+                                onSelectMosque = { m -> selectedMosque = m },
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            MosqueRadarCanvas(
+                                mosques = filteredMosques,
+                                selectedMosque = selectedMosque,
+                                searchRadiusMeters = searchRadiusMeters,
+                                compassAzimuth = if (compassState.hasCompassSensor && compassState.isReceivingData) {
+                                    compassState.azimuthDegrees
+                                } else 0f,
+                                isCompassLive = compassState.hasCompassSensor && compassState.isReceivingData,
+                                onSelectMosque = { m -> selectedMosque = m },
+                                modifier = Modifier.fillMaxSize()
+                            )
+
+                            // Radar Legend / Info Badge
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = Color.Black.copy(alpha = 0.65f),
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(10.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(0xFF10B981))
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "رادار حي (${searchRadiusMeters / 1000} كم)",
+                                        fontSize = 11.sp,
+                                        color = Color.White,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                }
+                            }
+
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = Color.Black.copy(alpha = 0.65f),
+                                modifier = Modifier
+                                    .align(Alignment.BottomStart)
+                                    .padding(10.dp)
+                            ) {
+                                Text(
+                                    text = if (compassState.hasCompassSensor && compassState.isReceivingData) {
+                                        "يدور الرادار تلقائياً مع اتجاه هاتفك • اضغط على مسجد"
+                                    } else {
+                                        "موقعك في المركز • اضغط على المسجد لمعاينته"
+                                    },
+                                    fontSize = 10.sp,
+                                    color = Color(0xFFA7F3D0),
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
 
                         if (isFetchingMosques || isLocating) {
                             Surface(
@@ -341,146 +566,11 @@ fun NearestMosqueScreen(
                                 }
                             }
                         }
-
-                        // Radar Legend / Info Badge
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = Color.Black.copy(alpha = 0.65f),
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(10.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(8.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(0xFF10B981))
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = "رادار المساجد (نطاق 3 كم)",
-                                    fontSize = 11.sp,
-                                    color = Color.White,
-                                    fontWeight = FontWeight.Medium
-                                )
-                            }
-                        }
-
-                        // Center User Pin Label
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = Color.Black.copy(alpha = 0.65f),
-                            modifier = Modifier
-                                .align(Alignment.BottomStart)
-                                .padding(10.dp)
-                        ) {
-                            Text(
-                                text = "موقعك في المركز • اضغط على المسجد لمعاينته",
-                                fontSize = 10.sp,
-                                color = Color(0xFFA7F3D0),
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                            )
-                        }
                     }
                 }
             }
 
-            // Direct Google Maps Nearby Search Button (Guaranteed real map view)
-            item {
-                OutlinedButton(
-                    onClick = {
-                        LocationHelper.openNearbyMosquesSearchInMaps(context, activeLat, activeLon)
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(44.dp)
-                        .testTag("open_google_maps_mosques_btn"),
-                    shape = RoundedCornerShape(12.dp),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
-                ) {
-                    Icon(Icons.Filled.Map, contentDescription = null, tint = IslamicGreenPrimary, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "فتح جميع المساجد القريبة في خرائط Google",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp,
-                        color = IslamicGreenPrimary,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-
-            // Quick Filters Row
-            item {
-                val filters = listOf("الكل", "أقل من 500م", "أقل من 1 كم", "أقل من 2 كم")
-                LazyRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(filters) { f ->
-                        val isSelected = selectedFilter == f
-                        FilterChip(
-                            selected = isSelected,
-                            onClick = { selectedFilter = f },
-                            label = { Text(f, fontSize = 12.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = IslamicGreenPrimary,
-                                selectedLabelColor = Color.White
-                            )
-                        )
-                    }
-                }
-            }
-
-            // Error / Empty state card
-            if (fetchError != null && !isFetchingMosques) {
-                item {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Icon(
-                                Icons.Filled.Mosque,
-                                contentDescription = null,
-                                tint = IslamicGreenPrimary,
-                                modifier = Modifier.size(34.dp)
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                text = fetchError!!,
-                                fontSize = 13.sp,
-                                textAlign = TextAlign.Center,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Spacer(modifier = Modifier.height(12.dp))
-                            Button(
-                                onClick = { loadLocationAndMosques(showToast = false) },
-                                shape = RoundedCornerShape(10.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = IslamicGreenPrimary)
-                            ) {
-                                Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("إعادة البحث", fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Selected Mosque Detail Spotlight Card
+            // Selected Mosque Detail Spotlight Card with Live Direction Pointer & Share
             if (selectedMosque != null) {
                 item {
                     val m = selectedMosque!!
@@ -490,12 +580,15 @@ fun NearestMosqueScreen(
                             .shadow(4.dp, RoundedCornerShape(20.dp)),
                         shape = RoundedCornerShape(20.dp),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = CardDefaults.outlinedCardBorder().copy(brush = androidx.compose.ui.graphics.SolidColor(IslamicGoldPrimary))
+                        border = CardDefaults.outlinedCardBorder().copy(
+                            brush = androidx.compose.ui.graphics.SolidColor(IslamicGoldPrimary)
+                        )
                     ) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(16.dp)
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -542,8 +635,13 @@ fun NearestMosqueScreen(
                                 }
                             }
 
+                            // Live Compass Pointer toward the selected mosque
+                            LiveMosqueDirectionBadge(
+                                mosqueBearingDegrees = m.bearingDegrees,
+                                compass = compassState
+                            )
+
                             if (m.hasWomenPrayerArea || m.hasParking || m.isWheelchairAccessible) {
-                                Spacer(modifier = Modifier.height(10.dp))
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -560,34 +658,163 @@ fun NearestMosqueScreen(
                                 }
                             }
 
-                            Spacer(modifier = Modifier.height(14.dp))
-
-                            // Direct Navigation Action Button
-                            Button(
-                                onClick = {
-                                    LocationHelper.openNavigationIntent(
-                                        context = context,
-                                        latitude = m.latitude,
-                                        longitude = m.longitude,
-                                        mosqueName = m.name
+                            // Navigation + Share Row
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Button(
+                                    onClick = {
+                                        LocationHelper.openNavigationIntent(
+                                            context = context,
+                                            latitude = m.latitude,
+                                            longitude = m.longitude,
+                                            mosqueName = m.name
+                                        )
+                                    },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(44.dp)
+                                        .testTag("navigate_to_mosque_button"),
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = IslamicGreenPrimary)
+                                ) {
+                                    Icon(Icons.Filled.Directions, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "ابدأ الاتجاه (Google Maps)",
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 12.sp,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
                                     )
-                                },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(44.dp)
-                                    .testTag("navigate_to_mosque_button"),
-                                shape = RoundedCornerShape(12.dp),
+                                }
+
+                                FilledTonalIconButton(
+                                    onClick = { LocationHelper.shareMosqueLocation(context, m) },
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .testTag("share_mosque_button"),
+                                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                        containerColor = IslamicGreenLight,
+                                        contentColor = IslamicGreenPrimary
+                                    )
+                                ) {
+                                    Icon(Icons.Filled.Share, contentDescription = "مشاركة موقع المسجد")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Search Bar + Quick Filters
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("mosque_search_input"),
+                        placeholder = { Text("ابحث باسم المسجد أو الحي...", fontSize = 13.sp) },
+                        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(20.dp)) },
+                        trailingIcon = {
+                            if (searchQuery.isNotEmpty()) {
+                                IconButton(onClick = { searchQuery = "" }) {
+                                    Icon(Icons.Filled.Close, contentDescription = "مسح", modifier = Modifier.size(18.dp))
+                                }
+                            }
+                        },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp)
+                    )
+
+                    val filters = listOf("الكل", "أقل من 500م", "أقل من 1 كم", "مصلى نساء", "مواقف")
+                    LazyRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(filters) { f ->
+                            val isSelected = selectedFilter == f
+                            FilterChip(
+                                selected = isSelected,
+                                onClick = { selectedFilter = f },
+                                label = { Text(f, fontSize = 12.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = IslamicGreenPrimary,
+                                    selectedLabelColor = Color.White
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Direct Google Maps Nearby Search Button
+            item {
+                OutlinedButton(
+                    onClick = {
+                        LocationHelper.openNearbyMosquesSearchInMaps(context, activeLat, activeLon)
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(42.dp)
+                        .testTag("open_google_maps_mosques_btn"),
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Icon(Icons.Filled.TravelExplore, contentDescription = null, tint = IslamicGreenPrimary, modifier = Modifier.size(17.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "فتح جميع المساجد القريبة في خرائط Google",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        color = IslamicGreenPrimary,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            // Error / Empty state card
+            if (fetchError != null && !isFetchingMosques) {
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Icon(
+                                Icons.Filled.Mosque,
+                                contentDescription = null,
+                                tint = IslamicGreenPrimary,
+                                modifier = Modifier.size(34.dp)
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = fetchError!!,
+                                fontSize = 13.sp,
+                                textAlign = TextAlign.Center,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Button(
+                                onClick = { loadLocationAndMosques(showToast = false) },
+                                shape = RoundedCornerShape(10.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = IslamicGreenPrimary)
                             ) {
-                                Icon(Icons.Filled.Directions, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = "ابدأ الاتجاه بالخريطة (Google Maps)",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 13.sp,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
+                                Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("إعادة البحث", fontWeight = FontWeight.Bold, fontSize = 12.sp)
                             }
                         }
                     }
@@ -733,22 +960,43 @@ fun AmenityPill(icon: androidx.compose.ui.graphics.vector.ImageVector, label: St
 }
 
 /**
- * Custom Radar Canvas visualizing the user at center and surrounding real mosques with distance rings.
+ * Live Compass-Driven Radar Canvas: rotates smoothly with the phone's heading so mosques ahead appear at top.
  */
 @Composable
 fun MosqueRadarCanvas(
     mosques: List<NearbyMosque>,
     selectedMosque: NearbyMosque?,
+    searchRadiusMeters: Int,
+    compassAzimuth: Float,
+    isCompassLive: Boolean,
     onSelectMosque: (NearbyMosque) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val radarMaxDistanceMeters = 3200f
+    val radarMaxDistanceMeters = (searchRadiusMeters * 1.05f).coerceAtLeast(1000f)
+
+    var continuousRadarRot by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(compassAzimuth, isCompassLive) {
+        if (isCompassLive) {
+            val target = -compassAzimuth
+            val curNorm = CompassMath.normalizeDegrees(continuousRadarRot)
+            val targetNorm = CompassMath.normalizeDegrees(target)
+            continuousRadarRot += CompassMath.shortestAngleDelta(curNorm, targetNorm)
+        } else {
+            continuousRadarRot = 0f
+        }
+    }
+    val animatedRadarRot by animateFloatAsState(
+        targetValue = continuousRadarRot,
+        animationSpec = tween(durationMillis = 120),
+        label = "radar_heading_rot"
+    )
 
     Canvas(
-        modifier = modifier.pointerInput(mosques) {
+        modifier = modifier.pointerInput(mosques, compassAzimuth, isCompassLive, searchRadiusMeters) {
             detectTapGestures { tapOffset ->
                 val center = Offset(size.width / 2f, size.height / 2f)
                 val maxRadius = minOf(size.width, size.height) * 0.44f
+                val headingOffset = if (isCompassLive) compassAzimuth else 0f
 
                 var closestMosque: NearbyMosque? = null
                 var closestDistance = Float.MAX_VALUE
@@ -756,12 +1004,13 @@ fun MosqueRadarCanvas(
                 mosques.forEach { mosque ->
                     val distFraction = (mosque.distanceMeters.toFloat() / radarMaxDistanceMeters).coerceIn(0.12f, 0.95f)
                     val r = distFraction * maxRadius
-                    val angleRad = Math.toRadians((mosque.bearingDegrees - 90).toDouble())
+                    val relativeBearing = mosque.bearingDegrees - headingOffset
+                    val angleRad = Math.toRadians((relativeBearing - 90).toDouble())
                     val x = center.x + (r * cos(angleRad)).toFloat()
                     val y = center.y + (r * sin(angleRad)).toFloat()
 
                     val d = kotlin.math.hypot(tapOffset.x - x, tapOffset.y - y)
-                    if (d < 54f && d < closestDistance) {
+                    if (d < 56f && d < closestDistance) {
                         closestDistance = d
                         closestMosque = mosque
                     }
@@ -774,13 +1023,29 @@ fun MosqueRadarCanvas(
         val center = Offset(size.width / 2f, size.height / 2f)
         val maxRadius = minOf(size.width, size.height) * 0.44f
 
-        val ringDistances = listOf(750f, 1500f, 2250f, 3000f)
-        ringDistances.forEach { distMeters ->
-            val fraction = distMeters / radarMaxDistanceMeters
-            val radius = maxRadius * fraction
+        // Forward field-of-view cone at 12 o'clock when live compass is active
+        if (isCompassLive) {
+            val conePath = Path().apply {
+                moveTo(center.x, center.y)
+                lineTo(center.x - maxRadius * 0.42f, center.y - maxRadius)
+                lineTo(center.x + maxRadius * 0.42f, center.y - maxRadius)
+                close()
+            }
+            drawPath(
+                path = conePath,
+                brush = Brush.radialGradient(
+                    colors = listOf(Color(0xFF10B981).copy(alpha = 0.25f), Color.Transparent),
+                    center = center,
+                    radius = maxRadius
+                )
+            )
+        }
 
+        // 4 concentric range rings
+        for (i in 1..4) {
+            val radius = maxRadius * (i / 4f)
             drawCircle(
-                color = Color(0xFF1B4D3E).copy(alpha = 0.5f),
+                color = Color(0xFF1B4D3E).copy(alpha = 0.55f),
                 radius = radius,
                 center = center,
                 style = Stroke(
@@ -790,63 +1055,63 @@ fun MosqueRadarCanvas(
             )
         }
 
+        // Crosshairs
         drawLine(
-            color = Color(0xFF1B4D3E).copy(alpha = 0.4f),
+            color = Color(0xFF1B4D3E).copy(alpha = 0.45f),
             start = Offset(center.x, center.y - maxRadius),
             end = Offset(center.x, center.y + maxRadius),
             strokeWidth = 1.dp.toPx()
         )
         drawLine(
-            color = Color(0xFF1B4D3E).copy(alpha = 0.4f),
+            color = Color(0xFF1B4D3E).copy(alpha = 0.45f),
             start = Offset(center.x - maxRadius, center.y),
             end = Offset(center.x + maxRadius, center.y),
             strokeWidth = 1.dp.toPx()
         )
 
-        mosques.forEach { mosque ->
-            val isSelected = selectedMosque?.id == mosque.id
-            val distFraction = (mosque.distanceMeters.toFloat() / radarMaxDistanceMeters).coerceIn(0.12f, 0.95f)
-            val r = distFraction * maxRadius
-            val angleRad = Math.toRadians((mosque.bearingDegrees - 90).toDouble())
-            val x = center.x + (r * cos(angleRad)).toFloat()
-            val y = center.y + (r * sin(angleRad)).toFloat()
-            val pos = Offset(x, y)
+        // Rotate mosque pins around center using live phone compass heading
+        rotate(degrees = animatedRadarRot, pivot = center) {
+            // Subtle Red North tick on perimeter
+            drawCircle(
+                color = Color(0xFFEF4444),
+                radius = 4.dp.toPx(),
+                center = Offset(center.x, center.y - maxRadius)
+            )
 
-            if (isSelected) {
+            mosques.forEach { mosque ->
+                val isSelected = selectedMosque?.id == mosque.id
+                val distFraction = (mosque.distanceMeters.toFloat() / radarMaxDistanceMeters).coerceIn(0.12f, 0.95f)
+                val r = distFraction * maxRadius
+                val angleRad = Math.toRadians((mosque.bearingDegrees - 90).toDouble())
+                val x = center.x + (r * cos(angleRad)).toFloat()
+                val y = center.y + (r * sin(angleRad)).toFloat()
+                val pos = Offset(x, y)
+
+                if (isSelected) {
+                    drawCircle(
+                        color = Color(0xFFFBBF24).copy(alpha = 0.35f),
+                        radius = 16.dp.toPx(),
+                        center = pos
+                    )
+                }
+
                 drawCircle(
-                    color = Color(0xFFFBBF24).copy(alpha = 0.35f),
-                    radius = 16.dp.toPx(),
+                    color = if (isSelected) Color(0xFFFBBF24) else Color(0xFF10B981),
+                    radius = if (isSelected) 8.dp.toPx() else 6.dp.toPx(),
+                    center = pos
+                )
+
+                drawCircle(
+                    color = Color.White,
+                    radius = if (isSelected) 3.5.dp.toPx() else 2.5.dp.toPx(),
                     center = pos
                 )
             }
-
-            drawCircle(
-                color = if (isSelected) Color(0xFFFBBF24) else Color(0xFF10B981),
-                radius = if (isSelected) 8.dp.toPx() else 6.dp.toPx(),
-                center = pos
-            )
-
-            drawCircle(
-                color = Color.White,
-                radius = if (isSelected) 3.5.dp.toPx() else 2.5.dp.toPx(),
-                center = pos
-            )
         }
 
-        drawCircle(
-            color = Color(0xFF38BDF8).copy(alpha = 0.25f),
-            radius = 18.dp.toPx(),
-            center = center
-        )
-        drawCircle(
-            color = Color(0xFF0284C7),
-            radius = 7.dp.toPx(),
-            center = center
-        )
-        drawCircle(
-            color = Color.White,
-            radius = 3.dp.toPx(),
-            center = center
-        )
+        // User center dot
+        drawCircle(color = Color(0xFF38BDF8).copy(alpha = 0.25f), radius = 18.dp.toPx(), center = center)
+        drawCircle(color = Color(0xFF0284C7), radius = 7.dp.toPx(), center = center)
+        drawCircle(color = Color.White, radius = 3.dp.toPx(), center = center)
     }
 }

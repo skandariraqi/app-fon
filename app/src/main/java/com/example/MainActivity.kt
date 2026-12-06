@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.example.data.AdhkarCategory
+import com.example.service.LocationHelper
 import com.example.service.NotificationHelper
 import com.example.service.QuranAudioController
 import com.example.service.UserPreferencesRepository
@@ -97,6 +98,13 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
             ) == PackageManager.PERMISSION_GRANTED
             if (!hasPermission) {
                 permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+        // Automatically detect and reverse-geocode user location if permission is granted
+        if (userPrefs.settings.value.useAutoLocation && LocationHelper.hasLocationPermission(context)) {
+            val resolved = LocationHelper.detectAndResolveLocation(context)
+            if (resolved != null) {
+                userPrefs.saveAutoDetectedLocation(resolved)
             }
         }
     }

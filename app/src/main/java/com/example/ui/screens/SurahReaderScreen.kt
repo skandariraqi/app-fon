@@ -6,11 +6,16 @@ import android.content.Context
 import android.content.Intent
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -56,6 +61,8 @@ import com.example.ui.theme.IslamicGoldPrimary
 import com.example.ui.theme.IslamicGreenLight
 import com.example.ui.theme.IslamicGreenPrimary
 import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 data class MushafThemePalette(
     val id: String,
@@ -163,6 +170,7 @@ fun SurahReaderScreen(
     var showJumpDialog by remember { mutableStateOf(false) }
     var showRecitersSheet by remember { mutableStateOf(false) }
     var repeatCountMode by remember { mutableIntStateOf(1) } // 1x, 3x, 5x, 999 (infinite)
+    var isPageZoomed by remember { mutableStateOf(false) }
 
     val currentPalette = remember(settings.mushafPaperTheme) {
         MushafPalettes.get(settings.mushafPaperTheme)
@@ -170,6 +178,16 @@ fun SurahReaderScreen(
 
     // Current page data based on pagerState
     val currentPageNumber = pagerState.currentPage + 1
+    var isScrubbingPage by remember { mutableStateOf(false) }
+    var scrubPageValue by remember { mutableFloatStateOf(currentPageNumber.toFloat()) }
+
+    LaunchedEffect(currentPageNumber) {
+        isPageZoomed = false
+        if (!isScrubbingPage) {
+            scrubPageValue = currentPageNumber.toFloat()
+        }
+    }
+
     val currentPageData = remember(currentPageNumber) {
         QuranData.getPageData(currentPageNumber)
     }
@@ -291,11 +309,12 @@ fun SurahReaderScreen(
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    // Row 1: Page Navigation
+                    // Row 1: Page Navigation + Interactive Drag-and-Drop Page Scrubber (1..604)
+                    val shownPage = if (isScrubbingPage) scrubPageValue.roundToInt().coerceIn(1, 604) else currentPageNumber
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         IconButton(
                             onClick = {
@@ -305,23 +324,55 @@ fun SurahReaderScreen(
                                     }
                                 }
                             },
-                            enabled = currentPageNumber > 1
+                            enabled = currentPageNumber > 1,
+                            modifier = Modifier
+                                .size(38.dp)
+                                .testTag("mushaf_prev_page_btn")
                         ) {
-                            Icon(Icons.Filled.ArrowForward, contentDescription = "الصفحة السابقة", modifier = Modifier.size(22.dp))
+                            Icon(Icons.Filled.ArrowForward, contentDescription = "الصفحة السابقة", modifier = Modifier.size(20.dp))
                         }
+
+                        // Drag-and-drop scrubber slider across all 604 Mushaf pages
+                        Slider(
+                            value = scrubPageValue,
+                            onValueChange = { newVal ->
+                                isScrubbingPage = true
+                                scrubPageValue = newVal
+                            },
+                            onValueChangeFinished = {
+                                val targetIdx = (scrubPageValue.roundToInt() - 1).coerceIn(0, 603)
+                                isScrubbingPage = false
+                                coroutineScope.launch {
+                                    pagerState.scrollToPage(targetIdx)
+                                }
+                            },
+                            valueRange = 1f..604f,
+                            colors = SliderDefaults.colors(
+                                thumbColor = IslamicGoldPrimary,
+                                activeTrackColor = IslamicGreenPrimary,
+                                inactiveTrackColor = MaterialTheme.colorScheme.surfaceVariant
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(30.dp)
+                                .testTag("mushaf_page_scrubber")
+                        )
 
                         Surface(
                             shape = RoundedCornerShape(10.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                            modifier = Modifier.clickable { showJumpDialog = true }
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                            modifier = Modifier
+                                .clickable { showJumpDialog = true }
+                                .testTag("mushaf_page_pill")
                         ) {
                             Text(
-                                text = "صفحة $currentPageNumber من 604",
+                                text = "$shownPage / 604",
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp,
+                                fontSize = 12.sp,
                                 color = currentPalette.ayahNumberColor,
                                 maxLines = 1,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                                softWrap = false,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                             )
                         }
 
@@ -333,9 +384,12 @@ fun SurahReaderScreen(
                                     }
                                 }
                             },
-                            enabled = currentPageNumber < 604
+                            enabled = currentPageNumber < 604,
+                            modifier = Modifier
+                                .size(38.dp)
+                                .testTag("mushaf_next_page_btn")
                         ) {
-                            Icon(Icons.Filled.ArrowBack, contentDescription = "الصفحة التالية", modifier = Modifier.size(22.dp))
+                            Icon(Icons.Filled.ArrowBack, contentDescription = "الصفحة التالية", modifier = Modifier.size(20.dp))
                         }
                     }
 
@@ -490,91 +544,169 @@ fun SurahReaderScreen(
                 }
             }
 
-            // Real 604-Page Horizontal Flip Pager
-            HorizontalPager(
-                state = pagerState,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .testTag("mushaf_horizontal_pager")
-            ) { pageIdx ->
-                val pageNumber = pageIdx + 1
-                val pageData = remember(pageNumber) {
-                    QuranData.getPageData(pageNumber)
-                }
-
-                Box(
+            // Real 604-Page Horizontal Flip Pager with Floating Drag-and-Drop Preview Overlay
+            Box(modifier = Modifier.fillMaxSize()) {
+                HorizontalPager(
+                    state = pagerState,
+                    userScrollEnabled = !isPageZoomed,
+                    beyondViewportPageCount = 1,
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 8.dp, vertical = 6.dp)
-                ) {
-                    // Medina Mushaf Page Card with Gold Double Frame
-                    Card(
-                        modifier = Modifier.fillMaxSize(),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = CardDefaults.cardColors(containerColor = currentPalette.pageBackground),
-                        border = CardDefaults.outlinedCardBorder().copy(brush = androidx.compose.ui.graphics.SolidColor(currentPalette.frameColor))
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(3.dp)
-                                .border(1.dp, currentPalette.innerLineColor, RoundedCornerShape(10.dp))
-                                .padding(if (settings.mushafViewMode == "mushaf_page") 2.dp else 8.dp)
-                        ) {
-                            if (settings.mushafViewMode == "mushaf_page") {
-                                var zoomScale by remember(pageNumber) { mutableFloatStateOf(1f) }
-                                var panOffset by remember(pageNumber) { mutableStateOf(Offset.Zero) }
+                        .testTag("mushaf_horizontal_pager")
+                ) { pageIdx ->
+                    val pageNumber = pageIdx + 1
+                    val pageData = remember(pageNumber) {
+                        QuranData.getPageData(pageNumber)
+                    }
+                    val pageOffset = ((pagerState.currentPage - pageIdx) + pagerState.currentPageOffsetFraction)
+                    val absOffset = abs(pageOffset).coerceIn(0f, 1f)
 
-                                BoxWithConstraints(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .clipToBounds()
-                                        .pointerInput(pageNumber) {
-                                            detectTransformGestures { _, pan, zoom, _ ->
-                                                zoomScale = (zoomScale * zoom).coerceIn(1f, 3.5f)
-                                                if (zoomScale > 1f) {
-                                                    val maxX = (size.width * (zoomScale - 1f)) / 2f
-                                                    val maxY = (size.height * (zoomScale - 1f)) / 2f
-                                                    panOffset = Offset(
-                                                        x = (panOffset.x + pan.x).coerceIn(-maxX, maxX),
-                                                        y = (panOffset.y + pan.y).coerceIn(-maxY, maxY)
-                                                    )
-                                                } else {
-                                                    panOffset = Offset.Zero
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 8.dp, vertical = 6.dp)
+                            .graphicsLayer {
+                                val scale = 1f - (0.03f * absOffset)
+                                scaleX = scale
+                                scaleY = scale
+                                alpha = 1f - (0.18f * absOffset)
+                            }
+                    ) {
+                        // Medina Mushaf Page Card with Gold Double Frame
+                        Card(
+                            modifier = Modifier.fillMaxSize(),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = CardDefaults.cardColors(containerColor = currentPalette.pageBackground),
+                            border = CardDefaults.outlinedCardBorder().copy(brush = androidx.compose.ui.graphics.SolidColor(currentPalette.frameColor))
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(3.dp)
+                                    .border(1.dp, currentPalette.innerLineColor, RoundedCornerShape(10.dp))
+                                    .padding(if (settings.mushafViewMode == "mushaf_page") 2.dp else 8.dp)
+                            ) {
+                                if (settings.mushafViewMode == "mushaf_page") {
+                                    var zoomScale by remember(pageNumber) { mutableFloatStateOf(1f) }
+                                    var panOffset by remember(pageNumber) { mutableStateOf(Offset.Zero) }
+
+                                    LaunchedEffect(pagerState.currentPage) {
+                                        if (pagerState.currentPage != pageIdx && zoomScale != 1f) {
+                                            zoomScale = 1f
+                                            panOffset = Offset.Zero
+                                        }
+                                    }
+
+                                    BoxWithConstraints(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .clipToBounds()
+                                            .pointerInput(pageNumber) {
+                                                awaitEachGesture {
+                                                    awaitFirstDown(requireUnconsumed = false)
+                                                    do {
+                                                        val event = awaitPointerEvent()
+                                                        val pressedCount = event.changes.count { it.pressed }
+                                                        val zoomChange = event.calculateZoom()
+                                                        val panChange = event.calculatePan()
+
+                                                        if (pressedCount >= 2) {
+                                                            // Two-finger pinch zoom & pan
+                                                            val newScale = (zoomScale * zoomChange).coerceIn(1f, 3.5f)
+                                                            zoomScale = newScale
+                                                            isPageZoomed = newScale > 1.05f
+                                                            if (newScale > 1.05f) {
+                                                                val maxX = (size.width * (newScale - 1f)) / 2f
+                                                                val maxY = (size.height * (newScale - 1f)) / 2f
+                                                                panOffset = Offset(
+                                                                    x = (panOffset.x + panChange.x).coerceIn(-maxX, maxX),
+                                                                    y = (panOffset.y + panChange.y).coerceIn(-maxY, maxY)
+                                                                )
+                                                            } else {
+                                                                panOffset = Offset.Zero
+                                                            }
+                                                            event.changes.forEach { it.consume() }
+                                                        } else if (zoomScale > 1.05f && panChange != Offset.Zero) {
+                                                            // One-finger pan ONLY when zoomed in
+                                                            val maxX = (size.width * (zoomScale - 1f)) / 2f
+                                                            val maxY = (size.height * (zoomScale - 1f)) / 2f
+                                                            panOffset = Offset(
+                                                                x = (panOffset.x + panChange.x).coerceIn(-maxX, maxX),
+                                                                y = (panOffset.y + panChange.y).coerceIn(-maxY, maxY)
+                                                            )
+                                                            event.changes.forEach { it.consume() }
+                                                        }
+                                                        // When not zoomed and 1 finger: do NOT consume so HorizontalPager swipes seamlessly!
+                                                    } while (event.changes.any { it.pressed })
                                                 }
                                             }
-                                        }
-                                        .pointerInput(pageNumber) {
-                                            detectTapGestures(
-                                                onDoubleTap = {
-                                                    zoomScale = if (zoomScale > 1.2f) 1f else 2f
-                                                    panOffset = Offset.Zero
-                                                }
-                                            )
-                                        }
-                                ) {
-                                    val isDualPageWide = maxWidth >= 700.dp && pageNumber < 604
-                                    val nightFilter = if (currentPalette.id == "night") {
-                                        ColorFilter.colorMatrix(ColorMatrix(floatArrayOf(
-                                            -1f, 0f, 0f, 0f, 255f,
-                                            0f, -1f, 0f, 0f, 255f,
-                                            0f, 0f, -1f, 0f, 255f,
-                                            0f, 0f, 0f, 1f, 0f
-                                        )))
-                                    } else null
-
-                                    if (isDualPageWide) {
-                                        // 📖 Adaptive Dual-Page Spread for Tablets / Landscape
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .graphicsLayer(
-                                                    scaleX = zoomScale,
-                                                    scaleY = zoomScale,
-                                                    translationX = panOffset.x,
-                                                    translationY = panOffset.y
+                                            .pointerInput(pageNumber) {
+                                                detectTapGestures(
+                                                    onDoubleTap = {
+                                                        val nextScale = if (zoomScale > 1.2f) 1f else 2f
+                                                        zoomScale = nextScale
+                                                        panOffset = Offset.Zero
+                                                        isPageZoomed = nextScale > 1.05f
+                                                    }
                                                 )
-                                        ) {
+                                            }
+                                    ) {
+                                        val isDualPageWide = maxWidth >= 700.dp && pageNumber < 604
+                                        val nightFilter = if (currentPalette.id == "night") {
+                                            ColorFilter.colorMatrix(ColorMatrix(floatArrayOf(
+                                                -1f, 0f, 0f, 0f, 255f,
+                                                0f, -1f, 0f, 0f, 255f,
+                                                0f, 0f, -1f, 0f, 255f,
+                                                0f, 0f, 0f, 1f, 0f
+                                            )))
+                                        } else null
+
+                                        if (isDualPageWide) {
+                                            // 📖 Adaptive Dual-Page Spread for Tablets / Landscape
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .graphicsLayer(
+                                                        scaleX = zoomScale,
+                                                        scaleY = zoomScale,
+                                                        translationX = panOffset.x,
+                                                        translationY = panOffset.y
+                                                    )
+                                            ) {
+                                                MushafMirrorImage(
+                                                    pageNumber = pageNumber,
+                                                    pageData = pageData,
+                                                    currentPalette = currentPalette,
+                                                    fontSizeSp = fontSizeSp,
+                                                    nightFilter = nightFilter,
+                                                    onAyahClick = { s, a -> selectedAyahForDetails = s to a },
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .fillMaxHeight()
+                                                        .testTag("mushaf_page_image_$pageNumber")
+                                                )
+                                                Box(
+                                                    modifier = Modifier
+                                                        .width(2.dp)
+                                                        .fillMaxHeight()
+                                                        .background(currentPalette.frameColor.copy(alpha = 0.45f))
+                                                )
+                                                val nextPageData = remember(pageNumber + 1) { QuranData.getPageData(pageNumber + 1) }
+                                                MushafMirrorImage(
+                                                    pageNumber = pageNumber + 1,
+                                                    pageData = nextPageData,
+                                                    currentPalette = currentPalette,
+                                                    fontSizeSp = fontSizeSp,
+                                                    nightFilter = nightFilter,
+                                                    onAyahClick = { s, a -> selectedAyahForDetails = s to a },
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .fillMaxHeight()
+                                                        .testTag("mushaf_page_image_${pageNumber + 1}")
+                                                )
+                                            }
+                                        } else {
+                                            // 📖 King Fahd Complex Official Medina Mushaf Page with automatic CDN mirror fallback
                                             MushafMirrorImage(
                                                 pageNumber = pageNumber,
                                                 pageData = pageData,
@@ -583,88 +715,55 @@ fun SurahReaderScreen(
                                                 nightFilter = nightFilter,
                                                 onAyahClick = { s, a -> selectedAyahForDetails = s to a },
                                                 modifier = Modifier
-                                                    .weight(1f)
-                                                    .fillMaxHeight()
+                                                    .fillMaxSize()
+                                                    .graphicsLayer(
+                                                        scaleX = zoomScale,
+                                                        scaleY = zoomScale,
+                                                        translationX = panOffset.x,
+                                                        translationY = panOffset.y
+                                                    )
                                                     .testTag("mushaf_page_image_$pageNumber")
                                             )
-                                            Box(
-                                                modifier = Modifier
-                                                    .width(2.dp)
-                                                    .fillMaxHeight()
-                                                    .background(currentPalette.frameColor.copy(alpha = 0.45f))
-                                            )
-                                            val nextPageData = remember(pageNumber + 1) { QuranData.getPageData(pageNumber + 1) }
-                                            MushafMirrorImage(
-                                                pageNumber = pageNumber + 1,
-                                                pageData = nextPageData,
-                                                currentPalette = currentPalette,
-                                                fontSizeSp = fontSizeSp,
-                                                nightFilter = nightFilter,
-                                                onAyahClick = { s, a -> selectedAyahForDetails = s to a },
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .fillMaxHeight()
-                                                    .testTag("mushaf_page_image_${pageNumber + 1}")
-                                            )
                                         }
-                                    } else {
-                                        // 📖 King Fahd Complex Official Medina Mushaf Page with automatic CDN mirror fallback
-                                        MushafMirrorImage(
-                                            pageNumber = pageNumber,
-                                            pageData = pageData,
-                                            currentPalette = currentPalette,
-                                            fontSizeSp = fontSizeSp,
-                                            nightFilter = nightFilter,
-                                            onAyahClick = { s, a -> selectedAyahForDetails = s to a },
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .graphicsLayer(
-                                                    scaleX = zoomScale,
-                                                    scaleY = zoomScale,
-                                                    translationX = panOffset.x,
-                                                    translationY = panOffset.y
-                                                )
-                                                .testTag("mushaf_page_image_$pageNumber")
-                                        )
-                                    }
 
-                                    if (zoomScale > 1.05f) {
-                                        Surface(
-                                            shape = RoundedCornerShape(10.dp),
-                                            color = Color.Black.copy(alpha = 0.7f),
-                                            modifier = Modifier
-                                                .align(Alignment.BottomEnd)
-                                                .padding(10.dp)
-                                                .clickable {
-                                                    zoomScale = 1f
-                                                    panOffset = Offset.Zero
-                                                }
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                                verticalAlignment = Alignment.CenterVertically
+                                        if (zoomScale > 1.05f) {
+                                            Surface(
+                                                shape = RoundedCornerShape(10.dp),
+                                                color = Color.Black.copy(alpha = 0.7f),
+                                                modifier = Modifier
+                                                    .align(Alignment.BottomEnd)
+                                                    .padding(10.dp)
+                                                    .clickable {
+                                                        zoomScale = 1f
+                                                        panOffset = Offset.Zero
+                                                        isPageZoomed = false
+                                                    }
                                             ) {
-                                                Icon(Icons.Filled.ZoomOut, contentDescription = null, tint = Color.White, modifier = Modifier.size(13.dp))
-                                                Spacer(modifier = Modifier.width(4.dp))
-                                                Text(
-                                                    text = "${(zoomScale * 100).toInt()}% • نقرتين للإرجاع",
-                                                    fontSize = 10.sp,
-                                                    color = Color.White
-                                                )
+                                                Row(
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Icon(Icons.Filled.ZoomOut, contentDescription = null, tint = Color.White, modifier = Modifier.size(13.dp))
+                                                    Spacer(modifier = Modifier.width(4.dp))
+                                                    Text(
+                                                        text = "${(zoomScale * 100).toInt()}% • نقرتين للإرجاع",
+                                                        fontSize = 10.sp,
+                                                        color = Color.White
+                                                    )
+                                                }
                                             }
                                         }
                                     }
+                                } else {
+                                    // 📝 Text & Tafseer Mode
+                                    MushafTextLayout(
+                                        pageData = pageData,
+                                        pageNumber = pageNumber,
+                                        currentPalette = currentPalette,
+                                        fontSizeSp = fontSizeSp,
+                                        onAyahClick = { s, a -> selectedAyahForDetails = s to a }
+                                    )
                                 }
-                            } else {
-                                // 📝 Text & Tafseer Mode
-                                MushafTextLayout(
-                                    pageData = pageData,
-                                    pageNumber = pageNumber,
-                                    currentPalette = currentPalette,
-                                    fontSizeSp = fontSizeSp,
-                                    onAyahClick = { s, a -> selectedAyahForDetails = s to a }
-                                )
-                            }
 
                             // Realistic book spine shadow along inner binding
                             val isRightPage = pageNumber % 2 == 1
@@ -706,6 +805,54 @@ fun SurahReaderScreen(
                                     }
                                 }
                             }
+                        }
+                    }
+                }
+                }
+
+                // Floating Drag-and-Drop Page Preview Pill while scrubbing slider
+                val previewPageNum = scrubPageValue.roundToInt().coerceIn(1, 604)
+                val previewData = remember(previewPageNum) { QuranData.getPageData(previewPageNum) }
+                val previewSurahName = previewData.surahs.firstOrNull()?.surah?.nameArabic ?: ""
+
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = isScrubbingPage,
+                    enter = fadeIn(),
+                    exit = fadeOut(),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 18.dp)
+                ) {
+                    Surface(
+                        color = IslamicGreenPrimary.copy(alpha = 0.96f),
+                        shape = RoundedCornerShape(18.dp),
+                        shadowElevation = 8.dp,
+                        border = CardDefaults.outlinedCardBorder().copy(
+                            brush = androidx.compose.ui.graphics.SolidColor(IslamicGoldPrimary)
+                        ),
+                        modifier = Modifier.testTag("mushaf_scrubber_preview")
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = "صفحة $previewPageNum من 604",
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 16.sp
+                            )
+                            Text(
+                                text = "سورة $previewSurahName • الجزء ${previewData.juz}",
+                                color = Color(0xFFFDE68A),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "أفلت للانتقال الفوري",
+                                color = Color.White.copy(alpha = 0.78f),
+                                fontSize = 10.sp
+                            )
                         }
                     }
                 }
