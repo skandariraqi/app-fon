@@ -5,7 +5,6 @@ import android.util.Log
 import androidx.annotation.Keep
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.R
 import com.google.firebase.Firebase
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
@@ -99,9 +98,20 @@ class SadafCloudRepository(
 ) {
     constructor(context: Context) : this(
         FirebaseFirestore.getInstance(
-            context.applicationContext.getString(R.string.firestore_database_id)
+            resolveFirestoreDatabaseId(context.applicationContext)
         )
     )
+
+    companion object {
+        fun resolveFirestoreDatabaseId(context: Context): String {
+            val resId = context.resources.getIdentifier("firestore_database_id", "string", context.packageName)
+            if (resId != 0) {
+                val value = runCatching { context.getString(resId) }.getOrNull()
+                if (!value.isNullOrBlank()) return value
+            }
+            return "(default)"
+        }
+    }
 
     private fun requireUserId(): String {
         val uid = auth.currentUser?.uid

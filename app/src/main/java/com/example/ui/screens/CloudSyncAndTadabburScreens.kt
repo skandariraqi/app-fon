@@ -37,8 +37,9 @@ import com.example.service.SadafCloudRepository
 import com.example.service.SadafCloudViewModel
 import com.example.service.TadabburNote
 import com.example.service.UserPreferencesRepository
-import com.example.service.authStateFlow
 import com.example.service.onGoogleSignInClicked
+import com.example.service.safeAuthStateFlow
+import com.example.service.safeFirebaseAuthOrNull
 import com.example.service.signOutFromSadafCloud
 import com.example.ui.theme.AmiriFontFamily
 import com.example.ui.theme.IslamicGoldDark
@@ -46,8 +47,6 @@ import com.example.ui.theme.IslamicGoldLight
 import com.example.ui.theme.IslamicGoldPrimary
 import com.example.ui.theme.IslamicGreenLight
 import com.example.ui.theme.IslamicGreenPrimary
-import com.google.firebase.Firebase
-import com.google.firebase.auth.auth
 
 private val tadabburTagOptions = listOf("تدبر", "فائدة علمية", "عمل بالآية", "دعاء")
 
@@ -178,8 +177,9 @@ fun CloudSyncAccountSection(
     userPrefs: UserPreferencesRepository,
     modifier: Modifier = Modifier
 ) {
-    val currentUser by Firebase.auth.authStateFlow()
-        .collectAsStateWithLifecycle(initialValue = Firebase.auth.currentUser)
+    val rootContext = LocalContext.current
+    val currentUser by remember(rootContext) { safeAuthStateFlow(rootContext) }
+        .collectAsStateWithLifecycle(initialValue = safeFirebaseAuthOrNull(rootContext)?.currentUser)
 
     if (currentUser == null) {
         SadafGoogleSignInCard(modifier = modifier)
@@ -409,8 +409,9 @@ fun TadabburJournalScreen(
     onShareAsCard: (noteText: String, referenceTitle: String) -> Unit = { _, _ -> },
     onBack: () -> Unit
 ) {
-    val currentUser by Firebase.auth.authStateFlow()
-        .collectAsStateWithLifecycle(initialValue = Firebase.auth.currentUser)
+    val rootContext = LocalContext.current
+    val currentUser by remember(rootContext) { safeAuthStateFlow(rootContext) }
+        .collectAsStateWithLifecycle(initialValue = safeFirebaseAuthOrNull(rootContext)?.currentUser)
 
     if (currentUser == null) {
         TadabburJournalContent(
@@ -829,8 +830,9 @@ fun AddTadabburDialog(
  */
 @Composable
 fun LibraryUpdatesDialog(onDismiss: () -> Unit) {
-    val currentUser by Firebase.auth.authStateFlow()
-        .collectAsStateWithLifecycle(initialValue = Firebase.auth.currentUser)
+    val rootContext = LocalContext.current
+    val currentUser by remember(rootContext) { safeAuthStateFlow(rootContext) }
+        .collectAsStateWithLifecycle(initialValue = safeFirebaseAuthOrNull(rootContext)?.currentUser)
 
     val builtInHighlights = remember {
         listOf(
