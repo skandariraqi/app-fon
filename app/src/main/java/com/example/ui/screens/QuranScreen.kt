@@ -1,0 +1,1059 @@
+package com.example.ui.screens
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.data.QuranData
+import com.example.data.Reciter
+import com.example.data.Surah
+import com.example.service.MemorizeStatus
+import com.example.service.QuranAudioController
+import com.example.service.UserPreferencesRepository
+import com.example.ui.theme.AmiriFontFamily
+import com.example.ui.theme.IslamicGoldPrimary
+import com.example.ui.theme.IslamicGreenLight
+import com.example.ui.theme.IslamicGreenPrimary
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun QuranScreen(
+    userPrefs: UserPreferencesRepository,
+    onOpenSurah: (Int) -> Unit
+) {
+    var selectedTab by remember { mutableIntStateOf(0) }
+    val tabs = listOf("قراءة المصحف", "سماع القرآن", "متابعة الحفظ")
+
+    val settings by userPrefs.settings.collectAsState()
+    val memoMap by userPrefs.memorizeMap.collectAsState()
+    val audioController = remember { QuranAudioController.getInstance() }
+    val audioState by audioController.state.collectAsState()
+
+    var searchQuery by remember { mutableStateOf("") }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        // Top App Bar
+        TopAppBar(
+            title = {
+                Text(
+                    text = "القرآن الكريم",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 20.sp
+                )
+            },
+            colors = TopAppBarDefaults.topAppBarColors(
+                containerColor = MaterialTheme.colorScheme.surface
+            )
+        )
+
+        // Sub-tabs
+        TabRow(
+            selectedTabIndex = selectedTab,
+            containerColor = MaterialTheme.colorScheme.surface,
+            contentColor = IslamicGreenPrimary
+        ) {
+            tabs.forEachIndexed { index, title ->
+                Tab(
+                    selected = selectedTab == index,
+                    onClick = { selectedTab = index },
+                    text = {
+                        Text(
+                            text = title,
+                            fontWeight = if (selectedTab == index) FontWeight.Bold else FontWeight.Medium,
+                            fontSize = 14.sp
+                        )
+                    },
+                    modifier = Modifier.testTag("quran_tab_$index")
+                )
+            }
+        }
+
+        when (selectedTab) {
+            0 -> QuranReadingTab(
+                searchQuery = searchQuery,
+                onSearchChange = { searchQuery = it },
+                bookmark = settings.bookmark,
+                onOpenSurah = onOpenSurah
+            )
+            1 -> QuranAudioTab(
+                audioController = audioController,
+                audioState = audioState,
+                onOpenSurah = onOpenSurah
+            )
+            2 -> QuranMemorizationTab(
+                memoMap = memoMap,
+                onStatusChange = { surahId, newStatus ->
+                    userPrefs.updateMemorizationStatus(surahId, newStatus)
+                },
+                onOpenSurah = onOpenSurah
+            )
+        }
+    }
+}
+
+@Composable
+fun QuranReadingTab(
+    searchQuery: String,
+    onSearchChange: (String) -> Unit,
+    bookmark: com.example.service.Bookmark?,
+    onOpenSurah: (Int) -> Unit
+) {
+    val filteredSurahs = remember(searchQuery) {
+        if (searchQuery.isBlank()) {
+            QuranData.surahs
+        } else {
+            QuranData.surahs.filter {
+                it.nameArabic.contains(searchQuery.trim()) ||
+                it.nameEnglish.contains(searchQuery.trim(), ignoreCase = true) ||
+                it.id.toString() == searchQuery.trim()
+            }
+        }
+    }
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        item {
+            Spacer(modifier = Modifier.height(8.dp))
+
+            // Search TextField
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = onSearchChange,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("surah_search_input"),
+                placeholder = { Text("ابحث عن سورة بالاسم أو الرقم...") },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (searchQuery.isNotEmpty()) {
+                        IconButton(onClick = { onSearchChange("") }) {
+                            Icon(Icons.Filled.Clear, contentDescription = "مسح")
+                        }
+                    }
+                },
+                shape = RoundedCornerShape(16.dp),
+                singleLine = true
+            )
+
+            // Bookmark Quick Resume Banner
+            bookmark?.let { bm ->
+                Spacer(modifier = Modifier.height(10.dp))
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onOpenSurah(bm.surahId) }
+                        .testTag("resume_bookmark_card"),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = IslamicGreenLight
+                    )
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .background(IslamicGreenPrimary),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Filled.Bookmark, contentDescription = null, tint = IslamicGoldPrimary)
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column {
+                                Text(
+                                    text = "متابعة القراءة: سورة ${bm.surahName}",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 15.sp,
+                                    color = IslamicGreenPrimary
+                                )
+                                Text(
+                                    text = "الآية رقم ${bm.ayahNumber} • ${bm.dateFormatted}",
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        Icon(
+                            Icons.Filled.ArrowBack,
+                            contentDescription = null,
+                            tint = IslamicGreenPrimary
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+        }
+
+        // Surah Items List
+        items(filteredSurahs) { surah ->
+            SurahListItem(
+                surah = surah,
+                isBookmarked = bookmark?.surahId == surah.id,
+                onClick = { onOpenSurah(surah.id) }
+            )
+        }
+
+        item {
+            Spacer(modifier = Modifier.height(20.dp))
+        }
+    }
+}
+
+@Composable
+fun SurahListItem(
+    surah: Surah,
+    isBookmarked: Boolean,
+    onClick: () -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .testTag("surah_item_${surah.id}"),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // Number badge
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(if (isBookmarked) IslamicGoldPrimary else MaterialTheme.colorScheme.surfaceVariant),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "${surah.id}",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp,
+                        color = if (isBookmarked) Color.White else MaterialTheme.colorScheme.onSurface
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(14.dp))
+
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "سورة ${surah.nameArabic}",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 16.sp,
+                            fontFamily = AmiriFontFamily
+                        )
+                        if (isBookmarked) {
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Icon(
+                                Icons.Filled.Bookmark,
+                                contentDescription = null,
+                                tint = IslamicGoldPrimary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                    Text(
+                        text = "${surah.revelationType} • ${surah.ayahCount} آية • جزء ${surah.juz}",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            Surface(
+                color = if (surah.revelationType == "مكية") IslamicGreenLight else Color(0xFFFEF3C7),
+                shape = RoundedCornerShape(8.dp)
+            ) {
+                Text(
+                    text = "صفحة ${surah.page}",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (surah.revelationType == "مكية") IslamicGreenPrimary else IslamicGoldPrimary,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun QuranAudioTab(
+    audioController: QuranAudioController,
+    audioState: com.example.service.AudioPlayerState,
+    onOpenSurah: (Int) -> Unit
+) {
+    var showRecitersDialog by remember { mutableStateOf(false) }
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Spacer(modifier = Modifier.height(8.dp))
+
+            // Current Reciter Selector Card
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { showRecitersDialog = true }
+                    .testTag("select_reciter_card"),
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(IslamicGoldPrimary.copy(alpha = 0.2f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Filled.RecordVoiceOver, contentDescription = null, tint = IslamicGoldPrimary)
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column {
+                            Text(
+                                text = "القارئ الحالي",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = audioState.currentReciter.name,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.sp,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+
+                    OutlinedButton(
+                        onClick = { showRecitersDialog = true },
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text("تغيير", fontSize = 12.sp)
+                    }
+                }
+            }
+
+            // Active Player Bar
+            audioState.currentSurah?.let { activeSurah ->
+                Spacer(modifier = Modifier.height(10.dp))
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = IslamicGreenPrimary)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(18.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = "جاري الاستماع الآن",
+                            fontSize = 12.sp,
+                            color = Color(0xFFA7F3D0)
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "سورة ${activeSurah.nameArabic}",
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = AmiriFontFamily,
+                            color = Color.White
+                        )
+                        Text(
+                            text = "${audioState.currentReciter.name} (${activeSurah.revelationType})",
+                            fontSize = 13.sp,
+                            color = Color(0xFFD1FAE5)
+                        )
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        // Progress Slider
+                        val totalMs = audioState.durationMs.coerceAtLeast(1)
+                        val progressFraction = (audioState.currentPositionMs.toFloat() / totalMs).coerceIn(0f, 1f)
+                        Slider(
+                            value = progressFraction,
+                            onValueChange = { frac ->
+                                audioController.seekTo((frac * totalMs).toInt())
+                            },
+                            colors = SliderDefaults.colors(
+                                thumbColor = IslamicGoldPrimary,
+                                activeTrackColor = IslamicGoldPrimary,
+                                inactiveTrackColor = Color.White.copy(alpha = 0.3f)
+                            )
+                        )
+
+                        // Timestamps
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            val curSec = audioState.currentPositionMs / 1000
+                            val durSec = audioState.durationMs / 1000
+                            Text(
+                                text = String.format("%02d:%02d", curSec / 60, curSec % 60),
+                                color = Color.White,
+                                fontSize = 11.sp
+                            )
+                            Text(
+                                text = String.format("%02d:%02d", durSec / 60, durSec % 60),
+                                color = Color.White,
+                                fontSize = 11.sp
+                            )
+                        }
+
+                        // Playback Controls
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            IconButton(onClick = { audioController.playPreviousSurah() }) {
+                                Icon(Icons.Filled.SkipPrevious, contentDescription = "السابق", tint = Color.White, modifier = Modifier.size(26.dp))
+                            }
+
+                            IconButton(
+                                onClick = { audioController.seekBackward10s() },
+                                modifier = Modifier.testTag("audio_seek_back_10s")
+                            ) {
+                                Icon(Icons.Filled.Replay10, contentDescription = "تأخير 10 ثوانٍ", tint = Color.White, modifier = Modifier.size(24.dp))
+                            }
+
+                            FilledIconButton(
+                                onClick = { audioController.togglePlayPause() },
+                                modifier = Modifier.size(54.dp),
+                                colors = IconButtonDefaults.filledIconButtonColors(containerColor = IslamicGoldPrimary)
+                            ) {
+                                if (audioState.isLoading) {
+                                    CircularProgressIndicator(modifier = Modifier.size(24.dp), color = Color.White, strokeWidth = 2.dp)
+                                } else {
+                                    Icon(
+                                        imageVector = if (audioState.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                        contentDescription = "تشغيل/إيقاف",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(30.dp)
+                                    )
+                                }
+                            }
+
+                            IconButton(
+                                onClick = { audioController.seekForward10s() },
+                                modifier = Modifier.testTag("audio_seek_forward_10s")
+                            ) {
+                                Icon(Icons.Filled.Forward10, contentDescription = "تقديم 10 ثوانٍ", tint = Color.White, modifier = Modifier.size(24.dp))
+                            }
+
+                            IconButton(onClick = { audioController.playNextSurah() }) {
+                                Icon(Icons.Filled.SkipNext, contentDescription = "التالي", tint = Color.White, modifier = Modifier.size(28.dp))
+                            }
+                        }
+
+                        if (audioState.errorMessage != null) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = audioState.errorMessage!!,
+                                color = Color(0xFFFCA5A5),
+                                fontSize = 12.sp,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = "قائمة سور القرآن الكريم للاستماع",
+                fontWeight = FontWeight.Bold,
+                fontSize = 17.sp,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+
+        // Surahs audio list
+        items(QuranData.surahs) { surah ->
+            val isCurrent = audioState.currentSurah?.id == surah.id
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { audioController.playSurah(surah) }
+                    .testTag("audio_surah_${surah.id}"),
+                shape = RoundedCornerShape(14.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = if (isCurrent) IslamicGreenLight else MaterialTheme.colorScheme.surface
+                )
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        FilledIconButton(
+                            onClick = {
+                                if (isCurrent && audioState.isPlaying) {
+                                    audioController.togglePlayPause()
+                                } else {
+                                    audioController.playSurah(surah)
+                                }
+                            },
+                            modifier = Modifier.size(36.dp),
+                            colors = IconButtonDefaults.filledIconButtonColors(
+                                containerColor = if (isCurrent) IslamicGreenPrimary else MaterialTheme.colorScheme.surfaceVariant
+                            )
+                        ) {
+                            Icon(
+                                imageVector = if (isCurrent && audioState.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                contentDescription = "تشغيل",
+                                tint = if (isCurrent) Color.White else MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.width(12.dp))
+
+                        Column {
+                            Text(
+                                text = "سورة ${surah.nameArabic}",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.sp,
+                                fontFamily = AmiriFontFamily,
+                                color = if (isCurrent) IslamicGreenPrimary else MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "${surah.revelationType} • ${surah.ayahCount} آية",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    TextButton(onClick = { onOpenSurah(surah.id) }) {
+                        Text("قراءة", fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+
+        item {
+            Spacer(modifier = Modifier.height(20.dp))
+        }
+    }
+
+    // 80 Reciters Dialog
+    if (showRecitersDialog) {
+        var reciterSearchQuery by remember { mutableStateOf("") }
+        val filteredReciters = remember(reciterSearchQuery) {
+            if (reciterSearchQuery.isBlank()) QuranData.reciters
+            else QuranData.reciters.filter { it.name.contains(reciterSearchQuery.trim()) }
+        }
+
+        AlertDialog(
+            onDismissRequest = { showRecitersDialog = false },
+            title = {
+                Text("اختر قارئ القرآن الكريم (80 قارئاً)", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = reciterSearchQuery,
+                        onValueChange = { reciterSearchQuery = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = { Text("ابحث عن القارئ (مثل: السديس، الكردي، الحصري)...", fontSize = 12.sp) },
+                        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp)
+                    )
+
+                    LazyColumn(modifier = Modifier.heightIn(max = 350.dp)) {
+                        items(filteredReciters) { reciter ->
+                            val isSelected = reciter.id == audioState.currentReciter.id
+                            ListItem(
+                                headlineContent = {
+                                    Text(
+                                        text = reciter.name,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                        color = if (isSelected) IslamicGreenPrimary else MaterialTheme.colorScheme.onSurface
+                                    )
+                                },
+                                supportingContent = {
+                                    Text(reciter.description, fontSize = 11.sp)
+                                },
+                                trailingContent = {
+                                    if (isSelected) {
+                                        Icon(Icons.Filled.Check, contentDescription = null, tint = IslamicGreenPrimary)
+                                    }
+                                },
+                                modifier = Modifier
+                                    .clickable {
+                                        audioController.selectReciter(reciter)
+                                        showRecitersDialog = false
+                                    }
+                                    .padding(vertical = 2.dp)
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showRecitersDialog = false }) {
+                    Text("إغلاق")
+                }
+            }
+        )
+    }
+}
+
+@Composable
+fun QuranMemorizationTab(
+    memoMap: Map<Int, MemorizeStatus>,
+    onStatusChange: (Int, MemorizeStatus) -> Unit,
+    onOpenSurah: (Int) -> Unit
+) {
+    var selectedFilter by remember { mutableStateOf<MemorizeStatus?>(null) }
+    var showQuizDialog by remember { mutableStateOf(false) }
+
+    val memorizedCount = remember(memoMap) {
+        memoMap.count { it.value == MemorizeStatus.MEMORIZED }
+    }
+    val inProgressCount = remember(memoMap) {
+        memoMap.count { it.value == MemorizeStatus.MEMORIZING }
+    }
+
+    val progressFraction = remember(memorizedCount) {
+        (memorizedCount.toFloat() / 114f).coerceIn(0f, 1f)
+    }
+
+    val filteredSurahs = remember(selectedFilter, memoMap) {
+        if (selectedFilter == null) {
+            QuranData.surahs
+        } else {
+            QuranData.surahs.filter { memoMap[it.id] == selectedFilter }
+        }
+    }
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Spacer(modifier = Modifier.height(8.dp))
+
+            // Progress Summary Card
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(18.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text(
+                                text = "إنجازك في حفظ القرآن",
+                                fontSize = 13.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = "حفظت $memorizedCount من 114 سورة",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 18.sp,
+                                color = IslamicGreenPrimary
+                            )
+                        }
+
+                        Surface(
+                            color = IslamicGreenLight,
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Text(
+                                text = "${(progressFraction * 100).toInt()}%",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 16.sp,
+                                color = IslamicGreenPrimary,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    LinearProgressIndicator(
+                        progress = { progressFraction },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(10.dp)
+                            .clip(RoundedCornerShape(5.dp)),
+                        color = IslamicGoldPrimary,
+                        trackColor = MaterialTheme.colorScheme.surfaceVariant
+                    )
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceAround
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("تم الحفظ", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("$memorizedCount", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = IslamicGreenPrimary)
+                        }
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("قيد الحفظ", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("$inProgressCount", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = IslamicGoldPrimary)
+                        }
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("المتبقي", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("${114 - memorizedCount - inProgressCount}", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurface)
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Button(
+                        onClick = { showQuizDialog = true },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("test_memorization_button"),
+                        colors = ButtonDefaults.buttonColors(containerColor = IslamicGoldPrimary),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Icon(Icons.Filled.Quiz, contentDescription = null)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("اختبر حفظك الآن (تحدي الآيات)", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            // Filter Chips
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilterChip(
+                    selected = selectedFilter == null,
+                    onClick = { selectedFilter = null },
+                    label = { Text("الكل") }
+                )
+                FilterChip(
+                    selected = selectedFilter == MemorizeStatus.MEMORIZED,
+                    onClick = { selectedFilter = MemorizeStatus.MEMORIZED },
+                    label = { Text("تم الحفظ") }
+                )
+                FilterChip(
+                    selected = selectedFilter == MemorizeStatus.MEMORIZING,
+                    onClick = { selectedFilter = MemorizeStatus.MEMORIZING },
+                    label = { Text("قيد الحفظ") }
+                )
+                FilterChip(
+                    selected = selectedFilter == MemorizeStatus.NOT_STARTED,
+                    onClick = { selectedFilter = MemorizeStatus.NOT_STARTED },
+                    label = { Text("لم يبدأ") }
+                )
+            }
+        }
+
+        // Surah memorization status cards
+        items(filteredSurahs) { surah ->
+            val status = memoMap[surah.id] ?: MemorizeStatus.NOT_STARTED
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("memo_surah_${surah.id}"),
+                shape = RoundedCornerShape(14.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable { onOpenSurah(surah.id) }
+                    ) {
+                        Text(
+                            text = "سورة ${surah.nameArabic}",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 16.sp,
+                            fontFamily = AmiriFontFamily
+                        )
+                        Text(
+                            text = "${surah.ayahCount} آية • جزء ${surah.juz}",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    // Cycle Status button
+                    OutlinedButton(
+                        onClick = {
+                            val nextStatus = when (status) {
+                                MemorizeStatus.NOT_STARTED -> MemorizeStatus.MEMORIZING
+                                MemorizeStatus.MEMORIZING -> MemorizeStatus.MEMORIZED
+                                MemorizeStatus.MEMORIZED -> MemorizeStatus.NEEDS_REVIEW
+                                MemorizeStatus.NEEDS_REVIEW -> MemorizeStatus.NOT_STARTED
+                            }
+                            onStatusChange(surah.id, nextStatus)
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = when (status) {
+                                MemorizeStatus.MEMORIZED -> IslamicGreenLight
+                                MemorizeStatus.MEMORIZING -> Color(0xFFFEF3C7)
+                                MemorizeStatus.NEEDS_REVIEW -> Color(0xFFFEE2E2)
+                                else -> MaterialTheme.colorScheme.surface
+                            }
+                        )
+                    ) {
+                        Text(
+                            text = status.label,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = when (status) {
+                                MemorizeStatus.MEMORIZED -> IslamicGreenPrimary
+                                MemorizeStatus.MEMORIZING -> IslamicGoldPrimary
+                                MemorizeStatus.NEEDS_REVIEW -> Color(0xFFDC2626)
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
+                    }
+                }
+            }
+        }
+
+        item {
+            Spacer(modifier = Modifier.height(20.dp))
+        }
+    }
+
+    if (showQuizDialog) {
+        QuranQuizDialog(onDismiss = { showQuizDialog = false })
+    }
+}
+
+@Composable
+fun QuranQuizDialog(onDismiss: () -> Unit) {
+    var currentQuestionIndex by remember { mutableIntStateOf(0) }
+    var selectedAnswerIndex by remember { mutableStateOf<Int?>(null) }
+    var score by remember { mutableIntStateOf(0) }
+    var quizFinished by remember { mutableStateOf(false) }
+
+    data class QuizQuestion(
+        val questionText: String,
+        val options: List<String>,
+        val correctIndex: Int,
+        val explanation: String
+    )
+
+    val questions = remember {
+        listOf(
+            QuizQuestion(
+                questionText = "أكمل الآية الكريمة: «قُلْ هُوَ اللَّهُ أَحَدٌ * اللَّهُ ...»",
+                options = listOf("الْعَظِيمُ", "الصَّمَدُ", "الْقَدِيرُ", "الْغَفُورُ"),
+                correctIndex = 1,
+                explanation = "سورة الإخلاص: ﴿اللَّهُ الصَّمَدُ﴾."
+            ),
+            QuizQuestion(
+                questionText = "ما هي السورة التي تسمى «عروس القرآن»؟",
+                options = listOf("سورة يس", "سورة الرحمن", "سورة الكهف", "سورة الملك"),
+                correctIndex = 1,
+                explanation = "سورة الرحمن لجمال نظمها وعظيم نعمها."
+            ),
+            QuizQuestion(
+                questionText = "أكمل الآية: «إِنَّ مَعَ الْعُسْرِ ...»",
+                options = listOf("فَرَجًا", "يُسْرًا", "صَبْرًا", "أَجْرًا"),
+                correctIndex = 1,
+                explanation = "سورة الشرح: ﴿إِنَّ مَعَ الْعُسْرِ يُسْرًا﴾."
+            ),
+            QuizQuestion(
+                questionText = "ما هي السورة التي تمنع وتنجي من عذاب القبر؟",
+                options = listOf("سورة الواقعة", "سورة الدخان", "سورة الملك (تبارك)", "سورة الفتح"),
+                correctIndex = 2,
+                explanation = "سورة الملك هي المانعة المنجية من عذاب القبر."
+            )
+        )
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = if (quizFinished) "نتيجة اختبار الحفظ 🏆" else "اختبار الحفظ - سؤال ${currentQuestionIndex + 1}/${questions.size}",
+                fontWeight = FontWeight.Bold,
+                fontSize = 17.sp,
+                color = IslamicGreenPrimary
+            )
+        },
+        text = {
+            if (quizFinished) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "ما شاء الله تبارك الله!",
+                        fontFamily = AmiriFontFamily,
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = IslamicGoldPrimary
+                    )
+                    Text(
+                        text = "أحسنت! نتيجتك: $score من ${questions.size}",
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "استمر في مراجعة وتثبيت حفظك لكتاب الله يومياً لتكون مع السفرة الكرام البررة.",
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            } else {
+                val q = questions[currentQuestionIndex]
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        text = q.questionText,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp,
+                        fontFamily = AmiriFontFamily,
+                        lineHeight = 24.sp
+                    )
+
+                    q.options.forEachIndexed { optIndex, optionText ->
+                        val isSelected = selectedAnswerIndex == optIndex
+                        val isCorrect = optIndex == q.correctIndex
+                        val showResult = selectedAnswerIndex != null
+
+                        Button(
+                            onClick = {
+                                if (selectedAnswerIndex == null) {
+                                    selectedAnswerIndex = optIndex
+                                    if (isCorrect) score++
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = when {
+                                    showResult && isCorrect -> IslamicGreenPrimary
+                                    showResult && isSelected && !isCorrect -> Color(0xFFDC2626)
+                                    isSelected -> IslamicGoldPrimary
+                                    else -> MaterialTheme.colorScheme.surfaceVariant
+                                }
+                            )
+                        ) {
+                            Text(
+                                text = optionText,
+                                color = if (showResult && (isCorrect || isSelected)) Color.White else MaterialTheme.colorScheme.onSurface,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.sp
+                            )
+                        }
+                    }
+
+                    if (selectedAnswerIndex != null) {
+                        Text(
+                            text = q.explanation,
+                            color = IslamicGreenPrimary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            if (quizFinished) {
+                TextButton(onClick = onDismiss) {
+                    Text("تم", fontWeight = FontWeight.Bold)
+                }
+            } else {
+                Button(
+                    onClick = {
+                        if (currentQuestionIndex < questions.size - 1) {
+                            currentQuestionIndex++
+                            selectedAnswerIndex = null
+                        } else {
+                            quizFinished = true
+                        }
+                    },
+                    enabled = selectedAnswerIndex != null,
+                    colors = ButtonDefaults.buttonColors(containerColor = IslamicGreenPrimary)
+                ) {
+                    Text(if (currentQuestionIndex < questions.size - 1) "السؤال التالي" else "عرض النتيجة")
+                }
+            }
+        },
+        dismissButton = {
+            if (!quizFinished) {
+                TextButton(onClick = onDismiss) {
+                    Text("إلغاء")
+                }
+            }
+        }
+    )
+}

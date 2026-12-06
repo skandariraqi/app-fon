@@ -1,0 +1,67 @@
+package com.example
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import com.example.data.QuranData
+import com.example.service.PrayerTimeCalculator
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class ExampleRobolectricTest {
+
+  @Test
+  fun `read string from context`() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val appName = context.getString(R.string.app_name)
+    assertEquals("زاد المسلم", appName)
+  }
+
+  @Test
+  fun `verify quran surahs list has 114 surahs`() {
+    assertEquals(114, QuranData.surahs.size)
+    assertEquals("الفاتحة", QuranData.surahs.first().nameArabic)
+    assertEquals("الناس", QuranData.surahs.last().nameArabic)
+  }
+
+  @Test
+  fun `verify quran reciters and 604 mushaf pages`() {
+    assertEquals(80, QuranData.reciters.size)
+    assertEquals("عبد الباسط عبد الصمد", QuranData.reciters.first().name)
+    assertEquals("أحمد الحواشي", QuranData.reciters.last().name)
+    val page1 = QuranData.getPageData(1)
+    assertEquals(1, page1.pageNumber)
+    assertEquals(1, page1.juz)
+    
+    val page604 = QuranData.getPageData(604)
+    assertEquals(604, page604.pageNumber)
+    assertEquals(30, page604.juz)
+
+    val page4Url = QuranData.getMushafPageImageUrl(4)
+    assertEquals("https://files.quran.app/hafs/madani/width_1260/page004.png", page4Url)
+    val baqarahAyat = QuranData.getAyatForSurah(2)
+    assertEquals("الم", baqarahAyat.first().text)
+  }
+
+  @Test
+  fun `verify 99 names of Allah and Athan voices`() {
+    assertEquals(99, com.example.data.NamesOfAllahData.names.size)
+    assertEquals("الرَّحْمَنُ", com.example.data.NamesOfAllahData.names.first().name)
+    assertEquals("الصَّبُورُ", com.example.data.NamesOfAllahData.names.last().name)
+    
+    assertEquals(6, com.example.service.AthanData.muadhins.size)
+    val city = PrayerTimeCalculator.predefinedCities.first()
+    val schedule = PrayerTimeCalculator.calculateTimes(city)
+    assertNotNull(schedule.fajr)
+    assertNotNull(schedule.dhuhr)
+    assertNotNull(schedule.asr)
+    assertNotNull(schedule.maghrib)
+    assertNotNull(schedule.isha)
+  }
+}

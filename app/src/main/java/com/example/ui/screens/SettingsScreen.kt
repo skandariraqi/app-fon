@@ -1,0 +1,1066 @@
+package com.example.ui.screens
+
+import android.content.Context
+import android.content.Intent
+import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.service.AthanData
+import com.example.service.AthanPlayerController
+import com.example.service.PrayerTimeCalculator
+import com.example.service.UserPreferencesRepository
+import com.example.ui.theme.AmiriFontFamily
+import com.example.ui.theme.IslamicGoldDark
+import com.example.ui.theme.IslamicGoldLight
+import com.example.ui.theme.IslamicGoldPrimary
+import com.example.ui.theme.IslamicGreenLight
+import com.example.ui.theme.IslamicGreenPrimary
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsScreen(
+    userPrefs: UserPreferencesRepository,
+    onBack: (() -> Unit)? = null
+) {
+    val context = LocalContext.current
+    val settings by userPrefs.settings.collectAsState()
+    val athanController = remember { AthanPlayerController.getInstance() }
+    val isAthanPlaying by athanController.isPlaying.collectAsState()
+    val activeMuadhin by athanController.currentMuadhin.collectAsState()
+
+    var showAboutDialog by remember { mutableStateOf(false) }
+    var showDuaDialog by remember { mutableStateOf(false) }
+    var showFeedbackDialog by remember { mutableStateOf(false) }
+    var feedbackText by remember { mutableStateOf("") }
+    var showResetKhatmahDialog by remember { mutableStateOf(false) }
+    var showResetTasbihDialog by remember { mutableStateOf(false) }
+    var showCityDialog by remember { mutableStateOf(false) }
+    var showMuadhinDialog by remember { mutableStateOf(false) }
+
+    val currentCity = remember(settings.selectedCityId) {
+        PrayerTimeCalculator.predefinedCities.find { it.id == settings.selectedCityId }
+            ?: PrayerTimeCalculator.predefinedCities.first()
+    }
+
+    val currentMuadhin = remember(settings.selectedMuadhinId) {
+        AthanData.getMuadhin(settings.selectedMuadhinId)
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Text(
+                        text = "الإعدادات والضبط",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 20.sp
+                    )
+                },
+                navigationIcon = {
+                    if (onBack != null) {
+                        IconButton(
+                            onClick = onBack,
+                            modifier = Modifier.testTag("settings_back_button")
+                        ) {
+                            Icon(Icons.Filled.ArrowForward, contentDescription = "رجوع")
+                        }
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface
+                )
+            )
+        }
+    ) { padding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            item { Spacer(modifier = Modifier.height(4.dp)) }
+
+            // 1. Theme & Appearance
+            item {
+                SettingsSectionHeader(title = "المظهر وثيم التطبيق", icon = Icons.Filled.Palette)
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text(
+                            text = "وضع الإضاءة (السمة):",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        // 3 Theme Modes: Light / Dark / System
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            ThemeModeButton(
+                                label = "الصباحي (فاتح)",
+                                icon = Icons.Filled.LightMode,
+                                isSelected = settings.themeMode == "light",
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    userPrefs.setThemeMode("light")
+                                    Toast.makeText(context, "تم تفعيل الوضع الصباحي الفاتح ☀️", Toast.LENGTH_SHORT).show()
+                                }
+                            )
+
+                            ThemeModeButton(
+                                label = "المسائي (داكن)",
+                                icon = Icons.Filled.DarkMode,
+                                isSelected = settings.themeMode == "dark",
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    userPrefs.setThemeMode("dark")
+                                    Toast.makeText(context, "تم تفعيل الوضع المسائي الليلي 🌙", Toast.LENGTH_SHORT).show()
+                                }
+                            )
+
+                            ThemeModeButton(
+                                label = "حسب النظام",
+                                icon = Icons.Filled.SettingsBrightness,
+                                isSelected = settings.themeMode == "system",
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    userPrefs.setThemeMode("system")
+                                    Toast.makeText(context, "تم ضبط المظهر حسب النظام ⚙️", Toast.LENGTH_SHORT).show()
+                                }
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Divider()
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        // Accent Color Choices
+                        Text(
+                            text = "اللون الرئيسي المفضل للتطبيق:",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            AccentColorChip(
+                                label = "الزمردي",
+                                color = IslamicGreenPrimary,
+                                isSelected = settings.accentColor == "emerald",
+                                modifier = Modifier.weight(1f),
+                                onClick = { userPrefs.setAccentColor("emerald") }
+                            )
+
+                            AccentColorChip(
+                                label = "الذهبي",
+                                color = IslamicGoldPrimary,
+                                isSelected = settings.accentColor == "gold",
+                                modifier = Modifier.weight(1f),
+                                onClick = { userPrefs.setAccentColor("gold") }
+                            )
+
+                            AccentColorChip(
+                                label = "الكحلي",
+                                color = Color(0xFF1E3A8A),
+                                isSelected = settings.accentColor == "navy",
+                                modifier = Modifier.weight(1f),
+                                onClick = { userPrefs.setAccentColor("navy") }
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Divider()
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        // Default Mushaf Paper Palette
+                        Text(
+                            text = "خلفية ورق المصحف الافتراضية:",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        val paperPalettes = listOf(
+                            "parchment" to "ورق المدينة العاجي",
+                            "sepia" to "السيبيا الهادئ",
+                            "emerald" to "المصحف الزمردي",
+                            "night" to "المصحف الليلي"
+                        )
+
+                        paperPalettes.forEach { (id, name) ->
+                            val isSelected = settings.mushafPaperTheme == id
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { userPrefs.setMushafPaperTheme(id) }
+                                    .padding(vertical = 6.dp, horizontal = 4.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = name,
+                                    fontSize = 13.sp,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (isSelected) IslamicGreenPrimary else MaterialTheme.colorScheme.onSurface
+                                )
+                                RadioButton(
+                                    selected = isSelected,
+                                    onClick = { userPrefs.setMushafPaperTheme(id) },
+                                    colors = RadioButtonDefaults.colors(selectedColor = IslamicGreenPrimary)
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Divider()
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        // Default Mushaf View Mode
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "طريقة عرض المصحف الافتراضية",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 14.sp
+                                )
+                                Text(
+                                    text = if (settings.mushafViewMode == "mushaf_page") "المصحف الورقي المصور (مجمع الملك فهد)" else "وضع الآيات والتفسير الميسر",
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+
+                            Switch(
+                                checked = settings.mushafViewMode == "mushaf_page",
+                                onCheckedChange = { isChecked ->
+                                    userPrefs.setMushafViewMode(if (isChecked) "mushaf_page" else "mushaf_text")
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 2. Prayer & Athān Controls
+            item {
+                SettingsSectionHeader(title = "مواقيت الصلاة والأذان", icon = Icons.Filled.Mosque)
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        // City Selection Row
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { showCityDialog = true },
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column {
+                                Text(text = "المدينة المختارة للمواقيت", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                Text(text = "${currentCity.nameArabic} (${currentCity.country})", fontSize = 12.sp, color = IslamicGreenPrimary)
+                            }
+                            Icon(Icons.Filled.ArrowBack, contentDescription = null, tint = IslamicGoldPrimary)
+                        }
+
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Divider()
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        // Muadhin Voice Row with Preview
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { showMuadhinDialog = true },
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(text = "صوت المؤذن المعتمد", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                Text(text = "${currentMuadhin.name} • ${currentMuadhin.description}", fontSize = 12.sp, color = IslamicGoldPrimary)
+                            }
+
+                            FilledTonalIconButton(
+                                onClick = {
+                                    if (isAthanPlaying && activeMuadhin.id == currentMuadhin.id) {
+                                        athanController.stopAthan()
+                                    } else {
+                                        athanController.playAthan(currentMuadhin)
+                                    }
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = if (isAthanPlaying && activeMuadhin.id == currentMuadhin.id) Icons.Filled.Stop else Icons.Filled.VolumeUp,
+                                    contentDescription = "استماع للأذان",
+                                    tint = IslamicGreenPrimary
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Divider()
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        // Pre-Prayer 10-Minute Reminder
+                        SettingToggleRow(
+                            title = "تنبيه قبل الصلاة بـ 10 دقائق",
+                            subtitle = "تذكير بالاستعداد والوضوء والذهاب للمسجد",
+                            checked = settings.prePrayerReminder,
+                            onCheckedChange = { userPrefs.setPrePrayerReminder(it) }
+                        )
+
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Divider()
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        Text(
+                            text = "تشغيل الأذان عند دخول الوقت لكل صلاة:",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        SettingToggleRow(title = "أذان الفجر", checked = settings.athanFajr) { userPrefs.setPrayerAthan("fajr", it) }
+                        SettingToggleRow(title = "أذان الظهر", checked = settings.athanDhuhr) { userPrefs.setPrayerAthan("dhuhr", it) }
+                        SettingToggleRow(title = "أذان العصر", checked = settings.athanAsr) { userPrefs.setPrayerAthan("asr", it) }
+                        SettingToggleRow(title = "أذان المغرب", checked = settings.athanMaghrib) { userPrefs.setPrayerAthan("maghrib", it) }
+                        SettingToggleRow(title = "أذان العشاء", checked = settings.athanIsha) { userPrefs.setPrayerAthan("isha", it) }
+                    }
+                }
+            }
+
+            // 3. Daily Reminders & Adhkar
+            item {
+                SettingsSectionHeader(title = "التنبيهات والأوراد اليومية", icon = Icons.Filled.NotificationsActive)
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        SettingToggleRow(
+                            title = "تذكير أذكار الصباح",
+                            subtitle = "حصنك اليومي عند الشروق (06:30 ص)",
+                            checked = settings.morningAdhkarReminder,
+                            onCheckedChange = { userPrefs.setMorningReminder(it) }
+                        )
+
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Divider()
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        SettingToggleRow(
+                            title = "تذكير أذكار المساء",
+                            subtitle = "أمان وسكينة قبل الغروب (05:30 م)",
+                            checked = settings.eveningAdhkarReminder,
+                            onCheckedChange = { userPrefs.setEveningReminder(it) }
+                        )
+
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Divider()
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        SettingToggleRow(
+                            title = "تذكير سورة الكهف يوم الجمعة",
+                            subtitle = "نور ما بين الجمعتين",
+                            checked = settings.fridayKahfReminder,
+                            onCheckedChange = { userPrefs.setFridayReminder(it) }
+                        )
+
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Divider()
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        SettingToggleRow(
+                            title = "تذكير الورد اليومي للختمة",
+                            subtitle = "إشعار بمتابعة القراءة لتحقيق هدف ختمتك",
+                            checked = settings.khatmahReminder,
+                            onCheckedChange = { userPrefs.setKhatmahReminder(it) }
+                        )
+                    }
+                }
+            }
+
+            // 4. Digital Tasbeeh Settings
+            item {
+                SettingsSectionHeader(title = "مسبحة الاستغفار", icon = Icons.Filled.SelfImprovement)
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        SettingToggleRow(
+                            title = "الاهتزاز عند كل تسبيحة",
+                            subtitle = "شعور فيزيائي تفاعلي بحبات المسبحة",
+                            checked = settings.tasbihVibration,
+                            onCheckedChange = { userPrefs.toggleTasbihVibration(it) }
+                        )
+
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Divider()
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        SettingToggleRow(
+                            title = "صوت النقر عند التسبيح",
+                            subtitle = "نقرة هادئة متجاوبة مع اللمس",
+                            checked = settings.tasbihSound,
+                            onCheckedChange = { userPrefs.toggleTasbihSound(it) }
+                        )
+
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Divider()
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        SettingToggleRow(
+                            title = "اهتزاز مميز عند إتمام الدورة (33 / 100)",
+                            subtitle = "تنبيهك بإتمام عدد التسبيحات المستهدف",
+                            checked = settings.tasbihMilestoneVibration,
+                            onCheckedChange = { userPrefs.setTasbihMilestoneVibration(it) }
+                        )
+
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Divider()
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column {
+                                Text(text = "إجمالي تسبيحاتك المسجلة", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                Text(text = "${settings.tasbihLifetimeCount} تسبيحة واستغفار", fontSize = 12.sp, color = IslamicGreenPrimary)
+                            }
+
+                            OutlinedButton(
+                                onClick = { showResetTasbihDialog = true },
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFDC2626))
+                            ) {
+                                Text("تصفير السجل", fontSize = 12.sp)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 5. Quran Khatmah Settings
+            item {
+                SettingsSectionHeader(title = "ختمة القرآن الكريم", icon = Icons.Filled.AutoStories)
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text(
+                            text = "مدة خطة الختم المستهدفة:",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        val daysOptions = listOf(15, 30, 60, 90)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            daysOptions.forEach { d ->
+                                val isSelected = settings.khatmahDays == d
+                                Surface(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable { userPrefs.setKhatmahDays(d) },
+                                    color = if (isSelected) IslamicGreenPrimary else MaterialTheme.colorScheme.surfaceVariant
+                                ) {
+                                    Text(
+                                        text = "$d يوم",
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.sp,
+                                        color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.padding(vertical = 10.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Divider()
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column {
+                                Text(text = "سجل صفحات الختمة الحالية", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                Text(text = "قرأت ${settings.khatmahPagesRead} صفحة من 604", fontSize = 12.sp, color = IslamicGreenPrimary)
+                            }
+
+                            OutlinedButton(
+                                onClick = { showResetKhatmahDialog = true },
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFDC2626))
+                            ) {
+                                Text("بدء ختمة جديدة", fontSize = 12.sp)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 6. About Us & App Information (من نحن وعن التطبيق)
+            item {
+                SettingsSectionHeader(title = "عن التطبيق ومن نحن", icon = Icons.Filled.Info)
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                ) {
+                    Column(modifier = Modifier.padding(18.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(54.dp)
+                                    .clip(CircleShape)
+                                    .background(IslamicGreenLight),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Filled.Mosque, contentDescription = null, tint = IslamicGreenPrimary, modifier = Modifier.size(28.dp))
+                            }
+                            Spacer(modifier = Modifier.width(14.dp))
+                            Column {
+                                Text(
+                                    text = "تطبيق زاد المسلم",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 18.sp,
+                                    color = IslamicGreenPrimary
+                                )
+                                Text(
+                                    text = "الإصدار 1.0.0 • صدقة جارية لكل مسلم",
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Text(
+                            text = "زاد المسلم رفيقك الإسلامي اليومي؛ يجمع بين أصالة صفحات مصحف المدينة المنورة برسم مجمع الملك فهد، والتلاوات الخاشعة لـ 80 قارئاً، ودقة مواقيت الصلاة والأذان، وأذكار الصباح والمساء، ومسبحة الاستغفار الذكية، وأحكام التجويد والعلوم الشرعية.",
+                            fontSize = 13.sp,
+                            lineHeight = 21.sp,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Divider()
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        // Action Buttons: About Us Dialog / Share App / Feedback / Dua
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilledTonalButton(
+                                onClick = { showAboutDialog = true },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Icon(Icons.Filled.Verified, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("منهجية التطبيق ومصادر المحتوى المعتمدة", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Button(
+                                    onClick = {
+                                        val intent = Intent(Intent.ACTION_SEND).apply {
+                                            type = "text/plain"
+                                            putExtra(
+                                                Intent.EXTRA_TEXT,
+                                                "أدعوك لتجربة تطبيق «زاد المسلم» 🕊️ - رفيقك الشامل لمصحف المدينة، وتلاوات 80 قارئاً، ومواقيت الصلاة والأذان، وأذكار الصباح والمساء، ومسبحة الاستغفار. الدال على الخير كفاعله!"
+                                            )
+                                        }
+                                        context.startActivity(Intent.createChooser(intent, "مشاركة تطبيق زاد المسلم"))
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = IslamicGreenPrimary)
+                                ) {
+                                    Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("مشاركة التطبيق", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                }
+
+                                OutlinedButton(
+                                    onClick = { showFeedbackDialog = true },
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(12.dp)
+                                ) {
+                                    Icon(Icons.Filled.Feedback, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("تواصل وملاحظات", fontSize = 12.sp)
+                                }
+                            }
+
+                            OutlinedButton(
+                                onClick = { showDuaDialog = true },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = IslamicGoldPrimary)
+                            ) {
+                                Icon(Icons.Filled.Favorite, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("دعاء لمن نشر التطبيق واستخدمه", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            }
+                        }
+                    }
+                }
+            }
+
+            item { Spacer(modifier = Modifier.height(28.dp)) }
+        }
+    }
+
+    // Dialog 1: About Us & Sources Methodology
+    if (showAboutDialog) {
+        AlertDialog(
+            onDismissRequest = { showAboutDialog = false },
+            title = {
+                Text(
+                    text = "من نحن ومنهجية المحتوى",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 18.sp,
+                    color = IslamicGreenPrimary
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "• نصوص وصفحات القرآن الكريم: مأخوذة بدقة تامة ومطابقة لمصحف المدينة النبوية برواية حفص عن عاصم المطبوع بمجمع الملك فهد لطباعة المصحف الشريف.",
+                        fontSize = 13.sp,
+                        lineHeight = 19.sp
+                    )
+                    Text(
+                        text = "• الأحاديث النبوية الشريفة: مخرجة ومعتمدة من صحيحي الإمامين البخاري ومسلم، مع شرح ميسر وفوائد عملية للأربعين النووية.",
+                        fontSize = 13.sp,
+                        lineHeight = 19.sp
+                    )
+                    Text(
+                        text = "• مواقيت الصلاة: محسوبة بدقة فلكية وفق إحداثيات كل مدينة وتقويم أم القرى المعتمد.",
+                        fontSize = 13.sp,
+                        lineHeight = 19.sp
+                    )
+                    Text(
+                        text = "• أصوات التلاوات والأذان: مسجلة بأعلى درجات النقاء من خيرة قراء ومؤذني العالم الإسلامي.",
+                        fontSize = 13.sp,
+                        lineHeight = 19.sp
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "هدف التطبيق خالص لوجه الله تعالى دون أي إعلانات مزعجة أو تشتيت.",
+                        fontWeight = FontWeight.Bold,
+                        color = IslamicGoldPrimary,
+                        fontSize = 12.sp
+                    )
+                }
+            },
+            confirmButton = {
+                Button(onClick = { showAboutDialog = false }) {
+                    Text("إغلاق")
+                }
+            }
+        )
+    }
+
+    // Dialog 2: Dua for Contributors & Users
+    if (showDuaDialog) {
+        AlertDialog(
+            onDismissRequest = { showDuaDialog = false },
+            title = {
+                Text(
+                    text = "دعاء صدقة جارية",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 18.sp,
+                    color = IslamicGoldPrimary,
+                    textAlign = TextAlign.Center
+                )
+            },
+            text = {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "« اللَّهُمَّ اغْفِرْ لَنَا وَلِوَالِدَيْنَا وَلِكُلِّ مَنْ سَاهَمَ فِي نَشْرِ هَذَا الْعَمَلِ أَوِ اسْتَفَادَ مِنْهُ، وَاجْعَلْهُ شَاهِدًا لَنَا لَا عَلَيْنَا، وَأَنْزِلِ السَّكِينَةَ فِي قُلُوبِنَا، وَثَبِّتْنَا عَلَى كِتَابِكَ وَسُنَّةِ نَبِيِّكَ ﷺ »",
+                        fontFamily = AmiriFontFamily,
+                        fontSize = 18.sp,
+                        lineHeight = 28.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = IslamicGreenPrimary,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            },
+            confirmButton = {
+                Button(onClick = { showDuaDialog = false }) {
+                    Text("آمين يا رب العالمين")
+                }
+            }
+        )
+    }
+
+    // Dialog 3: Feedback & Suggestions
+    if (showFeedbackDialog) {
+        AlertDialog(
+            onDismissRequest = { showFeedbackDialog = false },
+            title = { Text("تواصل معنا ومقترحاتك", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "رأيك واقتراحاتك تهمنا كثيراً لتطوير التطبيق وخدمة كتاب الله وسنة رسوله:",
+                        fontSize = 13.sp
+                    )
+                    OutlinedTextField(
+                        value = feedbackText,
+                        onValueChange = { feedbackText = it },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(120.dp),
+                        placeholder = { Text("اكتب رسالتك أو اقتراحك هنا...") },
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (feedbackText.isNotBlank()) {
+                            val intent = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_SUBJECT, "اقتراح لتطبيق زاد المسلم")
+                                putExtra(Intent.EXTRA_TEXT, feedbackText)
+                            }
+                            context.startActivity(Intent.createChooser(intent, "إرسال الاقتراح"))
+                        }
+                        showFeedbackDialog = false
+                        feedbackText = ""
+                        Toast.makeText(context, "جزاك الله خيراً على تواصلك واقتراحك الطيب", Toast.LENGTH_LONG).show()
+                    }
+                ) {
+                    Text("إرسال")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showFeedbackDialog = false }) {
+                    Text("إلغاء")
+                }
+            }
+        )
+    }
+
+    // Dialog 4: Reset Khatmah Confirmation
+    if (showResetKhatmahDialog) {
+        AlertDialog(
+            onDismissRequest = { showResetKhatmahDialog = false },
+            title = { Text("بدء ختمة جديدة؟", fontWeight = FontWeight.Bold) },
+            text = { Text("سيتم إعادة تعيين عداد الصفحات المقروءة إلى الصفر لبدء ختمة قرآنية مباركة جديدة.") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        userPrefs.resetKhatmahProgress()
+                        showResetKhatmahDialog = false
+                        Toast.makeText(context, "تمت إعادة ضبط الختمة بنجاح، بالتوفيق في ختمتك الجديدة!", Toast.LENGTH_SHORT).show()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626))
+                ) {
+                    Text("تأكيد البدء من جديد")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetKhatmahDialog = false }) {
+                    Text("إلغاء")
+                }
+            }
+        )
+    }
+
+    // Dialog 5: Reset Tasbeeh Confirmation
+    if (showResetTasbihDialog) {
+        AlertDialog(
+            onDismissRequest = { showResetTasbihDialog = false },
+            title = { Text("تصفير سجل التسبيح التراكمي؟", fontWeight = FontWeight.Bold) },
+            text = { Text("هل أنت متأكد من رغبتك في تصفير إجمالي التسبيحات والاستغفارات التراكمية؟") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        userPrefs.resetTasbihLifetime()
+                        showResetTasbihDialog = false
+                        Toast.makeText(context, "تم تصفير إجمالي التسبيحات", Toast.LENGTH_SHORT).show()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626))
+                ) {
+                    Text("تصفير")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetTasbihDialog = false }) {
+                    Text("إلغاء")
+                }
+            }
+        )
+    }
+
+    // Dialog 6: City Picker
+    if (showCityDialog) {
+        AlertDialog(
+            onDismissRequest = { showCityDialog = false },
+            title = { Text("اختر مدينتك لمواقيت الصلاة", fontWeight = FontWeight.Bold) },
+            text = {
+                LazyColumn(modifier = Modifier.heightIn(max = 350.dp)) {
+                    items(PrayerTimeCalculator.predefinedCities.size) { idx ->
+                        val city = PrayerTimeCalculator.predefinedCities[idx]
+                        val isSelected = city.id == settings.selectedCityId
+                        ListItem(
+                            headlineContent = {
+                                Text(
+                                    text = city.nameArabic,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (isSelected) IslamicGreenPrimary else MaterialTheme.colorScheme.onSurface
+                                )
+                            },
+                            supportingContent = { Text(city.country, fontSize = 11.sp) },
+                            trailingContent = {
+                                if (isSelected) Icon(Icons.Filled.Check, contentDescription = null, tint = IslamicGreenPrimary)
+                            },
+                            modifier = Modifier.clickable {
+                                userPrefs.setSelectedCity(city.id)
+                                showCityDialog = false
+                                Toast.makeText(context, "تم ضبط المدينة: ${city.nameArabic}", Toast.LENGTH_SHORT).show()
+                            }
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showCityDialog = false }) {
+                    Text("إغلاق")
+                }
+            }
+        )
+    }
+
+    // Dialog 7: Muadhin Picker
+    if (showMuadhinDialog) {
+        AlertDialog(
+            onDismissRequest = { showMuadhinDialog = false },
+            title = { Text("اختر صوت المؤذن للأذان", fontWeight = FontWeight.Bold) },
+            text = {
+                LazyColumn(modifier = Modifier.heightIn(max = 350.dp)) {
+                    items(AthanData.muadhins.size) { idx ->
+                        val m = AthanData.muadhins[idx]
+                        val isSelected = m.id == currentMuadhin.id
+                        ListItem(
+                            headlineContent = {
+                                Text(
+                                    text = m.name,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (isSelected) IslamicGreenPrimary else MaterialTheme.colorScheme.onSurface
+                                )
+                            },
+                            supportingContent = { Text(m.description, fontSize = 11.sp) },
+                            trailingContent = {
+                                if (isSelected) Icon(Icons.Filled.Check, contentDescription = null, tint = IslamicGreenPrimary)
+                            },
+                            modifier = Modifier.clickable {
+                                userPrefs.setSelectedMuadhin(m.id)
+                                athanController.stopAthan()
+                                showMuadhinDialog = false
+                                Toast.makeText(context, "تم اختيار مؤذن: ${m.name}", Toast.LENGTH_SHORT).show()
+                            }
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showMuadhinDialog = false }) {
+                    Text("إغلاق")
+                }
+            }
+        )
+    }
+}
+
+@Composable
+fun SettingsSectionHeader(title: String, icon: ImageVector) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.padding(top = 8.dp)
+    ) {
+        Icon(icon, contentDescription = null, tint = IslamicGoldPrimary, modifier = Modifier.size(20.dp))
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+            text = title,
+            fontWeight = FontWeight.Bold,
+            fontSize = 16.sp,
+            color = MaterialTheme.colorScheme.primary
+        )
+    }
+}
+
+@Composable
+fun SettingToggleRow(
+    title: String,
+    subtitle: String? = null,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .clickable { onCheckedChange(!checked) }
+            .padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = title, fontWeight = FontWeight.Medium, fontSize = 14.sp)
+            if (subtitle != null) {
+                Text(text = subtitle, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Spacer(modifier = Modifier.width(8.dp))
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange
+        )
+    }
+}
+
+@Composable
+fun ThemeModeButton(
+    label: String,
+    icon: ImageVector,
+    isSelected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Surface(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick),
+        color = if (isSelected) IslamicGreenPrimary else MaterialTheme.colorScheme.surfaceVariant
+    ) {
+        Column(
+            modifier = Modifier.padding(vertical = 12.dp, horizontal = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = label,
+                fontSize = 11.sp,
+                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center
+            )
+        }
+    }
+}
+
+@Composable
+fun AccentColorChip(
+    label: String,
+    color: Color,
+    isSelected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Surface(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick),
+        color = if (isSelected) color.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceVariant,
+        border = if (isSelected) CardDefaults.outlinedCardBorder().copy(brush = androidx.compose.ui.graphics.SolidColor(color)) else null
+    ) {
+        Row(
+            modifier = Modifier.padding(vertical = 10.dp, horizontal = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(16.dp)
+                    .clip(CircleShape)
+                    .background(color)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = label,
+                fontSize = 12.sp,
+                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                color = if (isSelected) color else MaterialTheme.colorScheme.onSurface
+            )
+        }
+    }
+}
