@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -27,6 +28,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.*
@@ -49,7 +51,9 @@ fun LibraryScreen(
                 Text(
                     text = "المكتبة والعلوم الإسلامية",
                     fontWeight = FontWeight.Bold,
-                    fontSize = 20.sp
+                    fontSize = 19.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             },
             colors = TopAppBarDefaults.topAppBarColors(
@@ -236,40 +240,43 @@ fun TajweedTab() {
                                     border = if (isPlayingThis) CardDefaults.outlinedCardBorder().copy(brush = androidx.compose.ui.graphics.SolidColor(IslamicGreenPrimary)) else null
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(10.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 10.dp, vertical = 8.dp),
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text(
-                                            text = "﴿${ex.ayahSnippet}﴾",
-                                            fontFamily = AmiriFontFamily,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 16.sp,
-                                            color = IslamicGreenPrimary
-                                        )
-
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            if (ex.audioUrl != null) {
-                                                IconButton(
-                                                    onClick = {
-                                                        audioPlayer.playSnippet(snippetKey, ex.audioUrl)
-                                                    },
-                                                    modifier = Modifier.size(32.dp)
-                                                ) {
-                                                    Icon(
-                                                        imageVector = if (isPlayingThis) Icons.Filled.StopCircle else Icons.Filled.VolumeUp,
-                                                        contentDescription = "استماع للمثال بصوت الشيخ الحصري",
-                                                        tint = if (isPlayingThis) Color(0xFFDC2626) else IslamicGreenPrimary,
-                                                        modifier = Modifier.size(20.dp)
-                                                    )
-                                                }
-                                                Spacer(modifier = Modifier.width(4.dp))
-                                            }
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = "﴿${ex.ayahSnippet}﴾",
+                                                fontFamily = AmiriFontFamily,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 16.sp,
+                                                color = IslamicGreenPrimary
+                                            )
+                                            Spacer(modifier = Modifier.height(2.dp))
                                             Text(
                                                 text = "${ex.ruleApplication} (${ex.surahName})",
                                                 fontSize = 11.sp,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
+                                        }
+
+                                        if (ex.audioUrl != null) {
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            IconButton(
+                                                onClick = {
+                                                    audioPlayer.playSnippet(snippetKey, ex.audioUrl)
+                                                },
+                                                modifier = Modifier.size(48.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = if (isPlayingThis) Icons.Filled.StopCircle else Icons.Filled.VolumeUp,
+                                                    contentDescription = "استماع للمثال بصوت الشيخ الحصري",
+                                                    tint = if (isPlayingThis) Color(0xFFDC2626) else IslamicGreenPrimary,
+                                                    modifier = Modifier.size(22.dp)
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -365,8 +372,10 @@ fun HadithTab() {
                                     text = "الحديث ${hadith.id}: ${hadith.title}",
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 16.sp,
-                                    color = IslamicGreenPrimary
+                                    color = IslamicGreenPrimary,
+                                    modifier = Modifier.weight(1f)
                                 )
+                                Spacer(modifier = Modifier.width(8.dp))
                                 Icon(
                                     imageVector = if (isExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
                                     contentDescription = null,
@@ -490,22 +499,26 @@ fun AqeedahTab() {
     var subTab by remember { mutableIntStateOf(0) }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        Row(
+        LazyRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            FilterChip(
-                selected = subTab == 0,
-                onClick = { subTab = 0 },
-                label = { Text("أصول التوحيد والإيمان") }
-            )
-            FilterChip(
-                selected = subTab == 1,
-                onClick = { subTab = 1 },
-                label = { Text("سؤال وجواب في العقيدة") }
-            )
+            item {
+                FilterChip(
+                    selected = subTab == 0,
+                    onClick = { subTab = 0 },
+                    label = { Text("أصول التوحيد والإيمان", maxLines = 1, softWrap = false) }
+                )
+            }
+            item {
+                FilterChip(
+                    selected = subTab == 1,
+                    onClick = { subTab = 1 },
+                    label = { Text("سؤال وجواب في العقيدة", maxLines = 1, softWrap = false) }
+                )
+            }
         }
 
         LazyColumn(
@@ -624,6 +637,10 @@ fun AqeedahTab() {
 fun BookletsTab() {
     var selectedBooklet by remember { mutableStateOf<Booklet?>(null) }
 
+    BackHandler(enabled = selectedBooklet != null) {
+        selectedBooklet = null
+    }
+
     if (selectedBooklet != null) {
         val booklet = selectedBooklet!!
         LazyColumn(
@@ -636,7 +653,10 @@ fun BookletsTab() {
                 Spacer(modifier = Modifier.height(8.dp))
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.clickable { selectedBooklet = null }
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .clickable { selectedBooklet = null }
+                        .padding(vertical = 8.dp)
                 ) {
                     Icon(Icons.Filled.ArrowForward, contentDescription = "رجوع", tint = IslamicGreenPrimary)
                     Spacer(modifier = Modifier.width(6.dp))
@@ -1073,7 +1093,10 @@ fun NamesOfAllahTab() {
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Surface(
                                 color = IslamicGreenLight,
                                 shape = CircleShape,
@@ -1094,13 +1117,15 @@ fun NamesOfAllahTab() {
                                 fontFamily = AmiriFontFamily,
                                 fontSize = 24.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = IslamicGreenPrimary
+                                color = IslamicGreenPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
 
                         IconButton(
                             onClick = { shareName(item) },
-                            modifier = Modifier.size(32.dp)
+                            modifier = Modifier.size(44.dp)
                         ) {
                             Icon(
                                 Icons.Filled.Share,

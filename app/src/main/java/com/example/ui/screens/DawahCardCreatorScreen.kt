@@ -398,11 +398,12 @@ fun DawahCardCreatorScreen(
                             .height(50.dp)
                             .testTag("share_card_btn"),
                         shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = IslamicGreenPrimary)
                     ) {
                         Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("مشاركة البطاقة", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text("مشاركة البطاقة", fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1, softWrap = false)
                     }
 
                     OutlinedButton(
@@ -411,11 +412,12 @@ fun DawahCardCreatorScreen(
                             .weight(1f)
                             .height(50.dp)
                             .testTag("copy_card_btn"),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
                     ) {
                         Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("نسخ النص", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text("نسخ النص", fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1, softWrap = false)
                     }
                 }
             }

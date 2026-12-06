@@ -116,7 +116,7 @@ object PrayerTimeCalculator {
             val totalMinutes = (decHours * 60).roundToInt() % (24 * 60)
             val h = totalMinutes / 60
             val m = totalMinutes % 60
-            val formatted = String.format("%02d:%02d", h, m)
+            val formatted = String.format(java.util.Locale.US, "%02d:%02d", h, m)
             return Pair(formatted, Pair(h, m))
         }
 

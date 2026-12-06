@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.service.UserPreferencesRepository
@@ -43,6 +44,9 @@ fun KhatmahPlannerScreen(
     val settings by userPrefs.settings.collectAsState()
 
     var selectedDays by remember { mutableIntStateOf(settings.khatmahDays) }
+    LaunchedEffect(settings.khatmahDays) {
+        selectedDays = settings.khatmahDays
+    }
     var strategyMode by remember { mutableStateOf("prayers") } // "prayers" or "single"
     var showResetDialog by remember { mutableStateOf(false) }
 
@@ -165,20 +169,24 @@ fun KhatmahPlannerScreen(
 
                         Spacer(modifier = Modifier.height(10.dp))
 
-                        Row(
+                        Column(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
                             Text(
                                 text = "المتبقي: $pagesRemaining صفحة",
                                 color = Color.White.copy(alpha = 0.9f),
-                                fontSize = 12.sp
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = "الختم المتوقع: $targetDateFormatted",
                                 color = Color(0xFFFDE68A),
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -271,12 +279,20 @@ fun KhatmahPlannerScreen(
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     FilterChip(
                         selected = strategyMode == "prayers",
                         onClick = { strategyMode = "prayers" },
-                        label = { Text("تقسيم دبر الصلوات الخمس ($perPrayerPages صفحات)", fontSize = 12.sp) },
+                        label = {
+                            Text(
+                                text = "دبر الصلوات ($perPrayerPages ص)",
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
                         modifier = Modifier.weight(1f),
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = IslamicGreenLight,
@@ -286,7 +302,15 @@ fun KhatmahPlannerScreen(
                     FilterChip(
                         selected = strategyMode == "single",
                         onClick = { strategyMode = "single" },
-                        label = { Text("ورد متصل ($dailyQuotaPages صفحة)", fontSize = 12.sp) },
+                        label = {
+                            Text(
+                                text = "ورد متصل ($dailyQuotaPages ص)",
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
                         modifier = Modifier.weight(1f),
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = IslamicGreenLight,
@@ -322,19 +346,22 @@ fun KhatmahPlannerScreen(
                                             val newVal = !isChecked
                                             prayersChecked[name] = newVal
                                             if (newVal) {
-                                                userPrefs.recordPageRead()
+                                                userPrefs.recordPagesRead(perPrayerPages)
                                             }
                                         }
                                         .padding(vertical = 8.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Row(
+                                        modifier = Modifier.weight(1f),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
                                         Checkbox(
                                             checked = isChecked,
                                             onCheckedChange = { checked ->
                                                 prayersChecked[name] = checked
-                                                if (checked) userPrefs.recordPageRead()
+                                                if (checked) userPrefs.recordPagesRead(perPrayerPages)
                                             },
                                             colors = CheckboxDefaults.colors(checkedColor = IslamicGreenPrimary)
                                         )

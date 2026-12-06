@@ -5,6 +5,7 @@ import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.view.HapticFeedbackConstants
+import android.view.SoundEffectConstants
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
@@ -32,6 +33,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.service.UserPreferencesRepository
@@ -41,6 +43,8 @@ import com.example.ui.theme.IslamicGoldLight
 import com.example.ui.theme.IslamicGoldPrimary
 import com.example.ui.theme.IslamicGreenLight
 import com.example.ui.theme.IslamicGreenPrimary
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -49,6 +53,7 @@ fun TasbeehScreen(
 ) {
     val context = LocalContext.current
     val view = LocalView.current
+    val scope = rememberCoroutineScope()
     val settings by userPrefs.settings.collectAsState()
 
     var showCustomDhikrDialog by remember { mutableStateOf(false) }
@@ -80,11 +85,14 @@ fun TasbeehScreen(
     )
 
     fun onCounterTap() {
+        val isGoalReached = settings.tasbihTarget > 0 && (settings.tasbihCount + 1) % settings.tasbihTarget == 0
+        if (settings.tasbihSound) {
+            view.playSoundEffect(SoundEffectConstants.CLICK)
+        }
         // Trigger haptics
-        if (settings.tasbihVibration) {
+        if (settings.tasbihVibration || (isGoalReached && settings.tasbihMilestoneVibration)) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                val isGoalReached = settings.tasbihTarget > 0 && (settings.tasbihCount + 1) % settings.tasbihTarget == 0
-                val duration = if (isGoalReached) 120L else 30L
+                val duration = if (isGoalReached && settings.tasbihMilestoneVibration) 120L else 30L
                 vibrator?.vibrate(VibrationEffect.createOneShot(duration, VibrationEffect.DEFAULT_AMPLITUDE))
             } else {
                 view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
@@ -220,23 +228,28 @@ fun TasbeehScreen(
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         text = "الهدف:",
                         fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp
+                        fontSize = 14.sp,
+                        maxLines = 1,
+                        softWrap = false
                     )
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        targetOptions.forEach { target ->
+                    LazyRow(
+                        modifier = Modifier.weight(1f),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        items(targetOptions) { target ->
                             val isSelected = settings.tasbihTarget == target
                             val label = if (target == 0) "حر" else "$target"
                             FilterChip(
                                 selected = isSelected,
                                 onClick = { userPrefs.setTasbihTarget(target) },
-                                label = { Text(label, fontWeight = FontWeight.Bold) },
+                                label = { Text(label, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) },
                                 modifier = Modifier.testTag("target_chip_$target")
                             )
                         }
@@ -267,9 +280,12 @@ fun TasbeehScreen(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
                             onClick = {
-                                isPressed = true
                                 onCounterTap()
-                                isPressed = false
+                                scope.launch {
+                                    isPressed = true
+                                    delay(90)
+                                    isPressed = false
+                                }
                             }
                         )
                         .testTag("tasbih_main_button"),
@@ -375,9 +391,11 @@ fun TasbeehScreen(
 
             // Weekly Dhikr Activity & Badges Card
             item {
-                val weekDays = listOf("السبت", "الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة")
+                val weeklyHistory = settings.tasbihWeeklyHistory.ifEmpty {
+                    listOf("اليوم" to settings.tasbihDailyCount)
+                }
                 val lifetime = settings.tasbihLifetimeCount
-                val daily = settings.tasbihDailyCount
+                val maxBar = (weeklyHistory.maxOfOrNull { it.second } ?: 0).coerceAtLeast(33).toFloat()
 
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -398,8 +416,12 @@ fun TasbeehScreen(
                                 text = "نشاط الأسبوع ووسام الذاكرين",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 15.sp,
-                                color = IslamicGreenPrimary
+                                color = IslamicGreenPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
                             )
+                            Spacer(modifier = Modifier.width(8.dp))
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
                                 color = IslamicGoldLight
@@ -409,6 +431,8 @@ fun TasbeehScreen(
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = IslamicGoldDark,
+                                    maxLines = 1,
+                                    softWrap = false,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                 )
                             }
@@ -416,19 +440,17 @@ fun TasbeehScreen(
 
                         Spacer(modifier = Modifier.height(14.dp))
 
-                        // Weekly Bar Chart
+                        // Genuine Recorded 7-Day Bar Chart
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(90.dp),
+                                .height(92.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.Bottom
                         ) {
-                            weekDays.forEachIndexed { idx, day ->
-                                // Simulate weekly trend relative to today
-                                val simulatedCount = if (idx == 6) daily else ((lifetime * (idx + 3)) % 150 + 20)
-                                val maxBar = 200f
-                                val heightFraction = (simulatedCount.toFloat() / maxBar).coerceIn(0.15f, 1f)
+                            weeklyHistory.forEachIndexed { idx, (dayLabel, recordedCount) ->
+                                val isToday = idx == weeklyHistory.lastIndex
+                                val heightFraction = if (recordedCount == 0) 0.08f else (recordedCount.toFloat() / maxBar).coerceIn(0.15f, 1f)
 
                                 Column(
                                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -436,10 +458,11 @@ fun TasbeehScreen(
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     Text(
-                                        text = "$simulatedCount",
+                                        text = "$recordedCount",
                                         fontSize = 9.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (idx == 6) IslamicGreenPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = if (isToday) IslamicGreenPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1
                                     )
                                     Spacer(modifier = Modifier.height(3.dp))
                                     Box(
@@ -447,13 +470,21 @@ fun TasbeehScreen(
                                             .width(16.dp)
                                             .fillMaxHeight(heightFraction)
                                             .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
-                                            .background(if (idx == 6) IslamicGreenPrimary else IslamicGoldPrimary.copy(alpha = 0.6f))
+                                            .background(
+                                                when {
+                                                    isToday -> IslamicGreenPrimary
+                                                    recordedCount > 0 -> IslamicGoldPrimary.copy(alpha = 0.7f)
+                                                    else -> MaterialTheme.colorScheme.surfaceVariant
+                                                }
+                                            )
                                     )
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Text(
-                                        text = day.take(3),
+                                        text = dayLabel.take(5),
                                         fontSize = 10.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = if (isToday) IslamicGreenPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
+                                        maxLines = 1
                                     )
                                 }
                             }
@@ -463,26 +494,32 @@ fun TasbeehScreen(
                         Divider()
                         Spacer(modifier = Modifier.height(10.dp))
 
-                        // Badges Row
-                        Row(
+                        // Badges Row (scrollable on narrow phones)
+                        LazyRow(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceAround
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            BadgePill(
-                                label = "100 استغفار",
-                                isUnlocked = lifetime >= 100,
-                                icon = Icons.Filled.Star
-                            )
-                            BadgePill(
-                                label = "500 تسبيحة",
-                                isUnlocked = lifetime >= 500,
-                                icon = Icons.Filled.MilitaryTech
-                            )
-                            BadgePill(
-                                label = "1,000 ذكر",
-                                isUnlocked = lifetime >= 1000,
-                                icon = Icons.Filled.WorkspacePremium
-                            )
+                            item {
+                                BadgePill(
+                                    label = "100 استغفار",
+                                    isUnlocked = lifetime >= 100,
+                                    icon = Icons.Filled.Star
+                                )
+                            }
+                            item {
+                                BadgePill(
+                                    label = "500 تسبيحة",
+                                    isUnlocked = lifetime >= 500,
+                                    icon = Icons.Filled.MilitaryTech
+                                )
+                            }
+                            item {
+                                BadgePill(
+                                    label = "1,000 ذكر",
+                                    isUnlocked = lifetime >= 1000,
+                                    icon = Icons.Filled.WorkspacePremium
+                                )
+                            }
                         }
                     }
                 }
@@ -616,7 +653,9 @@ fun BadgePill(
                 text = label,
                 fontSize = 11.sp,
                 fontWeight = if (isUnlocked) FontWeight.Bold else FontWeight.Normal,
-                color = if (isUnlocked) IslamicGoldDark else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                color = if (isUnlocked) IslamicGoldDark else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                maxLines = 1,
+                softWrap = false
             )
         }
     }

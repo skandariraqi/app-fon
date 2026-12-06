@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -19,8 +20,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.util.Locale
 import com.example.data.QuranData
 import com.example.data.Reciter
 import com.example.data.Surah
@@ -36,7 +39,8 @@ import com.example.ui.theme.IslamicGreenPrimary
 @Composable
 fun QuranScreen(
     userPrefs: UserPreferencesRepository,
-    onOpenSurah: (Int) -> Unit
+    onOpenSurah: (Int) -> Unit,
+    onOpenPage: (Int) -> Unit = { page -> onOpenSurah(QuranData.getSurahForPage(page).id) }
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
     val tabs = listOf("قراءة المصحف", "سماع القرآن", "متابعة الحفظ")
@@ -90,7 +94,8 @@ fun QuranScreen(
                 searchQuery = searchQuery,
                 onSearchChange = { searchQuery = it },
                 bookmark = settings.bookmark,
-                onOpenSurah = onOpenSurah
+                onOpenSurah = onOpenSurah,
+                onOpenPage = onOpenPage
             )
             1 -> QuranAudioTab(
                 audioController = audioController,
@@ -113,7 +118,8 @@ fun QuranReadingTab(
     searchQuery: String,
     onSearchChange: (String) -> Unit,
     bookmark: com.example.service.Bookmark?,
-    onOpenSurah: (Int) -> Unit
+    onOpenSurah: (Int) -> Unit,
+    onOpenPage: (Int) -> Unit = { page -> onOpenSurah(QuranData.getSurahForPage(page).id) }
 ) {
     val filteredSurahs = remember(searchQuery) {
         if (searchQuery.isBlank()) {
@@ -162,7 +168,7 @@ fun QuranReadingTab(
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { onOpenSurah(bm.surahId) }
+                        .clickable { onOpenPage(bm.pageNumber) }
                         .testTag("resume_bookmark_card"),
                     shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(
@@ -176,7 +182,10 @@ fun QuranReadingTab(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Box(
                                 modifier = Modifier
                                     .size(40.dp)
@@ -187,21 +196,26 @@ fun QuranReadingTab(
                                 Icon(Icons.Filled.Bookmark, contentDescription = null, tint = IslamicGoldPrimary)
                             }
                             Spacer(modifier = Modifier.width(12.dp))
-                            Column {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = "متابعة القراءة: سورة ${bm.surahName}",
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 15.sp,
-                                    color = IslamicGreenPrimary
+                                    color = IslamicGreenPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = "الآية رقم ${bm.ayahNumber} • ${bm.dateFormatted}",
+                                    text = "صفحة ${bm.pageNumber} • ${bm.dateFormatted}",
                                     fontSize = 12.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
 
+                        Spacer(modifier = Modifier.width(8.dp))
                         Icon(
                             Icons.Filled.ArrowBack,
                             contentDescription = null,
@@ -250,7 +264,10 @@ fun SurahListItem(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 // Number badge
                 Box(
                     modifier = Modifier
@@ -267,15 +284,17 @@ fun SurahListItem(
                     )
                 }
 
-                Spacer(modifier = Modifier.width(14.dp))
+                Spacer(modifier = Modifier.width(12.dp))
 
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = "سورة ${surah.nameArabic}",
                             fontWeight = FontWeight.Bold,
                             fontSize = 16.sp,
-                            fontFamily = AmiriFontFamily
+                            fontFamily = AmiriFontFamily,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         if (isBookmarked) {
                             Spacer(modifier = Modifier.width(6.dp))
@@ -290,10 +309,14 @@ fun SurahListItem(
                     Text(
                         text = "${surah.revelationType} • ${surah.ayahCount} آية • جزء ${surah.juz}",
                         fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
+
+            Spacer(modifier = Modifier.width(8.dp))
 
             Surface(
                 color = if (surah.revelationType == "مكية") IslamicGreenLight else Color(0xFFFEF3C7),
@@ -344,7 +367,10 @@ fun QuranAudioTab(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Box(
                             modifier = Modifier
                                 .size(44.dp)
@@ -355,7 +381,7 @@ fun QuranAudioTab(
                             Icon(Icons.Filled.RecordVoiceOver, contentDescription = null, tint = IslamicGoldPrimary)
                         }
                         Spacer(modifier = Modifier.width(12.dp))
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "القارئ الحالي",
                                 fontSize = 12.sp,
@@ -365,16 +391,20 @@ fun QuranAudioTab(
                                 text = audioState.currentReciter.name,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 15.sp,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
 
+                    Spacer(modifier = Modifier.width(8.dp))
                     OutlinedButton(
                         onClick = { showRecitersDialog = true },
-                        shape = RoundedCornerShape(10.dp)
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                     ) {
-                        Text("تغيير", fontSize = 12.sp)
+                        Text("تغيير", fontSize = 12.sp, maxLines = 1, softWrap = false)
                     }
                 }
             }
@@ -437,12 +467,12 @@ fun QuranAudioTab(
                             val curSec = audioState.currentPositionMs / 1000
                             val durSec = audioState.durationMs / 1000
                             Text(
-                                text = String.format("%02d:%02d", curSec / 60, curSec % 60),
+                                text = String.format(Locale.US, "%02d:%02d", curSec / 60, curSec % 60),
                                 color = Color.White,
                                 fontSize = 11.sp
                             )
                             Text(
-                                text = String.format("%02d:%02d", durSec / 60, durSec % 60),
+                                text = String.format(Locale.US, "%02d:%02d", durSec / 60, durSec % 60),
                                 color = Color.White,
                                 fontSize = 11.sp
                             )
@@ -535,7 +565,10 @@ fun QuranAudioTab(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         FilledIconButton(
                             onClick = {
                                 if (isCurrent && audioState.isPlaying) {
@@ -559,24 +592,28 @@ fun QuranAudioTab(
 
                         Spacer(modifier = Modifier.width(12.dp))
 
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "سورة ${surah.nameArabic}",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 15.sp,
                                 fontFamily = AmiriFontFamily,
-                                color = if (isCurrent) IslamicGreenPrimary else MaterialTheme.colorScheme.onSurface
+                                color = if (isCurrent) IslamicGreenPrimary else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = "${surah.revelationType} • ${surah.ayahCount} آية",
                                 fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
 
                     TextButton(onClick = { onOpenSurah(surah.id) }) {
-                        Text("قراءة", fontSize = 12.sp)
+                        Text("قراءة", fontSize = 12.sp, maxLines = 1, softWrap = false)
                     }
                 }
             }
@@ -783,31 +820,39 @@ fun QuranMemorizationTab(
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            // Filter Chips
-            Row(
+            // Filter Chips (scrollable on narrow screens)
+            LazyRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                FilterChip(
-                    selected = selectedFilter == null,
-                    onClick = { selectedFilter = null },
-                    label = { Text("الكل") }
-                )
-                FilterChip(
-                    selected = selectedFilter == MemorizeStatus.MEMORIZED,
-                    onClick = { selectedFilter = MemorizeStatus.MEMORIZED },
-                    label = { Text("تم الحفظ") }
-                )
-                FilterChip(
-                    selected = selectedFilter == MemorizeStatus.MEMORIZING,
-                    onClick = { selectedFilter = MemorizeStatus.MEMORIZING },
-                    label = { Text("قيد الحفظ") }
-                )
-                FilterChip(
-                    selected = selectedFilter == MemorizeStatus.NOT_STARTED,
-                    onClick = { selectedFilter = MemorizeStatus.NOT_STARTED },
-                    label = { Text("لم يبدأ") }
-                )
+                item {
+                    FilterChip(
+                        selected = selectedFilter == null,
+                        onClick = { selectedFilter = null },
+                        label = { Text("الكل", maxLines = 1, softWrap = false) }
+                    )
+                }
+                item {
+                    FilterChip(
+                        selected = selectedFilter == MemorizeStatus.MEMORIZED,
+                        onClick = { selectedFilter = MemorizeStatus.MEMORIZED },
+                        label = { Text("تم الحفظ", maxLines = 1, softWrap = false) }
+                    )
+                }
+                item {
+                    FilterChip(
+                        selected = selectedFilter == MemorizeStatus.MEMORIZING,
+                        onClick = { selectedFilter = MemorizeStatus.MEMORIZING },
+                        label = { Text("قيد الحفظ", maxLines = 1, softWrap = false) }
+                    )
+                }
+                item {
+                    FilterChip(
+                        selected = selectedFilter == MemorizeStatus.NOT_STARTED,
+                        onClick = { selectedFilter = MemorizeStatus.NOT_STARTED },
+                        label = { Text("لم يبدأ", maxLines = 1, softWrap = false) }
+                    )
+                }
             }
         }
 

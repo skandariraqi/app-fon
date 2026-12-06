@@ -13,6 +13,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -32,6 +33,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.service.*
@@ -39,6 +41,8 @@ import com.example.ui.theme.AmiriFontFamily
 import com.example.ui.theme.IslamicGoldPrimary
 import com.example.ui.theme.IslamicGreenLight
 import com.example.ui.theme.IslamicGreenPrimary
+import kotlinx.coroutines.launch
+import java.util.Locale
 import java.util.TimeZone
 import kotlin.math.cos
 import kotlin.math.sin
@@ -51,6 +55,7 @@ fun PrayerTimesScreen(
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val settings by userPrefs.settings.collectAsState()
     var gpsCity by remember { mutableStateOf<IslamicCity?>(null) }
 
@@ -60,20 +65,22 @@ fun PrayerTimesScreen(
     }
 
     fun detectGpsLocation() {
-        val loc = LocationHelper.getCurrentLocation(context)
-        if (loc != null) {
-            val tzOffsetHours = TimeZone.getDefault().rawOffset / (1000.0 * 3600.0)
-            gpsCity = IslamicCity(
-                id = "gps_live",
-                nameArabic = "موقعك الحالي (GPS)",
-                country = String.format(java.util.Locale.ENGLISH, "%.3f, %.3f", loc.latitude, loc.longitude),
-                latitude = loc.latitude,
-                longitude = loc.longitude,
-                timezoneOffset = tzOffsetHours
-            )
-            Toast.makeText(context, "تم تحديث المواقيت والقبلة حسب موقعك الجغرافي 📍", Toast.LENGTH_SHORT).show()
-        } else {
-            Toast.makeText(context, "تعذر جلب إشارة GPS، تم الإبقاء على المدينة المختارة", Toast.LENGTH_SHORT).show()
+        scope.launch {
+            val loc = LocationHelper.requestFreshLocation(context)
+            if (loc != null) {
+                val tzOffsetHours = TimeZone.getDefault().getOffset(System.currentTimeMillis()) / (1000.0 * 3600.0)
+                gpsCity = IslamicCity(
+                    id = "gps_live",
+                    nameArabic = "موقعك الحالي (GPS)",
+                    country = String.format(Locale.US, "%.3f, %.3f", loc.latitude, loc.longitude),
+                    latitude = loc.latitude,
+                    longitude = loc.longitude,
+                    timezoneOffset = tzOffsetHours
+                )
+                Toast.makeText(context, "تم تحديث المواقيت والقبلة حسب موقعك الجغرافي 📍", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(context, "تعذر جلب إشارة GPS، تم الإبقاء على المدينة المختارة", Toast.LENGTH_SHORT).show()
+            }
         }
     }
 
@@ -103,7 +110,9 @@ fun PrayerTimesScreen(
                     Text(
                         text = "مواقيت الصلاة والقبلة",
                         fontWeight = FontWeight.Bold,
-                        fontSize = 20.sp
+                        fontSize = 17.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 },
                 navigationIcon = {
@@ -141,11 +150,19 @@ fun PrayerTimesScreen(
                             gpsCity = null
                             showCityDialog = true
                         },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                         modifier = Modifier.testTag("select_city_button")
                     ) {
-                        Icon(Icons.Filled.LocationOn, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(selectedCity.nameArabic, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        Icon(Icons.Filled.LocationOn, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(3.dp))
+                        Text(
+                            text = if (selectedCity.id == "gps_live") "GPS" else selectedCity.nameArabic,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -351,7 +368,10 @@ fun PrayerTimesScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 Box(
                                     modifier = Modifier
                                         .size(46.dp)
@@ -366,25 +386,31 @@ fun PrayerTimesScreen(
                                     )
                                 }
                                 Spacer(modifier = Modifier.width(12.dp))
-                                Column {
+                                Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = currentMuadhin.name,
                                         fontWeight = FontWeight.Bold,
-                                        fontSize = 16.sp
+                                        fontSize = 15.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
                                         text = currentMuadhin.mosque,
                                         fontSize = 12.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
 
+                            Spacer(modifier = Modifier.width(8.dp))
                             OutlinedButton(
                                 onClick = { showMuadhinDialog = true },
-                                shape = RoundedCornerShape(10.dp)
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
                             ) {
-                                Text("تغيير المؤذن", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Text("تغيير المؤذن", fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                             }
                         }
 
@@ -442,36 +468,46 @@ fun PrayerTimesScreen(
                         )
                         Spacer(modifier = Modifier.height(8.dp))
 
-                        // Prayer Athān Toggle Chips
-                        Row(
+                        // Prayer Athān Toggle Chips (horizontally scrollable for narrow phones)
+                        LazyRow(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            FilterChip(
-                                selected = settings.athanFajr,
-                                onClick = { userPrefs.setPrayerAthan("fajr", !settings.athanFajr) },
-                                label = { Text("الفجر", fontSize = 11.sp) }
-                            )
-                            FilterChip(
-                                selected = settings.athanDhuhr,
-                                onClick = { userPrefs.setPrayerAthan("dhuhr", !settings.athanDhuhr) },
-                                label = { Text("الظهر", fontSize = 11.sp) }
-                            )
-                            FilterChip(
-                                selected = settings.athanAsr,
-                                onClick = { userPrefs.setPrayerAthan("asr", !settings.athanAsr) },
-                                label = { Text("العصر", fontSize = 11.sp) }
-                            )
-                            FilterChip(
-                                selected = settings.athanMaghrib,
-                                onClick = { userPrefs.setPrayerAthan("maghrib", !settings.athanMaghrib) },
-                                label = { Text("المغرب", fontSize = 11.sp) }
-                            )
-                            FilterChip(
-                                selected = settings.athanIsha,
-                                onClick = { userPrefs.setPrayerAthan("isha", !settings.athanIsha) },
-                                label = { Text("العشاء", fontSize = 11.sp) }
-                            )
+                            item {
+                                FilterChip(
+                                    selected = settings.athanFajr,
+                                    onClick = { userPrefs.setPrayerAthan("fajr", !settings.athanFajr) },
+                                    label = { Text("الفجر", fontSize = 12.sp, maxLines = 1, softWrap = false) }
+                                )
+                            }
+                            item {
+                                FilterChip(
+                                    selected = settings.athanDhuhr,
+                                    onClick = { userPrefs.setPrayerAthan("dhuhr", !settings.athanDhuhr) },
+                                    label = { Text("الظهر", fontSize = 12.sp, maxLines = 1, softWrap = false) }
+                                )
+                            }
+                            item {
+                                FilterChip(
+                                    selected = settings.athanAsr,
+                                    onClick = { userPrefs.setPrayerAthan("asr", !settings.athanAsr) },
+                                    label = { Text("العصر", fontSize = 12.sp, maxLines = 1, softWrap = false) }
+                                )
+                            }
+                            item {
+                                FilterChip(
+                                    selected = settings.athanMaghrib,
+                                    onClick = { userPrefs.setPrayerAthan("maghrib", !settings.athanMaghrib) },
+                                    label = { Text("المغرب", fontSize = 12.sp, maxLines = 1, softWrap = false) }
+                                )
+                            }
+                            item {
+                                FilterChip(
+                                    selected = settings.athanIsha,
+                                    onClick = { userPrefs.setPrayerAthan("isha", !settings.athanIsha) },
+                                    label = { Text("العشاء", fontSize = 12.sp, maxLines = 1, softWrap = false) }
+                                )
+                            }
                         }
 
                         Spacer(modifier = Modifier.height(12.dp))
@@ -602,7 +638,7 @@ fun PrayerTimesScreen(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
-                            text = "زاوية القبلة: ${"%.1f".format(schedule.qiblaAngle)}° من الشمال",
+                            text = "زاوية القبلة: ${String.format(Locale.US, "%.1f", schedule.qiblaAngle)}° من الشمال",
                             fontWeight = FontWeight.SemiBold,
                             color = IslamicGoldPrimary,
                             fontSize = 16.sp

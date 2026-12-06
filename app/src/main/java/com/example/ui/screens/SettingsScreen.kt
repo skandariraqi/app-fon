@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.service.AthanData
@@ -296,10 +297,17 @@ fun SettingsScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(text = "المدينة المختارة للمواقيت", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                                Text(text = "${currentCity.nameArabic} (${currentCity.country})", fontSize = 12.sp, color = IslamicGreenPrimary)
+                                Text(
+                                    text = "${currentCity.nameArabic} (${currentCity.country})",
+                                    fontSize = 12.sp,
+                                    color = IslamicGreenPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
+                            Spacer(modifier = Modifier.width(8.dp))
                             Icon(Icons.Filled.ArrowBack, contentDescription = null, tint = IslamicGoldPrimary)
                         }
 
@@ -473,16 +481,18 @@ fun SettingsScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(text = "إجمالي تسبيحاتك المسجلة", fontWeight = FontWeight.Bold, fontSize = 14.sp)
                                 Text(text = "${settings.tasbihLifetimeCount} تسبيحة واستغفار", fontSize = 12.sp, color = IslamicGreenPrimary)
                             }
 
+                            Spacer(modifier = Modifier.width(8.dp))
                             OutlinedButton(
                                 onClick = { showResetTasbihDialog = true },
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                                 colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFDC2626))
                             ) {
-                                Text("تصفير السجل", fontSize = 12.sp)
+                                Text("تصفير السجل", fontSize = 12.sp, maxLines = 1, softWrap = false)
                             }
                         }
                     }
@@ -542,16 +552,18 @@ fun SettingsScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(text = "سجل صفحات الختمة الحالية", fontWeight = FontWeight.Bold, fontSize = 14.sp)
                                 Text(text = "قرأت ${settings.khatmahPagesRead} صفحة من 604", fontSize = 12.sp, color = IslamicGreenPrimary)
                             }
 
+                            Spacer(modifier = Modifier.width(8.dp))
                             OutlinedButton(
                                 onClick = { showResetKhatmahDialog = true },
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                                 colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFDC2626))
                             ) {
-                                Text("بدء ختمة جديدة", fontSize = 12.sp)
+                                Text("بدء ختمة جديدة", fontSize = 12.sp, maxLines = 1, softWrap = false)
                             }
                         }
                     }
@@ -639,21 +651,23 @@ fun SettingsScreen(
                                     },
                                     modifier = Modifier.weight(1f),
                                     shape = RoundedCornerShape(12.dp),
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                                     colors = ButtonDefaults.buttonColors(containerColor = IslamicGreenPrimary)
                                 ) {
                                     Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("مشاركة التطبيق", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text("مشاركة التطبيق", fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                                 }
 
                                 OutlinedButton(
                                     onClick = { showFeedbackDialog = true },
                                     modifier = Modifier.weight(1f),
-                                    shape = RoundedCornerShape(12.dp)
+                                    shape = RoundedCornerShape(12.dp),
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
                                 ) {
                                     Icon(Icons.Filled.Feedback, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("تواصل وملاحظات", fontSize = 12.sp)
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text("تواصل وملاحظات", fontSize = 12.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                                 }
                             }
 
@@ -1022,7 +1036,10 @@ fun ThemeModeButton(
                 fontSize = 11.sp,
                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                 color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface,
-                textAlign = TextAlign.Center
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
@@ -1059,7 +1076,10 @@ fun AccentColorChip(
                 text = label,
                 fontSize = 12.sp,
                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                color = if (isSelected) color else MaterialTheme.colorScheme.onSurface
+                color = if (isSelected) color else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }

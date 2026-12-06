@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -105,7 +106,10 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
         enabled = activeSurahForReading != null || isPrayerTimesOpen || isNearestMosqueOpen || isKhatmahPlannerOpen || isCardCreatorOpen || currentDestination != MainDestination.HOME
     ) {
         when {
-            activeSurahForReading != null -> activeSurahForReading = null
+            activeSurahForReading != null -> {
+                activeSurahForReading = null
+                activePageForReading = null
+            }
             isPrayerTimesOpen -> isPrayerTimesOpen = false
             isNearestMosqueOpen -> isNearestMosqueOpen = false
             isKhatmahPlannerOpen -> isKhatmahPlannerOpen = false
@@ -140,7 +144,10 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
                                 Text(
                                     text = destination.title,
                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                    fontSize = 11.sp
+                                    fontSize = 10.sp,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             },
                             colors = NavigationBarItemDefaults.colors(
@@ -231,6 +238,11 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
                                     activePageForReading = null
                                     activeSurahForReading = surahId
                                 },
+                                onOpenPage = { pageNum ->
+                                    val surah = com.example.data.QuranData.getSurahForPage(pageNum)
+                                    activePageForReading = pageNum
+                                    activeSurahForReading = surah.id
+                                },
                                 onOpenAdhkarCategory = { cat -> adhkarCategory = cat }
                             )
                         }
@@ -240,6 +252,11 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
                                 onOpenSurah = { surahId ->
                                     activePageForReading = null
                                     activeSurahForReading = surahId
+                                },
+                                onOpenPage = { pageNum ->
+                                    val surah = com.example.data.QuranData.getSurahForPage(pageNum)
+                                    activePageForReading = pageNum
+                                    activeSurahForReading = surah.id
                                 }
                             )
                         }

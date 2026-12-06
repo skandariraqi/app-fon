@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.AdhkarCategory
@@ -47,6 +48,9 @@ fun AdhkarScreen(
     val context = LocalContext.current
     val view = LocalView.current
     var selectedCategory by remember { mutableStateOf(initialCategory) }
+    LaunchedEffect(initialCategory) {
+        selectedCategory = initialCategory
+    }
     var searchQuery by remember { mutableStateOf("") }
 
     // Track completed counts per dhikr id in memory for the session
@@ -292,7 +296,10 @@ fun AdhkarScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 if (isSearching) {
                                     Surface(
                                         color = MaterialTheme.colorScheme.primaryContainer,
@@ -303,6 +310,8 @@ fun AdhkarScreen(
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                         )
                                     }
@@ -317,10 +326,13 @@ fun AdhkarScreen(
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = IslamicGreenPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                     )
                                 }
                             }
+                            Spacer(modifier = Modifier.width(6.dp))
 
                             Row {
                                 IconButton(

@@ -20,7 +20,22 @@ class ExampleUnitTest {
     assertTrue("Should have muadhins defined", muadhins.isNotEmpty())
     val makkah = com.example.service.AthanData.getMuadhin("makkah")
     assertEquals("makkah", makkah.id)
-    assertNotNull(makkah.audioUrl)
+    assertTrue("Should have fallback mirrors", makkah.allUrls().size >= 2)
+    assertTrue(makkah.allUrls().all { it.startsWith("https://") })
+  }
+
+  @Test
+  fun testPrayerTimesArabicLocaleFormatting() {
+    val previousLocale = java.util.Locale.getDefault()
+    try {
+      java.util.Locale.setDefault(java.util.Locale("ar", "IQ"))
+      val baghdad = com.example.service.PrayerTimeCalculator.predefinedCities.first { it.id == "baghdad" }
+      val schedule = com.example.service.PrayerTimeCalculator.calculateTimes(baghdad)
+      assertTrue("Prayer time must use ASCII HH:mm format", Regex("^\\d{2}:\\d{2}$").matches(schedule.fajr.timeFormatted))
+      assertTrue("Qibla angle for Baghdad must be in valid range", schedule.qiblaAngle in 180f..220f)
+    } finally {
+      java.util.Locale.setDefault(previousLocale)
+    }
   }
 
   @Test

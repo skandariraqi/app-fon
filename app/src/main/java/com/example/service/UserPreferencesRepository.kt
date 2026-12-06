@@ -55,7 +55,8 @@ data class UserSettings(
     val morningReminderTime: String = "06:30",
     val eveningReminderTime: String = "17:30",
     val khatmahReminder: Boolean = true,
-    val tasbihMilestoneVibration: Boolean = true
+    val tasbihMilestoneVibration: Boolean = true,
+    val tasbihWeeklyHistory: List<Pair<String, Int>> = emptyList()
 )
 
 class UserPreferencesRepository(context: Context) {
@@ -72,6 +73,28 @@ class UserPreferencesRepository(context: Context) {
         checkDailyReset()
     }
 
+    private fun todayKey(): String = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
+
+    private fun buildWeeklyTasbihHistory(todayCountOverride: Int? = null): List<Pair<String, Int>> {
+        val keyFormat = SimpleDateFormat("yyyyMMdd", Locale.US)
+        val dayFormat = SimpleDateFormat("EEE", Locale("ar"))
+        val cal = java.util.Calendar.getInstance()
+        val result = mutableListOf<Pair<String, Int>>()
+        for (offset in 6 downTo 0) {
+            cal.time = Date()
+            cal.add(java.util.Calendar.DAY_OF_YEAR, -offset)
+            val key = keyFormat.format(cal.time)
+            val label = if (offset == 0) "اليوم" else dayFormat.format(cal.time)
+            val count = if (offset == 0 && todayCountOverride != null) {
+                todayCountOverride
+            } else {
+                prefs.getInt("tasbih_day_$key", 0)
+            }
+            result.add(label to count)
+        }
+        return result
+    }
+
     private fun loadSettings(): UserSettings {
         val hasBookmark = prefs.contains("bookmark_surah_id")
         val bookmark = if (hasBookmark) {
@@ -86,13 +109,14 @@ class UserPreferencesRepository(context: Context) {
             Bookmark(1, "الفاتحة", 1, "البداية", 1)
         }
 
+        val daily = prefs.getInt("tasbih_daily", 0)
         return UserSettings(
             selectedCityId = prefs.getString("selected_city_id", "makkah") ?: "makkah",
             bookmark = bookmark,
             tasbihCount = prefs.getInt("tasbih_count", 0),
             tasbihTarget = prefs.getInt("tasbih_target", 33),
-            tasbihDailyCount = prefs.getInt("tasbih_daily", 0),
-            tasbihLifetimeCount = prefs.getInt("tasbih_lifetime", 150),
+            tasbihDailyCount = daily,
+            tasbihLifetimeCount = prefs.getInt("tasbih_lifetime", 0),
             currentDhikr = prefs.getString("current_dhikr", "أَسْتَغْفِرُ اللَّهَ الْعَظِيمَ وَأَتُوبُ إِلَيْهِ") ?: "أَسْتَغْفِرُ اللَّهَ الْعَظِيمَ وَأَتُوبُ إِلَيْهِ",
             tasbihVibration = prefs.getBoolean("tasbih_vibrate", true),
             tasbihSound = prefs.getBoolean("tasbih_sound", true),
@@ -103,7 +127,7 @@ class UserPreferencesRepository(context: Context) {
             mushafPaperTheme = prefs.getString("mushaf_paper_theme", "parchment") ?: "parchment",
             mushafViewMode = prefs.getString("mushaf_view_mode", "mushaf_page") ?: "mushaf_page",
             khatmahDays = prefs.getInt("khatmah_days", 30),
-            khatmahPagesRead = prefs.getInt("khatmah_pages_read", 20),
+            khatmahPagesRead = prefs.getInt("khatmah_pages_read", 0),
             selectedMuadhinId = prefs.getString("selected_muadhin_id", "makkah") ?: "makkah",
             athanFajr = prefs.getBoolean("athan_fajr", true),
             athanDhuhr = prefs.getBoolean("athan_dhuhr", true),
@@ -116,7 +140,8 @@ class UserPreferencesRepository(context: Context) {
             morningReminderTime = prefs.getString("morning_reminder_time", "06:30") ?: "06:30",
             eveningReminderTime = prefs.getString("evening_reminder_time", "17:30") ?: "17:30",
             khatmahReminder = prefs.getBoolean("khatmah_reminder", true),
-            tasbihMilestoneVibration = prefs.getBoolean("tasbih_milestone_vib", true)
+            tasbihMilestoneVibration = prefs.getBoolean("tasbih_milestone_vib", true),
+            tasbihWeeklyHistory = buildWeeklyTasbihHistory(daily)
         )
     }
 
@@ -140,21 +165,24 @@ class UserPreferencesRepository(context: Context) {
     }
 
     private fun checkDailyReset() {
-        val todayStr = SimpleDateFormat("yyyyMMdd", Locale.getDefault()).format(Date())
+        val todayStr = todayKey()
         val lastDay = prefs.getString("last_tasbih_day", "")
         if (todayStr != lastDay) {
             prefs.edit()
                 .putString("last_tasbih_day", todayStr)
                 .putInt("tasbih_daily", 0)
                 .apply()
-            _settings.value = _settings.value.copy(tasbihDailyCount = 0)
+            _settings.value = _settings.value.copy(
+                tasbihDailyCount = 0,
+                tasbihWeeklyHistory = buildWeeklyTasbihHistory(0)
+            )
         }
     }
 
     fun saveBookmark(surahId: Int, ayahNumber: Int, pageNumber: Int? = null) {
         val surah = QuranData.surahs.find { it.id == surahId } ?: QuranData.surahs.first()
         val page = pageNumber ?: surah.page
-        val dateStr = SimpleDateFormat("yyyy/MM/dd HH:mm", Locale("ar")).format(Date())
+        val dateStr = SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.US).format(Date())
         prefs.edit()
             .putInt("bookmark_surah_id", surahId)
             .putString("bookmark_surah_name", surah.nameArabic)
@@ -179,26 +207,35 @@ class UserPreferencesRepository(context: Context) {
     }
 
     fun recordPageRead() {
-        val current = _settings.value.khatmahPagesRead + 1
+        recordPagesRead(1)
+    }
+
+    fun recordPagesRead(count: Int) {
+        if (count <= 0) return
+        val current = (_settings.value.khatmahPagesRead + count).coerceAtMost(604)
         prefs.edit().putInt("khatmah_pages_read", current).apply()
         _settings.value = _settings.value.copy(khatmahPagesRead = current)
     }
 
     fun incrementTasbih() {
+        checkDailyReset()
         val current = _settings.value.tasbihCount + 1
         val daily = _settings.value.tasbihDailyCount + 1
         val lifetime = _settings.value.tasbihLifetimeCount + 1
+        val today = todayKey()
 
         prefs.edit()
             .putInt("tasbih_count", current)
             .putInt("tasbih_daily", daily)
             .putInt("tasbih_lifetime", lifetime)
+            .putInt("tasbih_day_$today", daily)
             .apply()
 
         _settings.value = _settings.value.copy(
             tasbihCount = current,
             tasbihDailyCount = daily,
-            tasbihLifetimeCount = lifetime
+            tasbihLifetimeCount = lifetime,
+            tasbihWeeklyHistory = buildWeeklyTasbihHistory(daily)
         )
     }
 
@@ -340,7 +377,23 @@ class UserPreferencesRepository(context: Context) {
     }
 
     fun resetTasbihLifetime() {
-        prefs.edit().putInt("tasbih_lifetime", 0).apply()
-        _settings.value = _settings.value.copy(tasbihLifetimeCount = 0)
+        val keyFormat = SimpleDateFormat("yyyyMMdd", Locale.US)
+        val cal = java.util.Calendar.getInstance()
+        val editor = prefs.edit()
+            .putInt("tasbih_count", 0)
+            .putInt("tasbih_daily", 0)
+            .putInt("tasbih_lifetime", 0)
+        for (offset in 0..6) {
+            cal.time = Date()
+            cal.add(java.util.Calendar.DAY_OF_YEAR, -offset)
+            editor.remove("tasbih_day_${keyFormat.format(cal.time)}")
+        }
+        editor.apply()
+        _settings.value = _settings.value.copy(
+            tasbihCount = 0,
+            tasbihDailyCount = 0,
+            tasbihLifetimeCount = 0,
+            tasbihWeeklyHistory = buildWeeklyTasbihHistory(0)
+        )
     }
 }

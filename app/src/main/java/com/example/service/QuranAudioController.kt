@@ -55,6 +55,10 @@ class QuranAudioController private constructor() {
     }
 
     fun playSurah(surah: Surah, reciter: Reciter = _state.value.currentReciter) {
+        // Stop competing players so audio does not overlap
+        AthanPlayerController.getInstance().stopAthan()
+        TajweedAudioPlayer.getInstance().stop()
+
         val url = reciter.getSurahAudioUrl(surah.id)
         _state.value = _state.value.copy(
             currentSurah = surah,
@@ -67,6 +71,7 @@ class QuranAudioController private constructor() {
         stopProgressLoop()
         try {
             mediaPlayer?.release()
+            mediaPlayer = null
             mediaPlayer = MediaPlayer().apply {
                 setAudioAttributes(
                     AudioAttributes.Builder()
@@ -80,7 +85,7 @@ class QuranAudioController private constructor() {
                     _state.value = _state.value.copy(
                         isPlaying = true,
                         isLoading = false,
-                        durationMs = mp.duration
+                        durationMs = mp.duration.coerceAtLeast(0)
                     )
                     startProgressLoop()
                 }
@@ -89,19 +94,27 @@ class QuranAudioController private constructor() {
                     stopProgressLoop()
                     playNextSurah()
                 }
-                setOnErrorListener { _, what, extra ->
-                    Log.e("QuranAudio", "Playback error: what=$what, extra=$extra")
+                setOnErrorListener { mp, what, extra ->
+                    Log.e("QuranAudio", "Playback error ($url): what=$what, extra=$extra")
+                    stopProgressLoop()
+                    try {
+                        mp.release()
+                    } catch (_: Exception) {}
+                    if (mediaPlayer === mp) {
+                        mediaPlayer = null
+                    }
                     _state.value = _state.value.copy(
                         isPlaying = false,
                         isLoading = false,
-                        errorMessage = "تعذر تشغيل التلاوة. يرجى التحقق من اتصال الإنترنت."
+                        errorMessage = "تعذر تشغيل التلاوة. يرجى التحقق من اتصال الإنترنت أو تجربة قارئ آخر."
                     )
-                    false
+                    true
                 }
                 prepareAsync()
             }
         } catch (e: Exception) {
             Log.e("QuranAudio", "Failed to start player", e)
+            mediaPlayer = null
             _state.value = _state.value.copy(
                 isPlaying = false,
                 isLoading = false,
@@ -111,19 +124,27 @@ class QuranAudioController private constructor() {
     }
 
     fun togglePlayPause() {
+        if (_state.value.isLoading) return
         val mp = mediaPlayer
         if (mp != null) {
-            if (mp.isPlaying) {
-                mp.pause()
-                _state.value = _state.value.copy(isPlaying = false)
-                stopProgressLoop()
-            } else {
-                mp.start()
-                _state.value = _state.value.copy(isPlaying = true)
-                startProgressLoop()
+            try {
+                if (mp.isPlaying) {
+                    mp.pause()
+                    _state.value = _state.value.copy(isPlaying = false)
+                    stopProgressLoop()
+                } else {
+                    AthanPlayerController.getInstance().stopAthan()
+                    TajweedAudioPlayer.getInstance().stop()
+                    mp.start()
+                    _state.value = _state.value.copy(isPlaying = true)
+                    startProgressLoop()
+                }
+            } catch (e: IllegalStateException) {
+                Log.e("QuranAudio", "Illegal state on togglePlayPause", e)
+                val surah = _state.value.currentSurah ?: QuranData.surahs.first()
+                playSurah(surah)
             }
         } else {
-            // Start playing first surah or current surah
             val surah = _state.value.currentSurah ?: QuranData.surahs.first()
             playSurah(surah)
         }

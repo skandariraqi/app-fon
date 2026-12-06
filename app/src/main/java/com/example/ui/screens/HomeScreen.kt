@@ -56,6 +56,7 @@ fun HomeScreen(
     onOpenKhatmahPlanner: () -> Unit,
     onOpenCardCreator: () -> Unit,
     onOpenSurah: (Int) -> Unit,
+    onOpenPage: (Int) -> Unit = { page -> onOpenSurah(com.example.data.QuranData.getSurahForPage(page).id) },
     onOpenAdhkarCategory: (AdhkarCategory) -> Unit
 ) {
     val context = LocalContext.current
@@ -436,7 +437,7 @@ fun HomeScreen(
 
                     Spacer(modifier = Modifier.height(14.dp))
                     Button(
-                        onClick = { onOpenSurah(bm?.surahId ?: 1) },
+                        onClick = { onOpenPage(currentPage) },
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(44.dp),

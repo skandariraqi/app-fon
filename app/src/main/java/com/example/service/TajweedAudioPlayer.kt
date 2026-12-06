@@ -27,6 +27,8 @@ class TajweedAudioPlayer private constructor() {
             stop()
             return
         }
+        QuranAudioController.getInstance().stop()
+        AthanPlayerController.getInstance().stopAthan()
         stop()
         try {
             _playingSnippet.value = snippetId
@@ -39,16 +41,21 @@ class TajweedAudioPlayer private constructor() {
                 )
                 setDataSource(audioUrl)
                 setOnPreparedListener { it.start() }
-                setOnCompletionListener {
+                setOnCompletionListener { mp ->
+                    try { mp.release() } catch (_: Exception) {}
+                    if (mediaPlayer === mp) mediaPlayer = null
                     _playingSnippet.value = null
                 }
-                setOnErrorListener { _, _, _ ->
+                setOnErrorListener { mp, _, _ ->
+                    try { mp.release() } catch (_: Exception) {}
+                    if (mediaPlayer === mp) mediaPlayer = null
                     _playingSnippet.value = null
-                    false
+                    true
                 }
                 prepareAsync()
             }
         } catch (e: Exception) {
+            mediaPlayer = null
             _playingSnippet.value = null
         }
     }
@@ -56,7 +63,9 @@ class TajweedAudioPlayer private constructor() {
     fun stop() {
         try {
             mediaPlayer?.let {
-                if (it.isPlaying) it.stop()
+                try {
+                    if (it.isPlaying) it.stop()
+                } catch (_: IllegalStateException) {}
                 it.release()
             }
         } catch (_: Exception) {}
