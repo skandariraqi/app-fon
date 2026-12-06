@@ -44,7 +44,7 @@ class ExampleRobolectricTest {
     assertEquals(30, page604.juz)
 
     val page4Url = QuranData.getMushafPageImageUrl(4)
-    assertEquals("https://files.quran.app/hafs/madani/width_1260/page004.png", page4Url)
+    assertEquals("https://android.quran.com/data/width_1024/page004.png", page4Url)
     val baqarahAyat = QuranData.getAyatForSurah(2)
     assertEquals("الم", baqarahAyat.first().text)
   }
@@ -63,5 +63,21 @@ class ExampleRobolectricTest {
     assertNotNull(schedule.asr)
     assertNotNull(schedule.maghrib)
     assertNotNull(schedule.isha)
+  }
+
+  @Test
+  fun `verify overpass json mosque parsing sorts by distance`() {
+    val sampleJson = """
+      {
+        "elements": [
+          {"type": "node", "id": 1, "lat": 33.3180, "lon": 44.3700, "tags": {"name:ar": "جامع الإمام الأعظم", "addr:suburb": "الأعظمية"}},
+          {"type": "way", "id": 2, "center": {"lat": 33.3155, "lon": 44.3665}, "tags": {"name": "مسجد النور", "addr:street": "شارع فلسطين"}}
+        ]
+      }
+    """.trimIndent()
+    val mosques = com.example.service.LocationHelper.parseOverpassMosquesJson(sampleJson, 33.3152, 44.3661)
+    assertEquals(2, mosques.size)
+    assertTrue("Mosques should be sorted ascending by distance", mosques[0].distanceMeters <= mosques[1].distanceMeters)
+    assertEquals("مسجد النور", mosques[0].name)
   }
 }

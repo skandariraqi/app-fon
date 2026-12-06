@@ -41,6 +41,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.SubcomposeAsyncImage
@@ -155,7 +156,7 @@ fun SurahReaderScreen(
     val audioController = remember { QuranAudioController.getInstance() }
     val audioState by audioController.state.collectAsState()
 
-    var fontSizeSp by remember { mutableIntStateOf(24) }
+    var fontSizeSp by remember { mutableIntStateOf(21) }
     var selectedAyahForDetails by remember { mutableStateOf<Pair<Surah, Ayah>?>(null) }
     var bookmarkMessage by remember { mutableStateOf<String?>(null) }
     var showThemeDialog by remember { mutableStateOf(false) }
@@ -207,12 +208,16 @@ fun SurahReaderScreen(
                         Text(
                             text = "سورة ${currentSurah.nameArabic}",
                             fontWeight = FontWeight.Bold,
-                            fontSize = 17.sp
+                            fontSize = 16.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "صفحة $currentPageNumber من 604 • الجزء ${currentPageData.juz}",
+                            text = "صفحة $currentPageNumber • الجزء ${currentPageData.juz}",
                             fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 },
@@ -225,23 +230,6 @@ fun SurahReaderScreen(
                     }
                 },
                 actions = {
-                    // View Mode Toggle (Mushaf Page Image vs Ayah Text Mode)
-                    IconButton(
-                        onClick = {
-                            val nextMode = if (settings.mushafViewMode == "mushaf_page") "mushaf_text" else "mushaf_page"
-                            userPrefs.setMushafViewMode(nextMode)
-                            val msg = if (nextMode == "mushaf_page") "المصحف الورقي المصور" else "وضع الآيات والتفسير"
-                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-                        },
-                        modifier = Modifier.testTag("toggle_mushaf_mode_button")
-                    ) {
-                        Icon(
-                            imageVector = if (settings.mushafViewMode == "mushaf_page") Icons.Filled.MenuBook else Icons.Filled.Description,
-                            contentDescription = "تبديل وضع العرض",
-                            tint = IslamicGoldPrimary
-                        )
-                    }
-
                     // Quick Jump to Page or Surah
                     IconButton(
                         onClick = { showJumpDialog = true },
@@ -290,7 +278,7 @@ fun SurahReaderScreen(
             )
         },
         bottomBar = {
-            // Interactive Bottom Toolbar: Page Slider + Reciter Bar + Repeat Loop
+            // Clean 2-Row Bottom Toolbar so buttons never crush or wrap letter-by-letter
             Surface(
                 color = MaterialTheme.colorScheme.surface,
                 shadowElevation = 8.dp,
@@ -299,9 +287,11 @@ fun SurahReaderScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 6.dp)
+                        .navigationBarsPadding()
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    // Page Progress & Jump Row
+                    // Row 1: Page Navigation
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -317,97 +307,22 @@ fun SurahReaderScreen(
                             },
                             enabled = currentPageNumber > 1
                         ) {
-                            Icon(Icons.Filled.ArrowForward, contentDescription = "الصفحة السابقة", modifier = Modifier.size(20.dp))
+                            Icon(Icons.Filled.ArrowForward, contentDescription = "الصفحة السابقة", modifier = Modifier.size(22.dp))
                         }
 
-                        Text(
-                            text = "صفحة $currentPageNumber من 604",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 13.sp,
-                            color = currentPalette.ayahNumberColor
-                        )
-
-                        // View Mode Pill (مصحف ورقي / آيات وتفسير)
                         Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = if (settings.mushafViewMode == "mushaf_page") IslamicGoldLight else IslamicGreenLight,
-                            modifier = Modifier.clickable {
-                                val nextMode = if (settings.mushafViewMode == "mushaf_page") "mushaf_text" else "mushaf_page"
-                                userPrefs.setMushafViewMode(nextMode)
-                                val msg = if (nextMode == "mushaf_page") "المصحف الورقي المصور" else "وضع الآيات والتفسير"
-                                Toast.makeText(context, "الوضع: $msg", Toast.LENGTH_SHORT).show()
-                            }
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                            modifier = Modifier.clickable { showJumpDialog = true }
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    imageVector = if (settings.mushafViewMode == "mushaf_page") Icons.Filled.MenuBook else Icons.Filled.Description,
-                                    contentDescription = null,
-                                    tint = if (settings.mushafViewMode == "mushaf_page") IslamicGoldDark else IslamicGreenPrimary,
-                                    modifier = Modifier.size(13.dp)
-                                )
-                                Spacer(modifier = Modifier.width(3.dp))
-                                Text(
-                                    text = if (settings.mushafViewMode == "mushaf_page") "مصحف ورقي" else "آيات وتفسير",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (settings.mushafViewMode == "mushaf_page") IslamicGoldDark else IslamicGreenPrimary
-                                )
-                            }
-                        }
-
-                        // Ribbon Bookmark Button
-                        TextButton(
-                            onClick = {
-                                userPrefs.savePageBookmark(currentPageNumber)
-                                userPrefs.recordPageRead()
-                                bookmarkMessage = "تم حفظ علامة المصحف عند صفحة $currentPageNumber بنجاح 🔖"
-                            }
-                        ) {
-                            Icon(
-                                imageVector = if (isBookmarkedPage) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
-                                contentDescription = null,
-                                tint = if (isBookmarkedPage) Color(0xFFDC2626) else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = if (isBookmarkedPage) "محفوظة" else "حفظ الفاصل",
-                                fontSize = 12.sp,
-                                color = if (isBookmarkedPage) Color(0xFFDC2626) else MaterialTheme.colorScheme.onSurface
+                                text = "صفحة $currentPageNumber من 604",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                                color = currentPalette.ayahNumberColor,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
                             )
-                        }
-
-                        // Loop / Repeat Audio for Memorization (New Suggestion!)
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = IslamicGreenLight,
-                            modifier = Modifier.clickable {
-                                repeatCountMode = when (repeatCountMode) {
-                                    1 -> 3
-                                    3 -> 7
-                                    7 -> 99
-                                    else -> 1
-                                }
-                                val modeLabel = if (repeatCountMode == 99) "تكرار مستمر" else "$repeatCountMode مرات"
-                                Toast.makeText(context, "تم تفعيل تكرار التحفيظ: $modeLabel", Toast.LENGTH_SHORT).show()
-                            }
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(Icons.Filled.Repeat, contentDescription = null, tint = IslamicGreenPrimary, modifier = Modifier.size(14.dp))
-                                Spacer(modifier = Modifier.width(3.dp))
-                                Text(
-                                    text = if (repeatCountMode == 99) "تكرار ∞" else "${repeatCountMode}x تحفيظ",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = IslamicGreenPrimary
-                                )
-                            }
                         }
 
                         IconButton(
@@ -420,7 +335,133 @@ fun SurahReaderScreen(
                             },
                             enabled = currentPageNumber < 604
                         ) {
-                            Icon(Icons.Filled.ArrowBack, contentDescription = "الصفحة التالية", modifier = Modifier.size(20.dp))
+                            Icon(Icons.Filled.ArrowBack, contentDescription = "الصفحة التالية", modifier = Modifier.size(22.dp))
+                        }
+                    }
+
+                    // Row 2: Quick Tools (View Mode, Bookmark, Memorization Repeat)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        // View Mode Pill (مصحف ورقي / آيات وتفسير)
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (settings.mushafViewMode == "mushaf_page") IslamicGoldLight else IslamicGreenLight,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(36.dp)
+                                .testTag("toggle_mushaf_mode_button")
+                                .clickable {
+                                    val nextMode = if (settings.mushafViewMode == "mushaf_page") "mushaf_text" else "mushaf_page"
+                                    userPrefs.setMushafViewMode(nextMode)
+                                    val msg = if (nextMode == "mushaf_page") "المصحف الورقي المصور" else "وضع الآيات والتفسير"
+                                    Toast.makeText(context, "الوضع: $msg", Toast.LENGTH_SHORT).show()
+                                }
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = 6.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = if (settings.mushafViewMode == "mushaf_page") Icons.Filled.MenuBook else Icons.Filled.Description,
+                                    contentDescription = null,
+                                    tint = if (settings.mushafViewMode == "mushaf_page") IslamicGoldDark else IslamicGreenPrimary,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = if (settings.mushafViewMode == "mushaf_page") "مصحف ورقي" else "آيات وتفسير",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (settings.mushafViewMode == "mushaf_page") IslamicGoldDark else IslamicGreenPrimary,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+
+                        // Ribbon Bookmark Button
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (isBookmarkedPage) Color(0xFFDC2626).copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceVariant,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(36.dp)
+                                .clickable {
+                                    userPrefs.savePageBookmark(currentPageNumber)
+                                    userPrefs.recordPageRead()
+                                    bookmarkMessage = "تم حفظ علامة المصحف عند صفحة $currentPageNumber بنجاح 🔖"
+                                }
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = 6.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = if (isBookmarkedPage) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                                    contentDescription = null,
+                                    tint = if (isBookmarkedPage) Color(0xFFDC2626) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = if (isBookmarkedPage) "محفوظة" else "حفظ الفاصل",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isBookmarkedPage) Color(0xFFDC2626) else MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+
+                        // Loop / Repeat Audio for Memorization
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = IslamicGreenLight,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(36.dp)
+                                .clickable {
+                                    repeatCountMode = when (repeatCountMode) {
+                                        1 -> 3
+                                        3 -> 7
+                                        7 -> 99
+                                        else -> 1
+                                    }
+                                    val modeLabel = if (repeatCountMode == 99) "تكرار مستمر" else "$repeatCountMode مرات"
+                                    Toast.makeText(context, "تم تفعيل تكرار التحفيظ: $modeLabel", Toast.LENGTH_SHORT).show()
+                                }
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = 6.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Filled.Repeat, contentDescription = null, tint = IslamicGreenPrimary, modifier = Modifier.size(14.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = if (repeatCountMode == 99) "تكرار ∞" else "تحفيظ ${repeatCountMode}x",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = IslamicGreenPrimary,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
                 }
@@ -534,18 +575,17 @@ fun SurahReaderScreen(
                                                     translationY = panOffset.y
                                                 )
                                         ) {
-                                            SubcomposeAsyncImage(
-                                                model = ImageRequest.Builder(context)
-                                                    .data(QuranData.getMushafPageImageUrl(pageNumber))
-                                                    .crossfade(true)
-                                                    .build(),
-                                                contentDescription = "صفحة $pageNumber من مصحف المدينة المنورة",
+                                            MushafMirrorImage(
+                                                pageNumber = pageNumber,
+                                                pageData = pageData,
+                                                currentPalette = currentPalette,
+                                                fontSizeSp = fontSizeSp,
+                                                nightFilter = nightFilter,
+                                                onAyahClick = { s, a -> selectedAyahForDetails = s to a },
                                                 modifier = Modifier
                                                     .weight(1f)
                                                     .fillMaxHeight()
-                                                    .testTag("mushaf_page_image_$pageNumber"),
-                                                contentScale = ContentScale.Fit,
-                                                colorFilter = nightFilter
+                                                    .testTag("mushaf_page_image_$pageNumber")
                                             )
                                             Box(
                                                 modifier = Modifier
@@ -553,28 +593,29 @@ fun SurahReaderScreen(
                                                     .fillMaxHeight()
                                                     .background(currentPalette.frameColor.copy(alpha = 0.45f))
                                             )
-                                            SubcomposeAsyncImage(
-                                                model = ImageRequest.Builder(context)
-                                                    .data(QuranData.getMushafPageImageUrl(pageNumber + 1))
-                                                    .crossfade(true)
-                                                    .build(),
-                                                contentDescription = "صفحة ${pageNumber + 1} من مصحف المدينة المنورة",
+                                            val nextPageData = remember(pageNumber + 1) { QuranData.getPageData(pageNumber + 1) }
+                                            MushafMirrorImage(
+                                                pageNumber = pageNumber + 1,
+                                                pageData = nextPageData,
+                                                currentPalette = currentPalette,
+                                                fontSizeSp = fontSizeSp,
+                                                nightFilter = nightFilter,
+                                                onAyahClick = { s, a -> selectedAyahForDetails = s to a },
                                                 modifier = Modifier
                                                     .weight(1f)
                                                     .fillMaxHeight()
-                                                    .testTag("mushaf_page_image_${pageNumber + 1}"),
-                                                contentScale = ContentScale.Fit,
-                                                colorFilter = nightFilter
+                                                    .testTag("mushaf_page_image_${pageNumber + 1}")
                                             )
                                         }
                                     } else {
-                                        // 📖 King Fahd Complex Official Medina Mushaf Page (Transparent High-Res Scan)
-                                        SubcomposeAsyncImage(
-                                            model = ImageRequest.Builder(context)
-                                                .data(QuranData.getMushafPageImageUrl(pageNumber))
-                                                .crossfade(true)
-                                                .build(),
-                                            contentDescription = "صفحة $pageNumber من مصحف المدينة المنورة",
+                                        // 📖 King Fahd Complex Official Medina Mushaf Page with automatic CDN mirror fallback
+                                        MushafMirrorImage(
+                                            pageNumber = pageNumber,
+                                            pageData = pageData,
+                                            currentPalette = currentPalette,
+                                            fontSizeSp = fontSizeSp,
+                                            nightFilter = nightFilter,
+                                            onAyahClick = { s, a -> selectedAyahForDetails = s to a },
                                             modifier = Modifier
                                                 .fillMaxSize()
                                                 .graphicsLayer(
@@ -583,47 +624,7 @@ fun SurahReaderScreen(
                                                     translationX = panOffset.x,
                                                     translationY = panOffset.y
                                                 )
-                                                .testTag("mushaf_page_image_$pageNumber"),
-                                            contentScale = ContentScale.Fit,
-                                            colorFilter = nightFilter,
-                                            loading = {
-                                                Box(
-                                                    modifier = Modifier.fillMaxSize(),
-                                                    contentAlignment = Alignment.Center
-                                                ) {
-                                                    Column(
-                                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                                        verticalArrangement = Arrangement.Center
-                                                    ) {
-                                                        CircularProgressIndicator(
-                                                            color = IslamicGoldPrimary,
-                                                            modifier = Modifier.size(36.dp)
-                                                        )
-                                                        Spacer(modifier = Modifier.height(10.dp))
-                                                        Text(
-                                                            text = "جاري فتح صفحة المصحف $pageNumber...",
-                                                            fontFamily = AmiriFontFamily,
-                                                            fontSize = 14.sp,
-                                                            color = currentPalette.ayahNumberColor,
-                                                            fontWeight = FontWeight.Bold
-                                                        )
-                                                        Text(
-                                                            text = "مصحف المدينة المنورة برواية حفص",
-                                                            fontSize = 11.sp,
-                                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                        )
-                                                    }
-                                                }
-                                            },
-                                            error = {
-                                                MushafTextLayout(
-                                                    pageData = pageData,
-                                                    pageNumber = pageNumber,
-                                                    currentPalette = currentPalette,
-                                                    fontSizeSp = fontSizeSp,
-                                                    onAyahClick = { s, a -> selectedAyahForDetails = s to a }
-                                                )
-                                            }
+                                                .testTag("mushaf_page_image_$pageNumber")
                                         )
                                     }
 
@@ -683,24 +684,24 @@ fun SurahReaderScreen(
                                     )
                             )
 
-                            // Classic Red Silk Ribbon Bookmark Hanging from top edge
+                            // Classic Red Silk Ribbon Bookmark Hanging neatly without covering page headers
                             if (settings.bookmark?.pageNumber == pageNumber) {
                                 Surface(
                                     modifier = Modifier
                                         .align(Alignment.TopEnd)
-                                        .offset(x = (-16).dp, y = (-10).dp)
-                                        .width(26.dp)
-                                        .height(48.dp),
+                                        .offset(x = (-6).dp, y = (-6).dp)
+                                        .width(22.dp)
+                                        .height(34.dp),
                                     color = Color(0xFFDC2626), // Royal red silk
-                                    shape = RoundedCornerShape(bottomStart = 8.dp, bottomEnd = 8.dp),
-                                    shadowElevation = 4.dp
+                                    shape = RoundedCornerShape(bottomStart = 6.dp, bottomEnd = 6.dp),
+                                    shadowElevation = 3.dp
                                 ) {
                                     Box(contentAlignment = Alignment.BottomCenter) {
                                         Text(
                                             text = "★",
                                             color = IslamicGoldPrimary,
-                                            fontSize = 14.sp,
-                                            modifier = Modifier.padding(bottom = 4.dp)
+                                            fontSize = 11.sp,
+                                            modifier = Modifier.padding(bottom = 3.dp)
                                         )
                                     }
                                 }
@@ -1083,11 +1084,11 @@ fun MushafTextLayout(
         modifier = Modifier.fillMaxSize(),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // Page Header: Right: Surah | Center: Hizb | Left: Juz
+        // Page Header: Right: Surah | Center: Hizb | Left: Juz (padded away from bookmark ribbon)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 4.dp, vertical = 2.dp),
+                .padding(start = 6.dp, end = 28.dp, top = 2.dp, bottom = 2.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -1133,23 +1134,23 @@ fun MushafTextLayout(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 6.dp)
+                                .padding(vertical = 4.dp)
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(currentPalette.headerBannerBg)
                                 .border(2.dp, currentPalette.frameColor, RoundedCornerShape(14.dp))
-                                .padding(vertical = 8.dp, horizontal = 12.dp),
+                                .padding(vertical = 6.dp, horizontal = 12.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text(
                                     text = "❖ سُورَةُ ${s.nameArabic} ❖",
                                     fontFamily = AmiriFontFamily,
-                                    fontSize = 20.sp,
+                                    fontSize = 19.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = currentPalette.headerBannerText
                                 )
                                 Text(
-                                    text = "آيَاتُهَا ${s.ayahCount} • نَزَلَتْ بِـ${s.revelationType}",
+                                    text = "${s.revelationType} • آيَاتُهَا ${s.ayahCount}",
                                     fontFamily = AmiriFontFamily,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.SemiBold,
@@ -1159,13 +1160,13 @@ fun MushafTextLayout(
                         }
                     }
 
-                    // Bismillah
-                    if (s.id != 9) {
+                    // Bismillah (Skip for Al-Fatihah where it is Ayah 1, and At-Tawbah where there is no Bismillah)
+                    if (s.id != 1 && s.id != 9) {
                         item {
                             Text(
                                 text = "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ",
                                 fontFamily = AmiriFontFamily,
-                                fontSize = 21.sp,
+                                fontSize = 20.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = currentPalette.textColor,
                                 textAlign = TextAlign.Center,
@@ -1180,16 +1181,16 @@ fun MushafTextLayout(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 4.dp)
+                            .padding(horizontal = 6.dp)
                     ) {
                         surahOnPage.ayat.forEach { ayah ->
                             Text(
                                 text = "${ayah.text} ﴿${ayah.number}﴾",
                                 fontFamily = AmiriFontFamily,
                                 fontSize = fontSizeSp.sp,
-                                lineHeight = (fontSizeSp * 1.85).sp,
+                                lineHeight = (fontSizeSp * 1.65).sp,
                                 color = currentPalette.textColor,
-                                textAlign = TextAlign.Justify,
+                                textAlign = TextAlign.Center,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable { onAyahClick(s, ayah) }
@@ -1221,4 +1222,90 @@ fun MushafTextLayout(
         }
     }
 }
+
+@Composable
+private fun MushafMirrorImage(
+    pageNumber: Int,
+    pageData: MushafPageData,
+    currentPalette: MushafThemePalette,
+    fontSizeSp: Int,
+    nightFilter: ColorFilter?,
+    onAyahClick: (Surah, Ayah) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val urls = remember(pageNumber) { QuranData.getMushafPageImageUrls(pageNumber) }
+    var mirrorIndex by remember(pageNumber) { mutableIntStateOf(0) }
+    var allFailed by remember(pageNumber) { mutableStateOf(false) }
+
+    if (allFailed) {
+        MushafTextLayout(
+            pageData = pageData,
+            pageNumber = pageNumber,
+            currentPalette = currentPalette,
+            fontSizeSp = fontSizeSp,
+            onAyahClick = onAyahClick
+        )
+    } else {
+        val currentUrl = urls[mirrorIndex.coerceIn(0, urls.lastIndex)]
+        SubcomposeAsyncImage(
+            model = ImageRequest.Builder(context)
+                .data(currentUrl)
+                .crossfade(true)
+                .build(),
+            contentDescription = "صفحة $pageNumber من مصحف المدينة المنورة",
+            modifier = modifier,
+            contentScale = ContentScale.Fit,
+            colorFilter = nightFilter,
+            onError = {
+                if (mirrorIndex < urls.lastIndex) {
+                    mirrorIndex += 1
+                } else {
+                    allFailed = true
+                }
+            },
+            loading = {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        CircularProgressIndicator(
+                            color = IslamicGoldPrimary,
+                            modifier = Modifier.size(34.dp)
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Text(
+                            text = "جاري فتح صفحة المصحف $pageNumber...",
+                            fontFamily = AmiriFontFamily,
+                            fontSize = 14.sp,
+                            color = currentPalette.ayahNumberColor,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "مصحف المدينة المنورة برواية حفص",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            },
+            error = {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator(
+                        color = IslamicGoldPrimary,
+                        modifier = Modifier.size(28.dp)
+                    )
+                }
+            }
+        )
+    }
+}
+
 

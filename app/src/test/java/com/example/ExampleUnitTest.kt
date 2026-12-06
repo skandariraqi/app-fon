@@ -31,19 +31,27 @@ class ExampleUnitTest {
 
   @Test
   fun testMushafPalettesAndPageUrl() {
-    val parchment = com.example.ui.screens.MushafPalettes.get("parchment")
-    assertEquals("parchment", parchment.id)
-    val page4Url = com.example.data.QuranData.getMushafPageImageUrl(4)
-    assertTrue("Page 4 url must point to page004", page4Url.contains("page004.png"))
+    val previousLocale = java.util.Locale.getDefault()
+    try {
+      java.util.Locale.setDefault(java.util.Locale("ar", "IQ"))
+      val parchment = com.example.ui.screens.MushafPalettes.get("parchment")
+      assertEquals("parchment", parchment.id)
+      val page4Url = com.example.data.QuranData.getMushafPageImageUrl(4)
+      assertTrue("Page 4 url must contain ASCII page004.png even in Arabic locale", page4Url.contains("page004.png"))
+      val audioUrl = com.example.data.QuranData.reciters.first().getSurahAudioUrl(1)
+      assertTrue("Audio url must end with ASCII 001.mp3 even in Arabic locale", audioUrl.endsWith("001.mp3"))
+    } finally {
+      java.util.Locale.setDefault(previousLocale)
+    }
   }
 
   @Test
   fun testLocationHelperMosquesAndDistance() {
-    val mosques = com.example.service.LocationHelper.getNearbyMosques(21.4225, 39.8262)
-    assertTrue("Should return nearby mosques sorted by distance", mosques.size >= 5)
-    for (i in 0 until mosques.size - 1) {
-      assertTrue(mosques[i].distanceMeters <= mosques[i + 1].distanceMeters)
-    }
+    val dist = com.example.service.LocationHelper.calculateDistanceMeters(33.3152, 44.3661, 33.3180, 44.3700)
+    assertTrue("Distance should be positive and realistic", dist in 300.0..600.0)
+    val bearing = com.example.service.LocationHelper.calculateBearing(33.3152, 44.3661, 33.3180, 44.3700)
+    assertTrue("Bearing should be between 0 and 360", bearing in 0f..360f)
+    assertTrue(com.example.service.LocationHelper.calculateWalkingMinutes(dist) >= 1)
     assertEquals("500 م", com.example.service.LocationHelper.formatDistance(500.0))
   }
 

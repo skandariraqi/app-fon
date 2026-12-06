@@ -9,6 +9,8 @@ jobs:
   build:
     name: Build Debug APK
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout repository
@@ -45,9 +47,19 @@ jobs:
       - name: Build Debug APK
         run: gradle :app:assembleDebug --no-daemon --stacktrace
 
-      - name: Upload Debug APK
+      - name: Upload Debug APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: zadulmuslim-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
+      - name: Publish Direct APK to GitHub Releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create latest-debug app/build/outputs/apk/debug/app-debug.apk \
+            --title "Zad Al-Muslim (Debug APK)" \
+            --notes "نسخة تجريبية جاهزة للتثبيت المباشر على هاتف أندرويد" \
+            --prerelease \
+            || gh release upload latest-debug app/build/outputs/apk/debug/app-debug.apk --clobber

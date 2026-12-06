@@ -26,6 +26,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
@@ -96,20 +97,25 @@ fun HomeScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "السَّلَامُ عَلَيْكُمْ وَرَحْمَةُ اللَّهِ",
                         fontFamily = AmiriFontFamily,
-                        fontSize = 20.sp,
+                        fontSize = 19.sp,
                         fontWeight = FontWeight.Bold,
-                        color = IslamicGreenPrimary
+                        color = IslamicGreenPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = formattedDate,
                         fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
+                Spacer(modifier = Modifier.width(8.dp))
 
                 // Selected City Pill and Quick Settings Button
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -176,7 +182,7 @@ fun HomeScreen(
                         contentDescription = "زاد المسلم",
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(180.dp),
+                            .height(210.dp),
                         contentScale = ContentScale.Crop
                     )
 
@@ -187,9 +193,9 @@ fun HomeScreen(
                             .background(
                                 Brush.verticalGradient(
                                     colors = listOf(
-                                        Color.Transparent,
+                                        Color(0x3306251A),
                                         Color(0xCC06251A),
-                                        Color(0xF006251A)
+                                        Color(0xF206251A)
                                     )
                                 )
                             )
@@ -202,63 +208,80 @@ fun HomeScreen(
                             .padding(16.dp)
                             .align(Alignment.BottomStart)
                     ) {
+                        Surface(
+                            color = IslamicGoldPrimary,
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Text(
+                                text = "الصلاة القادمة: ${schedule.nextPrayerName}",
+                                color = Color.White,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = schedule.timeRemainingFormatted,
+                            color = Color.White,
+                            fontSize = 26.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = AmiriFontFamily,
+                            maxLines = 1
+                        )
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Column {
-                                Surface(
-                                    color = IslamicGoldPrimary,
-                                    shape = RoundedCornerShape(8.dp)
-                                ) {
-                                    Text(
-                                        text = "الصلاة القادمة: ${schedule.nextPrayerName}",
-                                        color = Color.White,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                    )
-                                }
-                                Spacer(modifier = Modifier.height(4.dp))
+                            FilledTonalButton(
+                                onClick = onOpenNearestMosques,
+                                colors = ButtonDefaults.filledTonalButtonColors(
+                                    containerColor = Color.White.copy(alpha = 0.94f)
+                                ),
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(40.dp)
+                                    .testTag("hero_nearest_mosque_btn")
+                            ) {
+                                Icon(Icons.Filled.Mosque, contentDescription = null, tint = IslamicGreenPrimary, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = schedule.timeRemainingFormatted,
-                                    color = Color.White,
-                                    fontSize = 24.sp,
+                                    text = "أقرب مسجد",
+                                    color = IslamicGreenPrimary,
                                     fontWeight = FontWeight.Bold,
-                                    fontFamily = AmiriFontFamily
+                                    fontSize = 12.sp,
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                             }
 
-                            Row {
-                                FilledTonalButton(
-                                    onClick = onOpenNearestMosques,
-                                    colors = ButtonDefaults.filledTonalButtonColors(
-                                        containerColor = Color.White.copy(alpha = 0.9f)
-                                    ),
-                                    shape = RoundedCornerShape(12.dp),
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                                    modifier = Modifier.testTag("hero_nearest_mosque_btn")
-                                ) {
-                                    Icon(Icons.Filled.Mosque, contentDescription = null, tint = IslamicGreenPrimary, modifier = Modifier.size(15.dp))
-                                    Spacer(modifier = Modifier.width(3.dp))
-                                    Text("أقرب مسجد", color = IslamicGreenPrimary, fontWeight = FontWeight.Bold, fontSize = 11.sp)
-                                }
-
+                            FilledTonalButton(
+                                onClick = onOpenPrayerTimes,
+                                colors = ButtonDefaults.filledTonalButtonColors(
+                                    containerColor = Color.White.copy(alpha = 0.94f)
+                                ),
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(40.dp)
+                            ) {
+                                Icon(Icons.Filled.AccessTime, contentDescription = null, tint = IslamicGreenPrimary, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-
-                                FilledTonalButton(
-                                    onClick = onOpenPrayerTimes,
-                                    colors = ButtonDefaults.filledTonalButtonColors(
-                                        containerColor = Color.White.copy(alpha = 0.9f)
-                                    ),
-                                    shape = RoundedCornerShape(12.dp),
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-                                ) {
-                                    Icon(Icons.Filled.AccessTime, contentDescription = null, tint = IslamicGreenPrimary, modifier = Modifier.size(15.dp))
-                                    Spacer(modifier = Modifier.width(3.dp))
-                                    Text("المواقيت", color = IslamicGreenPrimary, fontWeight = FontWeight.Bold, fontSize = 11.sp)
-                                }
+                                Text(
+                                    text = "أوقات الصلاة",
+                                    color = IslamicGreenPrimary,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.sp,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
                             }
                         }
                     }
@@ -411,30 +434,49 @@ fun HomeScreen(
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Button(
+                        onClick = { onOpenSurah(bm?.surahId ?: 1) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(44.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = IslamicGreenPrimary)
+                    ) {
+                        Icon(Icons.Filled.AutoStories, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "متابعة القراءة (صفحة $currentPage)",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Button(
-                            onClick = { onOpenSurah(bm?.surahId ?: 1) },
-                            modifier = Modifier.weight(1.2f),
-                            shape = RoundedCornerShape(10.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = IslamicGreenPrimary)
-                        ) {
-                            Icon(Icons.Filled.AutoStories, contentDescription = null, modifier = Modifier.size(15.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("متابعة القراءة", fontWeight = FontWeight.Bold, fontSize = 11.sp)
-                        }
-
                         OutlinedButton(
                             onClick = onOpenKhatmahPlanner,
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(10.dp)
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(42.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
                         ) {
-                            Icon(Icons.Filled.EventNote, contentDescription = null, modifier = Modifier.size(15.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("مخطط الختمة", fontSize = 11.sp)
+                            Icon(Icons.Filled.EventNote, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "مخطط الختمة",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                softWrap = false
+                            )
                         }
 
                         OutlinedButton(
@@ -443,12 +485,21 @@ fun HomeScreen(
                                 val next = (currentPage + 1).coerceAtMost(604)
                                 userPrefs.savePageBookmark(next)
                             },
-                            modifier = Modifier.weight(0.9f),
-                            shape = RoundedCornerShape(10.dp)
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(42.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
                         ) {
-                            Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(14.dp))
-                            Spacer(modifier = Modifier.width(2.dp))
-                            Text("+ صفحة", fontSize = 11.sp)
+                            Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "تسجيل صفحة",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                softWrap = false
+                            )
                         }
                     }
                 }
@@ -471,7 +522,7 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     QuickActionCard(
-                        title = "مسبحة الاستغفار",
+                        title = "المسبحة",
                         subtitle = "${settings.tasbihCount} تسبيحة",
                         icon = Icons.Filled.SelfImprovement,
                         color = IslamicGreenPrimary,
@@ -543,16 +594,16 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     QuickActionCard(
-                        title = "خريطة أقرب مسجد",
-                        subtitle = "رادار واستدلال GPS",
+                        title = "أقرب مسجد",
+                        subtitle = "رادار وخريطة GPS",
                         icon = Icons.Filled.NearMe,
                         color = Color(0xFF047857),
                         modifier = Modifier.weight(1f),
                         onClick = onOpenNearestMosques
                     )
                     QuickActionCard(
-                        title = "مخطط الختمة الذكي",
-                        subtitle = "تنظيم الورد اليومي",
+                        title = "مخطط الختمة",
+                        subtitle = "الورد اليومي",
                         icon = Icons.Filled.EventNote,
                         color = Color(0xFFD97706),
                         modifier = Modifier.weight(1f),
@@ -565,15 +616,15 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     QuickActionCard(
-                        title = "مُصمم البطاقات",
-                        subtitle = "تذاكر دعوية مخصصة",
+                        title = "مصمم البطاقات",
+                        subtitle = "كروت دعوية",
                         icon = Icons.Filled.DesignServices,
                         color = Color(0xFF9333EA),
                         modifier = Modifier.weight(1f),
                         onClick = onOpenCardCreator
                     )
                     QuickActionCard(
-                        title = "الإعدادات والضبط",
+                        title = "الإعدادات",
                         subtitle = "المظهر والتنبيهات",
                         icon = Icons.Filled.Tune,
                         color = Color(0xFF0F766E),
@@ -781,36 +832,43 @@ fun QuickActionCard(
     onClick: () -> Unit
 ) {
     Card(
-        modifier = modifier.clickable(onClick = onClick),
+        modifier = modifier
+            .heightIn(min = 74.dp)
+            .clickable(onClick = onClick),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
+                .padding(horizontal = 10.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
-                    .size(42.dp)
+                    .size(38.dp)
                     .clip(CircleShape)
-                    .background(color.copy(alpha = 0.15f)),
+                    .background(color.copy(alpha = 0.14f)),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(22.dp))
+                Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(20.dp))
             }
-            Spacer(modifier = Modifier.width(10.dp))
-            Column {
+            Spacer(modifier = Modifier.width(8.dp))
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
+                Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = subtitle,
                     fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }

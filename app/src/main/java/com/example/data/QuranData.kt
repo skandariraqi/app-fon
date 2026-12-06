@@ -23,7 +23,7 @@ data class Reciter(
     val baseUrl: String
 ) {
     fun getSurahAudioUrl(surahId: Int): String {
-        val formattedId = String.format("%03d", surahId)
+        val formattedId = String.format(java.util.Locale.US, "%03d", surahId)
         return "$baseUrl$formattedId.mp3"
     }
 }
@@ -418,11 +418,22 @@ object QuranData {
 
     /**
      * Official high-resolution Medina Mushaf page URL (1 to 604)
-     * Transparent PNG of King Fahd Complex printing used by Quran.com / Quran Android
+     * Uses Locale.US so Arabic-locale devices always produce ASCII digits (page001.png, not page٠٠١.png).
      */
     fun getMushafPageImageUrl(pageNumber: Int): String {
         val clamped = pageNumber.coerceIn(1, 604)
-        return "https://files.quran.app/hafs/madani/width_1260/page%03d.png".format(clamped)
+        return String.format(java.util.Locale.US, "https://android.quran.com/data/width_1024/page%03d.png", clamped)
+    }
+
+    fun getMushafPageImageUrls(pageNumber: Int): List<String> {
+        val clamped = pageNumber.coerceIn(1, 604)
+        val p3 = String.format(java.util.Locale.US, "%03d", clamped)
+        return listOf(
+            "https://android.quran.com/data/width_1024/page$p3.png",
+            "https://android.quran.com/data/width_1260/page$p3.png",
+            "https://files.quran.app/data/width_1024/page$p3.png",
+            "https://raw.githubusercontent.com/GovarJabbar/Quran-PNG/master/$p3.png"
+        )
     }
 
     fun getMushafTextForSurah(surahId: Int): String {
