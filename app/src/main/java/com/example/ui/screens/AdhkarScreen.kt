@@ -105,7 +105,7 @@ fun AdhkarScreen(
             
             📌 الفضل: ${dhikr.virtue} (${dhikr.reference})
             
-            🕊️ تطبيق زاد المسلم 🕊️
+            🕊️ تطبيق سَدْف 🕊️
         """.trimIndent()
 
         val intent = Intent(Intent.ACTION_SEND).apply {

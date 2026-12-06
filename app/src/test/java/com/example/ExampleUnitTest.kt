@@ -39,9 +39,12 @@ class ExampleUnitTest {
   }
 
   @Test
-  fun testMainDestinationsIncludeSettings() {
+  fun testMainDestinationsIncludeSettingsAndBottomNavExcludesIt() {
     val destinations = com.example.ui.components.MainDestination.values()
     assertTrue(destinations.any { it.name == "SETTINGS" })
+    val bottomItems = com.example.ui.components.MainDestination.bottomNavItems
+    assertEquals("Bottom navigation should have 5 primary tabs", 5, bottomItems.size)
+    assertFalse("Settings must not appear in bottom navigation bar", bottomItems.any { it.name == "SETTINGS" })
   }
 
   @Test
@@ -150,5 +153,284 @@ class ExampleUnitTest {
 
     val locDistrict = com.example.service.ResolvedLocation(32.46, 44.42, "الحلة", "محافظة بابل", "العراق", "IQ", 3.0)
     assertEquals("الحلة، بابل", locDistrict.displayTitle)
+  }
+
+  @Test
+  fun testComprehensiveIslamicLibraryAndSearch() {
+    // 1. Tawheed & Aqeedah (5 categories including Three Principles, Four Rules, Ten Nullifiers)
+    assertEquals(5, com.example.data.AqeedahData.categories.size)
+    assertTrue(com.example.data.AqeedahData.sections.size >= 18)
+    assertTrue(com.example.data.AqeedahData.questionsAndAnswers.size >= 12)
+    assertTrue(com.example.data.AqeedahData.sections.all { it.quranProof.isNotBlank() && it.points.isNotEmpty() })
+    assertTrue(com.example.data.AqeedahData.sections.any { it.id == "usul_thalathah" })
+    assertTrue(com.example.data.AqeedahData.sections.any { it.id == "nawaqid_islam_ten" })
+
+    // 2. Fiqh Encyclopedia (6 books, 34 chapters)
+    assertEquals(6, com.example.data.FiqhData.books.size)
+    assertTrue(com.example.data.FiqhData.topics.size >= 34)
+    assertTrue(com.example.data.FiqhData.topics.all { it.dalil.isNotBlank() && it.keyPoints.isNotEmpty() })
+
+    // 3. Hadith & Terminology (All 42 Nawawi Hadiths + Riyad + Sahihayn + Qudsi + Terminology)
+    assertEquals(42, com.example.data.HadithData.nawawiHadiths.size)
+    assertEquals(42, com.example.data.HadithData.nawawiHadiths.map { it.id }.toSet().size)
+    assertTrue(com.example.data.HadithData.riyadSalihinHadiths.size >= 10)
+    assertTrue(com.example.data.HadithData.bukhariHadiths.size >= 10)
+    assertTrue(com.example.data.HadithData.qudsiHadiths.size >= 8)
+    assertTrue(com.example.data.HadithData.terminologyLessons.size >= 6)
+    assertTrue(com.example.data.HadithData.dailySunnahs.size >= 10)
+
+    // 4. Tajweed (7 categories + classical verses)
+    assertEquals(7, com.example.data.TajweedData.categories.size)
+    assertTrue(com.example.data.TajweedData.rules.size >= 15)
+    assertTrue(com.example.data.TajweedData.rules.all { it.poemVerse.isNotBlank() && it.examples.isNotEmpty() })
+
+    // 5. Quran Sciences, Usul al-Fiqh & Contemporary Fatwas
+    assertTrue(com.example.data.QuranSciencesData.quranSciences.size >= 9)
+    assertTrue(com.example.data.QuranSciencesData.usulLessons.size >= 6)
+    assertTrue(com.example.data.QuranSciencesData.contemporaryFatwas.size >= 9)
+
+    // 6. Seerah (14 stages), Tazkiyah, Booklets, Quiz (36 questions)
+    assertEquals(14, com.example.data.SeerahAndTazkiyahData.seerahStages.size)
+    assertEquals(6, com.example.data.SeerahAndTazkiyahData.tazkiyahChapters.size)
+    assertEquals(7, com.example.data.BookletsData.booklets.size)
+    assertTrue(com.example.data.SeerahAndTazkiyahData.quizQuestions.size >= 36)
+    assertTrue(com.example.data.SeerahAndTazkiyahData.quizQuestions.all {
+      it.correctIndex in it.options.indices && it.dalilExplanation.isNotBlank()
+    })
+
+    // 7. Prophets, Quranic Nations & Companions/Tabiin Biographies
+    assertEquals(14, com.example.data.ProphetsAndNationsData.prophetStories.size)
+    assertEquals(7, com.example.data.ProphetsAndNationsData.nationStories.size)
+    assertEquals(20, com.example.data.CompanionsAndSalafData.biographies.size)
+    assertEquals(3, com.example.data.CompanionsAndSalafData.groups.size)
+    assertTrue(com.example.data.ProphetsAndNationsData.prophetStories.all { it.quranProof.isNotBlank() && it.lessons.isNotEmpty() })
+    assertTrue(com.example.data.CompanionsAndSalafData.biographies.all { it.virtueProof.isNotBlank() && it.keyLessons.isNotEmpty() })
+
+    // 8. Global Cross-Science Search & Saved Items Resolution across all sciences
+    val nawaqidHits = com.example.ui.screens.searchEntireLibrary("نواقض")
+    assertTrue("Global search should match Ten Nullifiers", nawaqidHits.isNotEmpty())
+    val prophetHits = com.example.ui.screens.searchEntireLibrary("إبراهيم")
+    assertTrue("Global search should match Prophet Ibrahim", prophetHits.any { it.id.startsWith("prophet_") })
+    val companionHits = com.example.ui.screens.searchEntireLibrary("أبو بكر")
+    assertTrue("Global search should match Abu Bakr biography", companionHits.any { it.id.startsWith("bio_") })
+    val saved = com.example.ui.screens.resolveSavedLibraryItems(
+      setOf(
+        "aq_${com.example.data.AqeedahData.sections.first().id}",
+        "fiqh_${com.example.data.FiqhData.topics.first().id}",
+        "hadith_${com.example.data.HadithData.nawawiHadiths.last().id}",
+        "taj_${com.example.data.TajweedData.rules.first().id}",
+        "seerah_${com.example.data.SeerahAndTazkiyahData.seerahStages.first().id}",
+        "qs_${com.example.data.QuranSciencesData.quranSciences.first().id}",
+        "usul_${com.example.data.QuranSciencesData.usulLessons.first().id}",
+        "fatwa_${com.example.data.QuranSciencesData.contemporaryFatwas.first().id}",
+        "prophet_${com.example.data.ProphetsAndNationsData.prophetStories.first().id}",
+        "nation_${com.example.data.ProphetsAndNationsData.nationStories.first().id}",
+        "bio_${com.example.data.CompanionsAndSalafData.biographies.first().id}"
+      )
+    )
+    assertEquals(11, saved.size)
+  }
+
+  @Test
+  fun testIslamicQuizGameBankAndEngine() {
+    val bank = com.example.data.SeerahAndTazkiyahData.quizQuestions
+    assertEquals("Quiz bank should have 104 sourced questions", 104, bank.size)
+    assertEquals("All question IDs must be unique", 104, bank.map { it.id }.toSet().size)
+    assertTrue(bank.all { it.options.size == 4 && it.correctIndex in 0..3 && it.dalilExplanation.isNotBlank() })
+    assertTrue(bank.any { it.difficulty == "سهل" } && bank.any { it.difficulty == "متوسط" } && bank.any { it.difficulty == "متقدم" })
+
+    // Scoring & combo multiplier
+    val wrongPts = com.example.data.QuizGameEngine.calculatePoints(false, 15, 0, "متوسط", true)
+    assertEquals(0, wrongPts)
+    val fastHardCombo = com.example.data.QuizGameEngine.calculatePoints(true, 18, 4, "متقدم", true)
+    val slowEasyNoCombo = com.example.data.QuizGameEngine.calculatePoints(true, 2, 1, "سهل", true)
+    assertTrue("Fast hard combo ($fastHardCombo) should beat slow easy ($slowEasyNoCombo)", fastHardCombo > slowEasyNoCombo)
+
+    // 50:50 lifeline must always eliminate 2 wrong answers and keep correctIndex intact
+    for (correctIdx in 0..3) {
+      val removed = com.example.data.QuizGameEngine.selectFiftyFiftyEliminations(4, correctIdx)
+      assertEquals(2, removed.size)
+      assertFalse("50:50 must never remove correctIndex", correctIdx in removed)
+    }
+
+    // Ranks & Stars
+    assertEquals(1, com.example.data.QuizGameEngine.resolveRank(0).level)
+    assertEquals(6, com.example.data.QuizGameEngine.resolveRank(15000).level)
+    assertEquals(3, com.example.data.QuizGameEngine.calculateStars(9, 10))
+    assertEquals(2, com.example.data.QuizGameEngine.calculateStars(6, 10))
+    assertEquals(1, com.example.data.QuizGameEngine.calculateStars(4, 10))
+  }
+
+  @Test
+  fun testMushafProBookmarksJuzAndLibraryAudioReader() {
+    // 30 Juz index with strictly ascending pages between 1 and 604
+    val juzList = com.example.ui.screens.MushafProHelpers.juzList
+    assertEquals(30, juzList.size)
+    assertEquals(1, juzList.first().startPage)
+    assertEquals(582, juzList.last().startPage)
+    assertTrue(juzList.zipWithNext().all { (a, b) -> a.startPage < b.startPage })
+    assertEquals(4, com.example.ui.screens.MushafProHelpers.bookmarkPresets.size)
+
+    // Bookmark serialization round-trip
+    val sample = com.example.service.MushafBookmark(
+      id = "khatmah",
+      label = "الورد اليومي",
+      colorId = "emerald",
+      pageNumber = 12,
+      surahId = 2,
+      surahName = "البقرة",
+      ayahNumber = 75,
+      dateFormatted = "2026/12/06"
+    )
+    val serialized = com.example.service.UserPreferencesRepository.serializeMushafBookmark(sample)
+    val parsed = com.example.service.UserPreferencesRepository.parseMushafBookmarks(setOf(serialized))
+    assertEquals(1, parsed.size)
+    assertEquals("khatmah", parsed.first().id)
+    assertEquals("emerald", parsed.first().colorId)
+    assertEquals("البقرة", parsed.first().surahName)
+    assertEquals(12, parsed.first().pageNumber)
+
+    // Library Arabic TTS text sanitizer & sentence chunker
+    val clean = com.example.service.LibraryTtsController.sanitizeForSpeech("قال النبي ﷺ: ﴿إنما الأعمال بالنيات﴾ • حديث عظيم")
+    assertTrue(clean.contains("صلى الله عليه وسلم"))
+    assertFalse(clean.contains("﴿"))
+    assertFalse(clean.contains("•"))
+
+    val longLesson = List(12) { "هذه جملة علمية مفيدة في الفقه والتوحيد والحديث النبوي الشريف رقم ${it + 1}." }.joinToString(" ")
+    val chunks = com.example.service.LibraryTtsController.splitTextForTts(longLesson, maxChunkChars = 150)
+    assertTrue("Long lesson must be split into multiple TTS chunks", chunks.size >= 3)
+    assertTrue("Each chunk must respect max length", chunks.all { it.length <= 150 })
+  }
+
+  @Test
+  fun testSadafOfflineTadabburAyahSyncAndWidget() {
+    // 1. Offline byte formatter
+    assertEquals("512 ب", com.example.service.OfflineStorageManager.formatBytesArabic(512L))
+    assertTrue(com.example.service.OfflineStorageManager.formatBytesArabic(2048L).contains("ك.ب"))
+    assertTrue(com.example.service.OfflineStorageManager.formatBytesArabic(5L * 1024L * 1024L).contains("م.ب"))
+
+    // 2. Local Tadabbur serialization round-trip (preserving multi-line text)
+    val note = com.example.service.LocalTadabburEntry(
+      id = "tad_1001",
+      sourceType = "AYAH",
+      referenceTitle = "سورة الكهف • الآية 10",
+      surahId = 18,
+      ayahNumber = 10,
+      pageNumber = 294,
+      noteText = "دعاء الفتية بالرحمة والرشاد\nمن أعظم أدعية الثبات",
+      tag = "تدبر",
+      dateFormatted = "2026/12/06 12:00"
+    )
+    val encoded = com.example.service.UserPreferencesRepository.serializeLocalTadabbur(note)
+    val decoded = com.example.service.UserPreferencesRepository.parseLocalTadabburNotes(setOf(encoded))
+    assertEquals(1, decoded.size)
+    assertEquals(18, decoded.first().surahId)
+    assertEquals(294, decoded.first().pageNumber)
+    assertTrue(decoded.first().noteText.contains("\n"))
+
+    // 3. Synchronized Ayah tracking & seek-to-Ayah math
+    assertEquals(1, com.example.service.QuranAudioController.computeActiveAyah(0, 70_000, 7))
+    assertEquals(4, com.example.service.QuranAudioController.computeActiveAyah(35_000, 70_000, 7))
+    assertEquals(7, com.example.service.QuranAudioController.computeActiveAyah(69_900, 70_000, 7))
+    val targetMs = com.example.service.QuranAudioController.computeTargetMsForAyah(4, 7, 70_000)
+    assertEquals(30_000, targetMs)
+
+    // 4. Widget rotating daily Ayah
+    val day1 = com.example.widget.SadafPrayerWidgetProvider.dailyAyahForDayOfYear(1)
+    val day2 = com.example.widget.SadafPrayerWidgetProvider.dailyAyahForDayOfYear(2)
+    assertTrue(day1.isNotBlank() && day2.isNotBlank())
+    assertNotEquals(day1, day2)
+  }
+
+  @Test
+  fun testHifzMaskerAndSpacedRepetition() {
+    val ayah = "عَمَّ يَتَسَاءَلُونَ عَنِ النَّبَإِ الْعَظِيمِ"
+    val full = com.example.ui.screens.HifzTextMasker.maskAyahText(ayah, com.example.ui.screens.HifzMaskMode.SHOW_ALL)
+    assertEquals(ayah, full)
+
+    val partial = com.example.ui.screens.HifzTextMasker.maskAyahText(ayah, com.example.ui.screens.HifzMaskMode.PARTIAL_HIDE)
+    assertTrue("Partial hide must keep opening word", partial.startsWith("عَمَّ"))
+    assertTrue("Partial hide must mask inner words", partial.contains("••••"))
+
+    val testMode = com.example.ui.screens.HifzTextMasker.maskAyahText(ayah, com.example.ui.screens.HifzMaskMode.FULL_TEST)
+    assertTrue("Full test mode must cue only first word", testMode.startsWith("عَمَّ"))
+    assertFalse("Full test mode must hide rest of ayah", testMode.contains("الْعَظِيمِ"))
+
+    // Spaced repetition intervals
+    assertEquals(1, com.example.service.UserPreferencesRepository.computeNextSpacedIntervalDays(14, masteryLevel = 1))
+    assertEquals(3, com.example.service.UserPreferencesRepository.computeNextSpacedIntervalDays(1, masteryLevel = 2))
+    assertEquals(7, com.example.service.UserPreferencesRepository.computeNextSpacedIntervalDays(3, masteryLevel = 2))
+    assertEquals(5, com.example.service.UserPreferencesRepository.computeNextSpacedIntervalDays(0, masteryLevel = 3))
+    assertEquals(12, com.example.service.UserPreferencesRepository.computeNextSpacedIntervalDays(5, masteryLevel = 3))
+
+    // Round-trip serialization
+    val record = com.example.service.HifzReviewRecord(
+      surahId = 78,
+      reviewCount = 4,
+      intervalDays = 12,
+      nextDueEpochDay = 20800L,
+      lastReviewedDate = "2026/12/06"
+    )
+    val raw = com.example.service.UserPreferencesRepository.serializeHifzReview(record)
+    val parsed = com.example.service.UserPreferencesRepository.parseHifzReviewRecords(setOf(raw))
+    assertEquals(1, parsed.size)
+    assertEquals(record, parsed[78])
+  }
+
+  @Test
+  fun testZakatCalculatorAndHijriSacredSeasons() {
+    // 1. Below Gold Nisab (85g * 100 = 8,500) -> 0 Zakat due
+    val belowNisab = com.example.service.ZakatCalculatorEngine.calculate(
+      com.example.service.ZakatCalculationInput(
+        cashAndBankSavings = 5_000.0,
+        gold24PricePerGram = 100.0,
+        nisabBasis = com.example.service.NisabBasis.GOLD_85G
+      )
+    )
+    assertFalse(belowNisab.isZakatDue)
+    assertEquals(0.0, belowNisab.zakatAmount, 0.001)
+    assertEquals(8_500.0, belowNisab.nisabThreshold, 0.001)
+
+    // 2. Mixed 24K + 21K + 18K gold + cash minus deductible debts above Gold Nisab
+    // Pure gold = 40g + (24g * 21/24 = 21g) + (32g * 18/24 = 24g) = 85g -> $8,500
+    // Cash = $3,500 -> Gross = $12,000; Debts = $2,000 -> Net = $10,000 -> Zakat (2.5%) = $250
+    val aboveNisab = com.example.service.ZakatCalculatorEngine.calculate(
+      com.example.service.ZakatCalculationInput(
+        cashAndBankSavings = 3_500.0,
+        gold24Grams = 40.0,
+        gold21Grams = 24.0,
+        gold18Grams = 32.0,
+        deductibleDebts = 2_000.0,
+        gold24PricePerGram = 100.0,
+        nisabBasis = com.example.service.NisabBasis.GOLD_85G
+      )
+    )
+    assertTrue(aboveNisab.isZakatDue)
+    assertEquals(8_500.0, aboveNisab.goldValue, 0.001)
+    assertEquals(10_000.0, aboveNisab.netZakatableWealth, 0.001)
+    assertEquals(250.0, aboveNisab.zakatAmount, 0.001)
+
+    // 3. Silver Nisab (595g * 1.0 = 595)
+    val silverBasis = com.example.service.ZakatCalculatorEngine.calculate(
+      com.example.service.ZakatCalculationInput(
+        cashAndBankSavings = 1_000.0,
+        silverPricePerGram = 1.0,
+        nisabBasis = com.example.service.NisabBasis.SILVER_595G
+      )
+    )
+    assertTrue(silverBasis.isZakatDue)
+    assertEquals(595.0, silverBasis.nisabThreshold, 0.001)
+    assertEquals(25.0, silverBasis.zakatAmount, 0.001)
+
+    // 4. Hijri Calendar & Sacred Seasons summary
+    val summary = com.example.service.HijriSeasonsCalendar.resolveSummary(java.time.LocalDate.of(2026, 12, 6))
+    assertTrue("Hijri year should be realistic", summary.hijriYear in 1445..1455)
+    assertTrue("Full Hijri date must end with هـ", summary.fullHijriFormatted.endsWith("هـ"))
+    assertTrue("Month name must be in Arabic list", summary.hijriMonthNameArabic in com.example.service.HijriSeasonsCalendar.hijriMonthNames)
+    assertTrue("Major seasons list must not be empty", summary.upcomingMajorSeasons.size >= 6)
+    assertTrue(
+      "Upcoming seasons must be sorted ascending by daysRemaining",
+      summary.upcomingMajorSeasons.zipWithNext().all { (a, b) -> a.daysRemaining <= b.daysRemaining }
+    )
   }
 }

@@ -867,7 +867,7 @@ fun PrayerTimesScreen(
                                 NotificationHelper.showReminderNotification(
                                     context = context,
                                     notificationId = 1001,
-                                    title = "زاد المسلم - حان وقت الذكر والاستغفار",
+                                    title = "سَدْف - حان وقت الذكر والاستغفار",
                                     message = "«أَلا بِذِكْرِ اللَّهِ تَطْمَئِنُّ الْقُلُوبُ» - لا تنسَ أذكارك ووردك اليومي."
                                 )
                                 notificationSentMessage = "تم إرسال إشعار تجريبي بنجاح!"

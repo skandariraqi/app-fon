@@ -48,6 +48,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun SettingsScreen(
     userPrefs: UserPreferencesRepository,
+    onOpenOfflineDownloads: () -> Unit = {},
     onBack: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
@@ -157,6 +158,49 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             item { Spacer(modifier = Modifier.height(4.dp)) }
+
+            // 0. Cloud Sync & Offline Storage
+            item {
+                SettingsSectionHeader(title = "المزامنة السحابية والتخزين المحلي", icon = Icons.Filled.CloudSync)
+                Spacer(modifier = Modifier.height(8.dp))
+                CloudSyncAccountSection(userPrefs = userPrefs)
+                Spacer(modifier = Modifier.height(10.dp))
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onOpenOfflineDownloads() }
+                        .testTag("settings_offline_downloads_card"),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = IslamicGoldLight,
+                            modifier = Modifier.size(40.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(Icons.Filled.CloudDownload, contentDescription = null, tint = IslamicGoldDark)
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("إدارة التحميل دون إنترنت", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            Text(
+                                "تحميل صفحات المصحف حسب الأجزاء وتلاوات السور للاستخدام بدون اتصال",
+                                fontSize = 11.5.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Icon(Icons.Filled.ChevronLeft, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
 
             // 1. Theme & Appearance
             item {
@@ -680,13 +724,13 @@ fun SettingsScreen(
                             Spacer(modifier = Modifier.width(14.dp))
                             Column {
                                 Text(
-                                    text = "تطبيق زاد المسلم",
+                                    text = "تطبيق سَدْف",
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 18.sp,
                                     color = IslamicGreenPrimary
                                 )
                                 Text(
-                                    text = "الإصدار 1.0.0 • صدقة جارية لكل مسلم",
+                                    text = "الإصدار 2.0 • صدقة جارية لكل مسلم",
                                     fontSize = 12.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -695,7 +739,7 @@ fun SettingsScreen(
 
                         Spacer(modifier = Modifier.height(14.dp))
                         Text(
-                            text = "زاد المسلم رفيقك الإسلامي اليومي؛ يجمع بين أصالة صفحات مصحف المدينة المنورة برسم مجمع الملك فهد، والتلاوات الخاشعة لـ 80 قارئاً، ودقة مواقيت الصلاة والأذان، وأذكار الصباح والمساء، ومسبحة الاستغفار الذكية، وأحكام التجويد والعلوم الشرعية.",
+                            text = "سَدْف رفيقك الإسلامي اليومي؛ يجمع بين أصالة صفحات مصحف المدينة المنورة برسم مجمع الملك فهد، والتلاوات الخاشعة لـ 80 قارئاً مع التظليل والتحميل دون إنترنت، ودقة مواقيت الصلاة والأذان، ودفتر التدبر والمزامنة السحابية، والمكتبة الشرعية المسندة.",
                             fontSize = 13.sp,
                             lineHeight = 21.sp,
                             color = MaterialTheme.colorScheme.onSurface
@@ -727,10 +771,10 @@ fun SettingsScreen(
                                             type = "text/plain"
                                             putExtra(
                                                 Intent.EXTRA_TEXT,
-                                                "أدعوك لتجربة تطبيق «زاد المسلم» 🕊️ - رفيقك الشامل لمصحف المدينة، وتلاوات 80 قارئاً، ومواقيت الصلاة والأذان، وأذكار الصباح والمساء، ومسبحة الاستغفار. الدال على الخير كفاعله!"
+                                                "أدعوك لتجربة تطبيق «سَدْف» 🕊️ - رفيقك الشامل لمصحف المدينة، وتلاوات 80 قارئاً، ومواقيت الصلاة والأذان، ودفتر التدبر، والمكتبة الإسلامية المسندة. الدال على الخير كفاعله!"
                                             )
                                         }
-                                        context.startActivity(Intent.createChooser(intent, "مشاركة تطبيق زاد المسلم"))
+                                        context.startActivity(Intent.createChooser(intent, "مشاركة تطبيق سَدْف"))
                                     },
                                     modifier = Modifier.weight(1f),
                                     shape = RoundedCornerShape(12.dp),
@@ -889,7 +933,7 @@ fun SettingsScreen(
                         if (feedbackText.isNotBlank()) {
                             val intent = Intent(Intent.ACTION_SEND).apply {
                                 type = "text/plain"
-                                putExtra(Intent.EXTRA_SUBJECT, "اقتراح لتطبيق زاد المسلم")
+                                putExtra(Intent.EXTRA_SUBJECT, "اقتراح لتطبيق سَدْف")
                                 putExtra(Intent.EXTRA_TEXT, feedbackText)
                             }
                             context.startActivity(Intent.createChooser(intent, "إرسال الاقتراح"))

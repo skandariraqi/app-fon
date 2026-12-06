@@ -1,0 +1,201 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ==================== Reusable Primitives ====================
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 &&
+        id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isBoundedIntList(arr, maxLen) {
+      return arr is list && arr.size() <= maxLen &&
+        (arr.size() == 0 || arr[0] is int);
+    }
+
+    function isBoundedStringList(arr, maxLen) {
+      return arr is list && arr.size() <= maxLen &&
+        (arr.size() == 0 || (arr[0] is string && arr[0].size() <= 300));
+    }
+
+    // ==================== Entity Validation Blueprints ====================
+
+    function isValidUserSyncProfile(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.displayName is string && data.displayName.size() <= 100 &&
+        data.khatmahDays is int && data.khatmahDays >= 1 && data.khatmahDays <= 365 &&
+        data.khatmahPagesRead is int && data.khatmahPagesRead >= 0 && data.khatmahPagesRead <= 604 &&
+        isBoundedIntList(data.mushafReadPages, 604) &&
+        isBoundedStringList(data.mushafBookmarks, 30) &&
+        isBoundedStringList(data.savedLibraryIds, 300) &&
+        data.quizXp is int && data.quizXp >= 0 && data.quizXp <= 10000000 &&
+        data.quizHighScore is int && data.quizHighScore >= 0 && data.quizHighScore <= 1000000 &&
+        data.quizBestStreak is int && data.quizBestStreak >= 0 && data.quizBestStreak <= 10000 &&
+        data.quizGamesPlayed is int && data.quizGamesPlayed >= 0 && data.quizGamesPlayed <= 1000000 &&
+        data.tasbihLifetimeCount is int && data.tasbihLifetimeCount >= 0 && data.tasbihLifetimeCount <= 100000000 &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidTadabburNote(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.sourceType is string && data.sourceType in ['AYAH', 'LIBRARY', 'GENERAL'] &&
+        data.referenceTitle is string && data.referenceTitle.size() >= 1 && data.referenceTitle.size() <= 140 &&
+        data.surahId is int && data.surahId >= 0 && data.surahId <= 114 &&
+        data.ayahNumber is int && data.ayahNumber >= 0 && data.ayahNumber <= 286 &&
+        data.pageNumber is int && data.pageNumber >= 0 && data.pageNumber <= 604 &&
+        data.noteText is string && data.noteText.size() >= 1 && data.noteText.size() <= 2000 &&
+        data.tag is string && data.tag.size() <= 40 &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidLibraryUpdateEntry(data) {
+      return data.status is string && data.status in ['draft', 'published'] &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 60 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 400 &&
+        data.body is string && data.body.size() >= 1 && data.body.size() <= 4000 &&
+        data.dalil is string && data.dalil.size() <= 1000 &&
+        data.sourceRef is string && data.sourceRef.size() >= 1 && data.sourceRef.size() <= 200 &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // ==================== Collection Rules ====================
+
+    // Admins registry (managed out-of-band; clients can only check their own status)
+    match /admins/{adminId} {
+      allow get: if isOwner(adminId) && isValidId(adminId);
+      allow list, create, update, delete: if false;
+    }
+
+    // Per-user cloud sync snapshot (/users/{userId})
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+        isValidId(userId) &&
+        incoming().keys().hasAll([
+          'userId', 'displayName', 'khatmahDays', 'khatmahPagesRead',
+          'mushafReadPages', 'mushafBookmarks', 'savedLibraryIds',
+          'quizXp', 'quizHighScore', 'quizBestStreak', 'quizGamesPlayed',
+          'tasbihLifetimeCount', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'displayName', 'khatmahDays', 'khatmahPagesRead',
+          'mushafReadPages', 'mushafBookmarks', 'savedLibraryIds',
+          'quizXp', 'quizHighScore', 'quizBestStreak', 'quizGamesPlayed',
+          'tasbihLifetimeCount', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidUserSyncProfile(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+        isValidId(userId) &&
+        isValidUserSyncProfile(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'khatmahDays', 'khatmahPagesRead',
+          'mushafReadPages', 'mushafBookmarks', 'savedLibraryIds',
+          'quizXp', 'quizHighScore', 'quizBestStreak', 'quizGamesPlayed',
+          'tasbihLifetimeCount', 'updatedAt'
+        ]);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // Personal Tadabbur reflections & study notes (/users/{userId}/reflections/{reflectionId})
+      match /reflections/{reflectionId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(reflectionId);
+        allow list: if isOwner(userId) && isValidId(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(reflectionId) &&
+          incoming().keys().hasAll([
+            'userId', 'sourceType', 'referenceTitle', 'surahId',
+            'ayahNumber', 'pageNumber', 'noteText', 'tag',
+            'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'sourceType', 'referenceTitle', 'surahId',
+            'ayahNumber', 'pageNumber', 'noteText', 'tag',
+            'createdAt', 'updatedAt'
+          ]) &&
+          isValidTadabburNote(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(reflectionId) &&
+          isValidTadabburNote(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'sourceType', 'referenceTitle', 'surahId', 'ayahNumber',
+            'pageNumber', 'noteText', 'tag', 'updatedAt'
+          ]);
+
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(reflectionId);
+      }
+    }
+
+    // Curated sustainable Islamic Library updates (/library_updates/{updateId})
+    match /library_updates/{updateId} {
+      allow get: if isSignedIn() && isValidId(updateId) && existing().status == 'published';
+      allow list: if isSignedIn() && existing().status == 'published';
+
+      allow create: if isSignedIn() &&
+        isValidId(updateId) &&
+        incoming().keys().hasAll([
+          'status', 'category', 'title', 'summary', 'body',
+          'dalil', 'sourceRef', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'status', 'category', 'title', 'summary', 'body',
+          'dalil', 'sourceRef', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidLibraryUpdateEntry(incoming()) &&
+        isAdmin();
+
+      allow update: if isSignedIn() &&
+        isValidId(updateId) &&
+        isValidLibraryUpdateEntry(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'category', 'title', 'summary', 'body',
+          'dalil', 'sourceRef', 'updatedAt'
+        ]) &&
+        isAdmin();
+
+      allow delete: if isSignedIn() && isValidId(updateId) && isAdmin();
+    }
+  }
+}

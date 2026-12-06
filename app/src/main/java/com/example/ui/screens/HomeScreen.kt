@@ -57,6 +57,11 @@ fun HomeScreen(
     onOpenNearestMosques: () -> Unit,
     onOpenKhatmahPlanner: () -> Unit,
     onOpenCardCreator: () -> Unit,
+    onOpenOfflineDownloads: () -> Unit = {},
+    onOpenTadabburJournal: () -> Unit = {},
+    onOpenHifzStudio: () -> Unit = {},
+    onOpenZakatSeasons: () -> Unit = {},
+    onOpenSpiritualWird: () -> Unit = {},
     onOpenSurah: (Int) -> Unit,
     onOpenPage: (Int) -> Unit = { page -> onOpenSurah(com.example.data.QuranData.getSurahForPage(page).id) },
     onOpenAdhkarCategory: (AdhkarCategory) -> Unit
@@ -198,7 +203,7 @@ fun HomeScreen(
                     // Pre-generated Islamic Hero Image
                     Image(
                         painter = painterResource(id = R.drawable.islamic_banner),
-                        contentDescription = "زاد المسلم",
+                        contentDescription = "سَدْف",
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(210.dp),
@@ -644,13 +649,76 @@ fun HomeScreen(
                     )
                     QuickActionCard(
                         title = "الإعدادات",
-                        subtitle = "المظهر والتنبيهات",
+                        subtitle = "السحابة والتنبيهات",
                         icon = Icons.Filled.Tune,
                         color = Color(0xFF0F766E),
                         modifier = Modifier.weight(1f),
                         onClick = { onNavigateDestination(MainDestination.SETTINGS) }
                     )
                 }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    QuickActionCard(
+                        title = "التحميل دون إنترنت",
+                        subtitle = "صفحات وتلاوات",
+                        icon = Icons.Filled.CloudDownload,
+                        color = Color(0xFF065F46),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("home_offline_downloads_card"),
+                        onClick = onOpenOfflineDownloads
+                    )
+                    QuickActionCard(
+                        title = "دفتر التدبر",
+                        subtitle = "خواطر وبطاقات",
+                        icon = Icons.Filled.EditNote,
+                        color = Color(0xFFB45309),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("home_tadabbur_journal_card"),
+                        onClick = onOpenTadabburJournal
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    QuickActionCard(
+                        title = "استوديو التحفيظ",
+                        subtitle = "تكرار ومراجعة ذكية",
+                        icon = Icons.Filled.Psychology,
+                        color = Color(0xFF047857),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("home_hifz_studio_card"),
+                        onClick = onOpenHifzStudio
+                    )
+                    QuickActionCard(
+                        title = "الزكاة ومواسم الطاعات",
+                        subtitle = "حاسبة وهجري",
+                        icon = Icons.Filled.Calculate,
+                        color = Color(0xFF9A5B0B),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("home_zakat_seasons_card"),
+                        onClick = onOpenZakatSeasons
+                    )
+                }
+
+                QuickActionCard(
+                    title = "الورد اليومي والإحصائيات الإيمانية",
+                    subtitle = "أنجزت ${settings.dailyWirdChecked.size}/6 اليوم • سلسلة الثبات: ${settings.dailyWirdStreakDays} يوم",
+                    icon = Icons.Filled.Insights,
+                    color = IslamicGreenPrimary,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("home_spiritual_wird_card"),
+                    onClick = onOpenSpiritualWird
+                )
             }
         }
 
@@ -753,7 +821,7 @@ fun HomeScreen(
                             onClick = {
                                 val intent = Intent(Intent.ACTION_SEND).apply {
                                     type = "text/plain"
-                                    putExtra(Intent.EXTRA_TEXT, "${todayHadith.title}\n\n«${todayHadith.arabicText}»\n\n${todayHadith.source} - تطبيق زاد المسلم")
+                                    putExtra(Intent.EXTRA_TEXT, "${todayHadith.title}\n\n«${todayHadith.arabicText}»\n\n${todayHadith.source} - تطبيق سَدْف")
                                 }
                                 context.startActivity(Intent.createChooser(intent, "مشاركة الحديث"))
                             },

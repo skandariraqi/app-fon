@@ -527,7 +527,7 @@ object LocationHelper {
             }
             append("📏 المسافة: ${formatDistance(mosque.distanceMeters)} (قرابة ${mosque.walkingMinutes} د سيراً)\n")
             append("🗺️ الموقع على الخريطة:\n$mapUrl\n\n")
-            append("تمت المشاركة عبر تطبيق زاد المسلم")
+            append("تمت المشاركة عبر تطبيق سَدْف")
         }
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"

@@ -94,6 +94,8 @@ object CardThemes {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DawahCardCreatorScreen(
+    initialText: String? = null,
+    initialSource: String? = null,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -107,8 +109,8 @@ fun DawahCardCreatorScreen(
         Pair("مَنْ لَزِمَ الِاسْتِغْفَارَ جَعَلَ اللَّهُ لَهُ مِنْ كُلِّ هَمٍّ فَرَجًا، وَمِنْ كُلِّ ضِيقٍ مَخْرَجًا، وَرَزَقَهُ مِنْ حَيْثُ لَا يَحْتَسِبُ", "حديث مأثور")
     )
 
-    var cardText by remember { mutableStateOf(presetSnippets.first().first) }
-    var cardSource by remember { mutableStateOf(presetSnippets.first().second) }
+    var cardText by remember(initialText) { mutableStateOf(initialText?.takeIf { it.isNotBlank() } ?: presetSnippets.first().first) }
+    var cardSource by remember(initialSource) { mutableStateOf(initialSource?.takeIf { it.isNotBlank() } ?: presetSnippets.first().second) }
     var senderName by remember { mutableStateOf("محب الخير لكم") }
     var selectedTheme by remember { mutableStateOf(CardThemes.emerald) }
 
@@ -121,7 +123,7 @@ fun DawahCardCreatorScreen(
             📖 المصدر: $cardSource
             
             ✍️ الإهداء: $senderName
-            🕊️ تم الإنشاء بواسطة تطبيق: زاد المسلم
+            🕊️ تم الإنشاء بواسطة تطبيق: سَدْف
         """.trimIndent()
     }
 
@@ -251,7 +253,7 @@ fun DawahCardCreatorScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        text = "زاد المسلم",
+                                        text = "سَدْف",
                                         fontSize = 10.sp,
                                         color = selectedTheme.textColor.copy(alpha = 0.6f)
                                     )
@@ -385,39 +387,65 @@ fun DawahCardCreatorScreen(
                 }
             }
 
-            // Action Buttons Row
+            // Action Buttons Column: High-Res PNG Image Share + Text Share / Copy
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Button(
-                        onClick = { shareCard() },
+                        onClick = {
+                            val ok = com.example.service.SadafCardImageRenderer.shareCardAsImage(
+                                context = context,
+                                mainText = cardText,
+                                sourceLabel = cardSource,
+                                authorFooter = senderName,
+                                theme = com.example.service.SadafCardVisualTheme.fromId(selectedTheme.id)
+                            )
+                            if (!ok) {
+                                Toast.makeText(context, "تعذر تصدير الصورة حالياً", Toast.LENGTH_SHORT).show()
+                            }
+                        },
                         modifier = Modifier
-                            .weight(1f)
-                            .height(50.dp)
-                            .testTag("share_card_btn"),
-                        shape = RoundedCornerShape(12.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                            .fillMaxWidth()
+                            .height(52.dp)
+                            .testTag("share_card_image_btn"),
+                        shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = IslamicGreenPrimary)
                     ) {
-                        Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("مشاركة البطاقة", fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1, softWrap = false)
+                        Icon(Icons.Filled.Image, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("مشاركة كبطاقة مصوّرة عالية الدقة (PNG)", fontWeight = FontWeight.Bold, fontSize = 13.5.sp)
                     }
 
-                    OutlinedButton(
-                        onClick = { copyCard() },
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(50.dp)
-                            .testTag("copy_card_btn"),
-                        shape = RoundedCornerShape(12.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("نسخ النص", fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1, softWrap = false)
+                        FilledTonalButton(
+                            onClick = { shareCard() },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("share_card_btn"),
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                        ) {
+                            Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("مشاركة نصية", fontWeight = FontWeight.Bold, fontSize = 12.5.sp, maxLines = 1, softWrap = false)
+                        }
+
+                        OutlinedButton(
+                            onClick = { copyCard() },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("copy_card_btn"),
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                        ) {
+                            Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("نسخ النص", fontWeight = FontWeight.Bold, fontSize = 12.5.sp, maxLines = 1, softWrap = false)
+                        }
                     }
                 }
             }

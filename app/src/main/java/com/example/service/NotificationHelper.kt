@@ -11,7 +11,7 @@ import com.example.MainActivity
 
 object NotificationHelper {
     const val CHANNEL_ID = "zad_al_muslim_channel"
-    const val CHANNEL_NAME = "تنبيهات زاد المسلم"
+    const val CHANNEL_NAME = "تنبيهات سَدْف"
     const val CHANNEL_DESC = "تنبيهات الصلوات الخمس وأذكار الصباح والمساء والورد القرآني"
 
     fun createNotificationChannel(context: Context) {

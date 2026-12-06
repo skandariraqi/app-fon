@@ -1,0 +1,218 @@
+{
+  "entities": {
+    "UserSyncProfile": {
+      "title": "UserSyncProfile",
+      "description": "Per-user cloud sync snapshot of Khatmah progress, Mushaf bookmarks, saved library items, tasbih totals, and Islamic quiz records.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase UID of the profile owner."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name from Google Sign-In."
+        },
+        "khatmahDays": {
+          "type": "integer",
+          "description": "Target days for completing the Quran Khatmah (1..365)."
+        },
+        "khatmahPagesRead": {
+          "type": "integer",
+          "description": "Number of Mushaf pages marked read (0..604)."
+        },
+        "mushafReadPages": {
+          "type": "array",
+          "description": "Bounded list of read Mushaf page numbers (1..604)."
+        },
+        "mushafBookmarks": {
+          "type": "array",
+          "description": "Serialized multi-color Mushaf bookmarks (max 30 entries)."
+        },
+        "savedLibraryIds": {
+          "type": "array",
+          "description": "IDs of bookmarked Islamic Library lessons (max 300 entries)."
+        },
+        "quizXp": {
+          "type": "integer",
+          "description": "Total earned XP in the Islamic Knowledge Quiz."
+        },
+        "quizHighScore": {
+          "type": "integer",
+          "description": "Highest score achieved in a single quiz round."
+        },
+        "quizBestStreak": {
+          "type": "integer",
+          "description": "Longest consecutive correct answer streak."
+        },
+        "quizGamesPlayed": {
+          "type": "integer",
+          "description": "Total completed quiz sessions."
+        },
+        "tasbihLifetimeCount": {
+          "type": "integer",
+          "description": "Lifetime dhikr & istighfar counter total."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp()) when profile was first synced."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp()) of the most recent sync."
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "khatmahDays",
+        "khatmahPagesRead",
+        "mushafReadPages",
+        "mushafBookmarks",
+        "savedLibraryIds",
+        "quizXp",
+        "quizHighScore",
+        "quizBestStreak",
+        "quizGamesPlayed",
+        "tasbihLifetimeCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TadabburNote": {
+      "title": "TadabburNote",
+      "description": "Personal Quranic reflection or Islamic study note written by the user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase UID."
+        },
+        "sourceType": {
+          "type": "string",
+          "enum": ["AYAH", "LIBRARY", "GENERAL"],
+          "description": "Origin type of the reflection."
+        },
+        "referenceTitle": {
+          "type": "string",
+          "description": "Human-readable Surah/Ayah or Library lesson reference."
+        },
+        "surahId": {
+          "type": "integer",
+          "description": "Optional Surah ID (0 when not tied to a Surah, 1..114 otherwise)."
+        },
+        "ayahNumber": {
+          "type": "integer",
+          "description": "Optional Ayah number (0..286)."
+        },
+        "pageNumber": {
+          "type": "integer",
+          "description": "Optional Mushaf page number (0..604)."
+        },
+        "noteText": {
+          "type": "string",
+          "description": "User's written reflection or study takeaway."
+        },
+        "tag": {
+          "type": "string",
+          "description": "Short category label (e.g., تدبر، فائدة علمية، عمل بالآية)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp()) on creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp()) on last update."
+        }
+      },
+      "required": [
+        "userId",
+        "sourceType",
+        "referenceTitle",
+        "surahId",
+        "ayahNumber",
+        "pageNumber",
+        "noteText",
+        "tag",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LibraryUpdateEntry": {
+      "title": "LibraryUpdateEntry",
+      "description": "Curated, source-verified Islamic knowledge update published to the app without full APK releases.",
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": ["draft", "published"],
+          "description": "Publication visibility status."
+        },
+        "category": {
+          "type": "string",
+          "description": "Islamic science category (التوحيد، الفقه، فتاوى معاصرة، الحديث، السيرة)."
+        },
+        "title": {
+          "type": "string",
+          "description": "Title of the verified benefit or fatwa update."
+        },
+        "summary": {
+          "type": "string",
+          "description": "Concise summary shown on cards."
+        },
+        "body": {
+          "type": "string",
+          "description": "Full sourced explanation text."
+        },
+        "dalil": {
+          "type": "string",
+          "description": "Quranic or Hadith textual evidence."
+        },
+        "sourceRef": {
+          "type": "string",
+          "description": "Scholarly citation / council reference."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp()) when published."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp()) when last edited."
+        }
+      },
+      "required": [
+        "status",
+        "category",
+        "title",
+        "summary",
+        "body",
+        "dalil",
+        "sourceRef",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserSyncProfile" },
+      "description": "Owner-isolated cloud sync profile for Khatmah, bookmarks, saved library items, quiz stats, and tasbih lifetime count."
+    },
+    "/users/{userId}/reflections/{reflectionId}": {
+      "schema": { "$ref": "#/entities/TadabburNote" },
+      "description": "Owner-isolated personal Tadabbur reflections and study notes journal."
+    },
+    "/library_updates/{updateId}": {
+      "schema": { "$ref": "#/entities/LibraryUpdateEntry" },
+      "description": "Published, verified Islamic library updates readable by signed-in users and writable only by admins."
+    }
+  }
+}

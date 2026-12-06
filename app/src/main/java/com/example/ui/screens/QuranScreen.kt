@@ -40,7 +40,10 @@ import com.example.ui.theme.IslamicGreenPrimary
 fun QuranScreen(
     userPrefs: UserPreferencesRepository,
     onOpenSurah: (Int) -> Unit,
-    onOpenPage: (Int) -> Unit = { page -> onOpenSurah(QuranData.getSurahForPage(page).id) }
+    onOpenPage: (Int) -> Unit = { page -> onOpenSurah(QuranData.getSurahForPage(page).id) },
+    onOpenOfflineDownloads: () -> Unit = {},
+    onOpenTadabburJournal: () -> Unit = {},
+    onOpenHifzStudio: () -> Unit = {}
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
     val tabs = listOf("قراءة المصحف", "سماع القرآن", "متابعة الحفظ")
@@ -61,6 +64,38 @@ fun QuranScreen(
                     fontWeight = FontWeight.Bold,
                     fontSize = 20.sp
                 )
+            },
+            actions = {
+                IconButton(
+                    onClick = onOpenHifzStudio,
+                    modifier = Modifier.testTag("quran_hifz_studio_btn")
+                ) {
+                    Icon(
+                        Icons.Filled.Psychology,
+                        contentDescription = "استوديو التحفيظ والمراجعة الذكية",
+                        tint = IslamicGreenPrimary
+                    )
+                }
+                IconButton(
+                    onClick = onOpenTadabburJournal,
+                    modifier = Modifier.testTag("quran_tadabbur_btn")
+                ) {
+                    Icon(
+                        Icons.Filled.EditNote,
+                        contentDescription = "دفتر الخواطر والتدبرات",
+                        tint = IslamicGoldPrimary
+                    )
+                }
+                IconButton(
+                    onClick = onOpenOfflineDownloads,
+                    modifier = Modifier.testTag("quran_offline_btn")
+                ) {
+                    Icon(
+                        Icons.Filled.CloudDownload,
+                        contentDescription = "التحميل دون إنترنت",
+                        tint = IslamicGreenPrimary
+                    )
+                }
             },
             colors = TopAppBarDefaults.topAppBarColors(
                 containerColor = MaterialTheme.colorScheme.surface
@@ -94,6 +129,8 @@ fun QuranScreen(
                 searchQuery = searchQuery,
                 onSearchChange = { searchQuery = it },
                 bookmark = settings.bookmark,
+                mushafBookmarks = settings.mushafBookmarks,
+                readPagesCount = settings.mushafReadPages.size,
                 onOpenSurah = onOpenSurah,
                 onOpenPage = onOpenPage
             )
@@ -118,9 +155,13 @@ fun QuranReadingTab(
     searchQuery: String,
     onSearchChange: (String) -> Unit,
     bookmark: com.example.service.Bookmark?,
+    mushafBookmarks: List<com.example.service.MushafBookmark> = emptyList(),
+    readPagesCount: Int = 0,
     onOpenSurah: (Int) -> Unit,
     onOpenPage: (Int) -> Unit = { page -> onOpenSurah(QuranData.getSurahForPage(page).id) }
 ) {
+    var indexMode by remember { mutableIntStateOf(0) } // 0 = Surahs (114), 1 = Ajzaa (30)
+
     val filteredSurahs = remember(searchQuery) {
         if (searchQuery.isBlank()) {
             QuranData.surahs
@@ -162,7 +203,7 @@ fun QuranReadingTab(
                 singleLine = true
             )
 
-            // Bookmark Quick Resume Banner
+            // Quick Resume & Khatmah Progress Card
             bookmark?.let { bm ->
                 Spacer(modifier = Modifier.height(10.dp))
                 Card(
@@ -175,6 +216,153 @@ fun QuranReadingTab(
                         containerColor = IslamicGreenLight
                     )
                 ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .clip(CircleShape)
+                                        .background(IslamicGreenPrimary),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(Icons.Filled.Bookmark, contentDescription = null, tint = IslamicGoldPrimary)
+                                }
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "متابعة القراءة: سورة ${bm.surahName}",
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 15.sp,
+                                        color = IslamicGreenPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "صفحة ${bm.pageNumber} من 604 • أُنجز $readPagesCount صفحة",
+                                        fontSize = 12.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Icon(
+                                Icons.Filled.ArrowBack,
+                                contentDescription = null,
+                                tint = IslamicGreenPrimary
+                            )
+                        }
+                        if (readPagesCount > 0) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            LinearProgressIndicator(
+                                progress = (readPagesCount / 604f).coerceIn(0f, 1f),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(5.dp)
+                                    .clip(RoundedCornerShape(4.dp)),
+                                color = IslamicGreenPrimary,
+                                trackColor = Color.White.copy(alpha = 0.7f)
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Colored Multi-Bookmarks Strip (Khatmah / Hifz / Tadabbur / Review)
+            if (mushafBookmarks.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = "فواصل المصحف المحفوظة",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp,
+                    color = IslamicGreenPrimary
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(mushafBookmarks, key = { it.id }) { bm ->
+                        val chipColor = MushafProHelpers.colorForId(bm.colorId)
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = chipColor.copy(alpha = 0.12f),
+                            modifier = Modifier
+                                .clickable { onOpenPage(bm.pageNumber) }
+                                .testTag("quran_home_bookmark_${bm.id}")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Filled.Bookmark, contentDescription = null, tint = chipColor, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Column {
+                                    Text(bm.label, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = chipColor)
+                                    Text("${bm.surahName} • ص ${bm.pageNumber}", fontSize = 10.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Index Mode Toggle (Surahs 114 vs Ajzaa 30)
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilterChip(
+                    selected = indexMode == 0,
+                    onClick = { indexMode = 0 },
+                    label = { Text("فهرس السور (114)", fontWeight = FontWeight.Bold, fontSize = 12.5.sp) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("quran_index_surahs")
+                )
+                FilterChip(
+                    selected = indexMode == 1,
+                    onClick = { indexMode = 1 },
+                    label = { Text("فهرس الأجزاء (30)", fontWeight = FontWeight.Bold, fontSize = 12.5.sp) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("quran_index_ajzaa")
+                )
+            }
+        }
+
+        if (indexMode == 0) {
+            // Surah Items List
+            items(filteredSurahs) { surah ->
+                SurahListItem(
+                    surah = surah,
+                    isBookmarked = bookmark?.surahId == surah.id || mushafBookmarks.any { it.surahId == surah.id },
+                    onClick = { onOpenSurah(surah.id) }
+                )
+            }
+        } else {
+            // 30 Juz Index List
+            items(MushafProHelpers.juzList) { juz ->
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onOpenPage(juz.startPage) }
+                        .testTag("juz_list_item_${juz.number}"),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -182,59 +370,34 @@ fun QuranReadingTab(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            modifier = Modifier.weight(1f),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                             Box(
                                 modifier = Modifier
-                                    .size(40.dp)
+                                    .size(38.dp)
                                     .clip(CircleShape)
-                                    .background(IslamicGreenPrimary),
+                                    .background(IslamicGreenLight),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(Icons.Filled.Bookmark, contentDescription = null, tint = IslamicGoldPrimary)
+                                Text("${juz.number}", fontWeight = FontWeight.ExtraBold, color = IslamicGreenPrimary, fontSize = 14.sp)
                             }
                             Spacer(modifier = Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "متابعة القراءة: سورة ${bm.surahName}",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 15.sp,
-                                    color = IslamicGreenPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = "صفحة ${bm.pageNumber} • ${bm.dateFormatted}",
-                                    fontSize = 12.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                            Column {
+                                Text(juz.arabicName, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface)
+                                Text("بداية من سورة ${juz.startSurah}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
-
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Icon(
-                            Icons.Filled.ArrowBack,
-                            contentDescription = null,
-                            tint = IslamicGreenPrimary
-                        )
+                        Surface(color = Color(0xFFFEF3C7), shape = RoundedCornerShape(8.dp)) {
+                            Text(
+                                text = "صفحة ${juz.startPage}",
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF92400E),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
                     }
                 }
             }
-
-            Spacer(modifier = Modifier.height(6.dp))
-        }
-
-        // Surah Items List
-        items(filteredSurahs) { surah ->
-            SurahListItem(
-                surah = surah,
-                isBookmarked = bookmark?.surahId == surah.id,
-                onClick = { onOpenSurah(surah.id) }
-            )
         }
 
         item {

@@ -27,5 +27,11 @@ enum class MainDestination(
     TASBEEH("المسبحة", Icons.Filled.SelfImprovement, Icons.Outlined.SelfImprovement),
     ADHKAR("الأذكار", Icons.Filled.NightlightRound, Icons.Outlined.NightlightRound),
     LIBRARY("المكتبة", Icons.Filled.Book, Icons.Outlined.Book),
-    SETTINGS("الإعدادات", Icons.Filled.Settings, Icons.Outlined.Settings)
+    SETTINGS("الإعدادات", Icons.Filled.Settings, Icons.Outlined.Settings);
+
+    companion object {
+        val bottomNavItems: List<MainDestination> = listOf(
+            HOME, QURAN, TASBEEH, ADHKAR, LIBRARY
+        )
+    }
 }

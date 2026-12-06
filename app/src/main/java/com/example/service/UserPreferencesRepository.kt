@@ -25,6 +25,37 @@ data class Bookmark(
     val pageNumber: Int = 1
 )
 
+data class MushafBookmark(
+    val id: String,          // e.g. "khatmah", "hifz", "tadabbur", "review", or custom
+    val label: String,       // e.g. "فاصل الختمة"
+    val colorId: String,     // "red" | "emerald" | "blue" | "gold"
+    val pageNumber: Int,
+    val surahId: Int,
+    val surahName: String,
+    val ayahNumber: Int,
+    val dateFormatted: String
+)
+
+data class LocalTadabburEntry(
+    val id: String,
+    val sourceType: String,   // "AYAH", "LIBRARY", "GENERAL"
+    val referenceTitle: String,
+    val surahId: Int = 0,
+    val ayahNumber: Int = 0,
+    val pageNumber: Int = 0,
+    val noteText: String,
+    val tag: String = "تدبر",
+    val dateFormatted: String
+)
+
+data class HifzReviewRecord(
+    val surahId: Int,
+    val reviewCount: Int = 1,
+    val intervalDays: Int = 1,
+    val nextDueEpochDay: Long = 0L,
+    val lastReviewedDate: String = ""
+)
+
 data class UserSettings(
     val selectedCityId: String = "makkah",
     val bookmark: Bookmark? = null,
@@ -65,7 +96,23 @@ data class UserSettings(
     val autoLocationCountryCode: String = "",
     val autoLocationTzOffset: Double = 3.0,
     val calculationMethodId: String = PrayerCalculationMethod.AUTO.id,
-    val asrMadhabId: String = AsrMadhab.SHAFI.id
+    val asrMadhabId: String = AsrMadhab.SHAFI.id,
+    val savedLibraryIds: Set<String> = emptySet(),
+    val quizTotalXp: Int = 0,
+    val quizHighScore: Int = 0,
+    val quizBestStreak: Int = 0,
+    val quizGamesPlayed: Int = 0,
+    val quizCorrectTotal: Int = 0,
+    val quizSoundEnabled: Boolean = true,
+    val mushafBookmarks: List<MushafBookmark> = emptyList(),
+    val mushafReadPages: Set<Int> = emptySet(),
+    val mushafFontSizeSp: Int = 22,
+    val mushafKeepScreenOn: Boolean = true,
+    val localTadabburNotes: List<LocalTadabburEntry> = emptyList(),
+    val hifzReviewRecords: Map<Int, HifzReviewRecord> = emptyMap(),
+    val dailyWirdChecked: Set<String> = emptySet(),
+    val dailyWirdWeeklyHistory: List<Pair<String, Int>> = emptyList(),
+    val dailyWirdStreakDays: Int = 0
 )
 
 class UserPreferencesRepository(context: Context) {
@@ -102,6 +149,44 @@ class UserPreferencesRepository(context: Context) {
             result.add(label to count)
         }
         return result
+    }
+
+    private fun buildWeeklyWirdHistory(todayOverrideCount: Int? = null): List<Pair<String, Int>> {
+        val keyFormat = SimpleDateFormat("yyyyMMdd", Locale.US)
+        val dayFormat = SimpleDateFormat("EEE", Locale("ar"))
+        val cal = java.util.Calendar.getInstance()
+        val result = mutableListOf<Pair<String, Int>>()
+        for (offset in 6 downTo 0) {
+            cal.time = Date()
+            cal.add(java.util.Calendar.DAY_OF_YEAR, -offset)
+            val key = keyFormat.format(cal.time)
+            val label = if (offset == 0) "اليوم" else dayFormat.format(cal.time)
+            val count = if (offset == 0 && todayOverrideCount != null) {
+                todayOverrideCount
+            } else {
+                prefs.getInt("wird_day_count_$key", 0)
+            }
+            result.add(label to count)
+        }
+        return result
+    }
+
+    private fun computeWirdStreak(todayCount: Int): Int {
+        val keyFormat = SimpleDateFormat("yyyyMMdd", Locale.US)
+        val cal = java.util.Calendar.getInstance()
+        var streak = 0
+        for (offset in 0..60) {
+            cal.time = Date()
+            cal.add(java.util.Calendar.DAY_OF_YEAR, -offset)
+            val key = keyFormat.format(cal.time)
+            val count = if (offset == 0) todayCount else prefs.getInt("wird_day_count_$key", 0)
+            if (count >= 3) {
+                streak++
+            } else if (offset > 0) {
+                break
+            }
+        }
+        return streak
     }
 
     private fun loadSettings(): UserSettings {
@@ -160,7 +245,30 @@ class UserPreferencesRepository(context: Context) {
             autoLocationTzOffset = prefs.getString("auto_loc_tz", null)?.toDoubleOrNull() ?: 3.0,
             calculationMethodId = prefs.getString("prayer_calc_method", PrayerCalculationMethod.AUTO.id)
                 ?: PrayerCalculationMethod.AUTO.id,
-            asrMadhabId = prefs.getString("prayer_asr_madhab", AsrMadhab.SHAFI.id) ?: AsrMadhab.SHAFI.id
+            asrMadhabId = prefs.getString("prayer_asr_madhab", AsrMadhab.SHAFI.id) ?: AsrMadhab.SHAFI.id,
+            savedLibraryIds = prefs.getStringSet("saved_library_ids", emptySet())?.toSet() ?: emptySet(),
+            quizTotalXp = prefs.getInt("quiz_total_xp", 0),
+            quizHighScore = prefs.getInt("quiz_high_score", 0),
+            quizBestStreak = prefs.getInt("quiz_best_streak", 0),
+            quizGamesPlayed = prefs.getInt("quiz_games_played", 0),
+            quizCorrectTotal = prefs.getInt("quiz_correct_total", 0),
+            quizSoundEnabled = prefs.getBoolean("quiz_sound_enabled", true),
+            mushafBookmarks = parseMushafBookmarks(prefs.getStringSet("mushaf_multi_bookmarks", emptySet()) ?: emptySet()),
+            mushafReadPages = (prefs.getStringSet("mushaf_read_pages", emptySet()) ?: emptySet())
+                .mapNotNull { it.toIntOrNull() }
+                .filter { it in 1..604 }
+                .toSet(),
+            mushafFontSizeSp = prefs.getInt("mushaf_font_size_sp", 22).coerceIn(16, 32),
+            mushafKeepScreenOn = prefs.getBoolean("mushaf_keep_screen_on", true),
+            localTadabburNotes = parseLocalTadabburNotes(prefs.getStringSet("local_tadabbur_notes", emptySet()) ?: emptySet()),
+            hifzReviewRecords = parseHifzReviewRecords(prefs.getStringSet("hifz_review_records", emptySet()) ?: emptySet()),
+            dailyWirdChecked = prefs.getStringSet("wird_checked_${todayKey()}", emptySet())?.toSet() ?: emptySet(),
+            dailyWirdWeeklyHistory = buildWeeklyWirdHistory(
+                prefs.getStringSet("wird_checked_${todayKey()}", emptySet())?.size ?: 0
+            ),
+            dailyWirdStreakDays = computeWirdStreak(
+                prefs.getStringSet("wird_checked_${todayKey()}", emptySet())?.size ?: 0
+            )
         )
     }
 
@@ -478,5 +586,372 @@ class UserPreferencesRepository(context: Context) {
             tasbihLifetimeCount = 0,
             tasbihWeeklyHistory = buildWeeklyTasbihHistory(0)
         )
+    }
+
+    fun toggleSavedLibraryItem(itemId: String) {
+        val current = _settings.value.savedLibraryIds.toMutableSet()
+        if (!current.add(itemId)) {
+            current.remove(itemId)
+        }
+        prefs.edit().putStringSet("saved_library_ids", current.toSet()).apply()
+        _settings.value = _settings.value.copy(savedLibraryIds = current.toSet())
+    }
+
+    fun recordQuizSession(
+        xpEarned: Int,
+        sessionScore: Int,
+        sessionBestStreak: Int,
+        correctAnswers: Int
+    ) {
+        val current = _settings.value
+        val newXp = current.quizTotalXp + xpEarned.coerceAtLeast(0)
+        val newHighScore = maxOf(current.quizHighScore, sessionScore)
+        val newBestStreak = maxOf(current.quizBestStreak, sessionBestStreak)
+        val newGamesPlayed = current.quizGamesPlayed + 1
+        val newCorrectTotal = current.quizCorrectTotal + correctAnswers.coerceAtLeast(0)
+
+        prefs.edit()
+            .putInt("quiz_total_xp", newXp)
+            .putInt("quiz_high_score", newHighScore)
+            .putInt("quiz_best_streak", newBestStreak)
+            .putInt("quiz_games_played", newGamesPlayed)
+            .putInt("quiz_correct_total", newCorrectTotal)
+            .apply()
+
+        _settings.value = current.copy(
+            quizTotalXp = newXp,
+            quizHighScore = newHighScore,
+            quizBestStreak = newBestStreak,
+            quizGamesPlayed = newGamesPlayed,
+            quizCorrectTotal = newCorrectTotal
+        )
+    }
+
+    fun setQuizSoundEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("quiz_sound_enabled", enabled).apply()
+        _settings.value = _settings.value.copy(quizSoundEnabled = enabled)
+    }
+
+    fun saveNamedMushafBookmark(
+        slotId: String,
+        label: String,
+        colorId: String,
+        pageNumber: Int,
+        surahId: Int? = null,
+        ayahNumber: Int = 1
+    ) {
+        val safePage = pageNumber.coerceIn(1, 604)
+        val surah = if (surahId != null) {
+            QuranData.surahs.find { it.id == surahId } ?: QuranData.getSurahForPage(safePage)
+        } else {
+            QuranData.getSurahForPage(safePage)
+        }
+        val dateStr = SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.US).format(Date())
+        val entry = MushafBookmark(
+            id = slotId,
+            label = label,
+            colorId = colorId,
+            pageNumber = safePage,
+            surahId = surah.id,
+            surahName = surah.nameArabic,
+            ayahNumber = ayahNumber,
+            dateFormatted = dateStr
+        )
+        val updated = _settings.value.mushafBookmarks.filterNot { it.id == slotId } + entry
+        prefs.edit()
+            .putStringSet("mushaf_multi_bookmarks", updated.map { serializeMushafBookmark(it) }.toSet())
+            .apply()
+        _settings.value = _settings.value.copy(mushafBookmarks = updated)
+        // Also update primary quick-resume bookmark
+        saveBookmark(surah.id, ayahNumber, safePage)
+    }
+
+    fun removeMushafBookmark(slotId: String) {
+        val updated = _settings.value.mushafBookmarks.filterNot { it.id == slotId }
+        prefs.edit()
+            .putStringSet("mushaf_multi_bookmarks", updated.map { serializeMushafBookmark(it) }.toSet())
+            .apply()
+        _settings.value = _settings.value.copy(mushafBookmarks = updated)
+    }
+
+    fun toggleMushafPageRead(pageNumber: Int): Boolean {
+        val safePage = pageNumber.coerceIn(1, 604)
+        val currentSet = _settings.value.mushafReadPages.toMutableSet()
+        val added = if (safePage in currentSet) {
+            currentSet.remove(safePage)
+            false
+        } else {
+            currentSet.add(safePage)
+            true
+        }
+        val newKhatmahCount = maxOf(currentSet.size, if (added) _settings.value.khatmahPagesRead + 1 else currentSet.size).coerceAtMost(604)
+        prefs.edit()
+            .putStringSet("mushaf_read_pages", currentSet.map { it.toString() }.toSet())
+            .putInt("khatmah_pages_read", newKhatmahCount)
+            .apply()
+        _settings.value = _settings.value.copy(
+            mushafReadPages = currentSet.toSet(),
+            khatmahPagesRead = newKhatmahCount
+        )
+        return added
+    }
+
+    fun setMushafFontSize(sizeSp: Int) {
+        val clamped = sizeSp.coerceIn(16, 32)
+        prefs.edit().putInt("mushaf_font_size_sp", clamped).apply()
+        _settings.value = _settings.value.copy(mushafFontSizeSp = clamped)
+    }
+
+    fun setMushafKeepScreenOn(enabled: Boolean) {
+        prefs.edit().putBoolean("mushaf_keep_screen_on", enabled).apply()
+        _settings.value = _settings.value.copy(mushafKeepScreenOn = enabled)
+    }
+
+    fun addLocalTadabburNote(
+        sourceType: String,
+        referenceTitle: String,
+        surahId: Int = 0,
+        ayahNumber: Int = 0,
+        pageNumber: Int = 0,
+        noteText: String,
+        tag: String = "تدبر"
+    ): LocalTadabburEntry {
+        val dateStr = SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.US).format(Date())
+        val entry = LocalTadabburEntry(
+            id = "tad_${System.currentTimeMillis()}",
+            sourceType = sourceType,
+            referenceTitle = referenceTitle.trim().take(140),
+            surahId = surahId.coerceIn(0, 114),
+            ayahNumber = ayahNumber.coerceIn(0, 286),
+            pageNumber = pageNumber.coerceIn(0, 604),
+            noteText = noteText.trim().take(2000),
+            tag = tag.trim().take(40),
+            dateFormatted = dateStr
+        )
+        val updated = listOf(entry) + _settings.value.localTadabburNotes
+        prefs.edit()
+            .putStringSet("local_tadabbur_notes", updated.map { serializeLocalTadabbur(it) }.toSet())
+            .apply()
+        _settings.value = _settings.value.copy(localTadabburNotes = updated)
+        return entry
+    }
+
+    fun deleteLocalTadabburNote(noteId: String) {
+        val updated = _settings.value.localTadabburNotes.filterNot { it.id == noteId }
+        prefs.edit()
+            .putStringSet("local_tadabbur_notes", updated.map { serializeLocalTadabbur(it) }.toSet())
+            .apply()
+        _settings.value = _settings.value.copy(localTadabburNotes = updated)
+    }
+
+    fun recordHifzReview(surahId: Int, masteryLevel: Int) {
+        val todayEpoch = System.currentTimeMillis() / 86_400_000L
+        val existing = _settings.value.hifzReviewRecords[surahId]
+        val nextInterval = computeNextSpacedIntervalDays(existing?.intervalDays ?: 0, masteryLevel)
+        val dateStr = SimpleDateFormat("yyyy/MM/dd", Locale.US).format(Date())
+        val record = HifzReviewRecord(
+            surahId = surahId,
+            reviewCount = (existing?.reviewCount ?: 0) + 1,
+            intervalDays = nextInterval,
+            nextDueEpochDay = todayEpoch + nextInterval,
+            lastReviewedDate = dateStr
+        )
+        val updated = _settings.value.hifzReviewRecords.toMutableMap().apply {
+            this[surahId] = record
+        }
+        prefs.edit()
+            .putStringSet("hifz_review_records", updated.values.map { serializeHifzReview(it) }.toSet())
+            .apply()
+        _settings.value = _settings.value.copy(hifzReviewRecords = updated)
+        if (masteryLevel >= 2 && _memorizeMap.value[surahId] == MemorizeStatus.NOT_STARTED) {
+            updateMemorizationStatus(surahId, MemorizeStatus.MEMORIZING)
+        } else if (masteryLevel == 3 && record.reviewCount >= 2) {
+            updateMemorizationStatus(surahId, MemorizeStatus.MEMORIZED)
+        }
+    }
+
+    fun toggleDailyWirdItem(itemId: String): Boolean {
+        val today = todayKey()
+        val updated = _settings.value.dailyWirdChecked.toMutableSet()
+        val nowChecked = if (itemId in updated) {
+            updated.remove(itemId)
+            false
+        } else {
+            updated.add(itemId)
+            true
+        }
+        val count = updated.size
+        prefs.edit()
+            .putStringSet("wird_checked_$today", updated)
+            .putInt("wird_day_count_$today", count)
+            .apply()
+        _settings.value = _settings.value.copy(
+            dailyWirdChecked = updated,
+            dailyWirdWeeklyHistory = buildWeeklyWirdHistory(count),
+            dailyWirdStreakDays = computeWirdStreak(count)
+        )
+        return nowChecked
+    }
+
+    fun restoreFromCloudSnapshot(
+        khatmahDays: Int,
+        khatmahPagesRead: Int,
+        readPages: Set<Int>,
+        serializedBookmarks: Set<String>,
+        savedLibraryIds: Set<String>,
+        quizXp: Int,
+        quizHighScore: Int,
+        quizBestStreak: Int,
+        quizGamesPlayed: Int,
+        tasbihLifetimeCount: Int
+    ) {
+        val current = _settings.value
+        val mergedReadPages = (current.mushafReadPages + readPages).filter { it in 1..604 }.toSet()
+        val mergedPagesRead = maxOf(current.khatmahPagesRead, khatmahPagesRead, mergedReadPages.size).coerceIn(0, 604)
+        val cloudBookmarks = parseMushafBookmarks(serializedBookmarks)
+        val mergedBookmarksMap = linkedMapOf<String, MushafBookmark>()
+        current.mushafBookmarks.forEach { mergedBookmarksMap[it.id] = it }
+        cloudBookmarks.forEach { mergedBookmarksMap[it.id] = it }
+        val mergedBookmarks = mergedBookmarksMap.values.toList()
+        val mergedSavedLib = current.savedLibraryIds + savedLibraryIds
+        val mergedXp = maxOf(current.quizTotalXp, quizXp)
+        val mergedHigh = maxOf(current.quizHighScore, quizHighScore)
+        val mergedStreak = maxOf(current.quizBestStreak, quizBestStreak)
+        val mergedGames = maxOf(current.quizGamesPlayed, quizGamesPlayed)
+        val mergedLifetime = maxOf(current.tasbihLifetimeCount, tasbihLifetimeCount)
+        val safeDays = khatmahDays.coerceIn(1, 365)
+
+        prefs.edit()
+            .putInt("khatmah_days", safeDays)
+            .putInt("khatmah_pages_read", mergedPagesRead)
+            .putStringSet("mushaf_read_pages", mergedReadPages.map { it.toString() }.toSet())
+            .putStringSet("mushaf_multi_bookmarks", mergedBookmarks.map { serializeMushafBookmark(it) }.toSet())
+            .putStringSet("saved_library_ids", mergedSavedLib)
+            .putInt("quiz_total_xp", mergedXp)
+            .putInt("quiz_high_score", mergedHigh)
+            .putInt("quiz_best_streak", mergedStreak)
+            .putInt("quiz_games_played", mergedGames)
+            .putInt("tasbih_lifetime", mergedLifetime)
+            .apply()
+
+        _settings.value = current.copy(
+            khatmahDays = safeDays,
+            khatmahPagesRead = mergedPagesRead,
+            mushafReadPages = mergedReadPages,
+            mushafBookmarks = mergedBookmarks,
+            savedLibraryIds = mergedSavedLib,
+            quizTotalXp = mergedXp,
+            quizHighScore = mergedHigh,
+            quizBestStreak = mergedStreak,
+            quizGamesPlayed = mergedGames,
+            tasbihLifetimeCount = mergedLifetime
+        )
+    }
+
+    companion object {
+        fun serializeMushafBookmark(bm: MushafBookmark): String {
+            val safeLabel = bm.label.replace("|", " ")
+            val safeSurah = bm.surahName.replace("|", " ")
+            val safeDate = bm.dateFormatted.replace("|", " ")
+            return "${bm.id}|$safeLabel|${bm.colorId}|${bm.pageNumber}|${bm.surahId}|$safeSurah|${bm.ayahNumber}|$safeDate"
+        }
+
+        fun parseMushafBookmarks(rawSet: Set<String>): List<MushafBookmark> {
+            return rawSet.mapNotNull { line ->
+                val parts = line.split("|")
+                if (parts.size < 8) return@mapNotNull null
+                MushafBookmark(
+                    id = parts[0],
+                    label = parts[1],
+                    colorId = parts[2],
+                    pageNumber = parts[3].toIntOrNull()?.coerceIn(1, 604) ?: 1,
+                    surahId = parts[4].toIntOrNull() ?: 1,
+                    surahName = parts[5],
+                    ayahNumber = parts[6].toIntOrNull() ?: 1,
+                    dateFormatted = parts[7]
+                )
+            }.sortedBy { it.pageNumber }
+        }
+
+        fun serializeLocalTadabbur(entry: LocalTadabburEntry): String {
+            val cleanTitle = entry.referenceTitle.replace("§", " ").replace("\n", " ")
+            val cleanText = entry.noteText.replace("§", " ").replace("\n", "\\n")
+            val cleanTag = entry.tag.replace("§", " ")
+            return listOf(
+                entry.id,
+                entry.sourceType,
+                cleanTitle,
+                entry.surahId.toString(),
+                entry.ayahNumber.toString(),
+                entry.pageNumber.toString(),
+                cleanText,
+                cleanTag,
+                entry.dateFormatted
+            ).joinToString("§")
+        }
+
+        fun parseLocalTadabburNotes(rawSet: Set<String>): List<LocalTadabburEntry> {
+            return rawSet.mapNotNull { line ->
+                val p = line.split("§")
+                if (p.size < 9) return@mapNotNull null
+                LocalTadabburEntry(
+                    id = p[0],
+                    sourceType = p[1],
+                    referenceTitle = p[2],
+                    surahId = p[3].toIntOrNull() ?: 0,
+                    ayahNumber = p[4].toIntOrNull() ?: 0,
+                    pageNumber = p[5].toIntOrNull() ?: 0,
+                    noteText = p[6].replace("\\n", "\n"),
+                    tag = p[7],
+                    dateFormatted = p[8]
+                )
+            }.sortedByDescending { it.id }
+        }
+
+        /**
+         * Spaced repetition interval scheduler for Hifz review:
+         * masteryLevel 1 (يحتاج تثبيت) -> 1 day
+         * masteryLevel 2 (جيد) -> 3 -> 7 -> 14 -> 30 days
+         * masteryLevel 3 (متقن) -> 5 -> 12 -> 25 -> 45 days
+         */
+        fun computeNextSpacedIntervalDays(previousIntervalDays: Int, masteryLevel: Int): Int {
+            return when (masteryLevel) {
+                1 -> 1
+                2 -> when {
+                    previousIntervalDays < 3 -> 3
+                    previousIntervalDays < 7 -> 7
+                    previousIntervalDays < 14 -> 14
+                    else -> 30
+                }
+                else -> when {
+                    previousIntervalDays < 5 -> 5
+                    previousIntervalDays < 12 -> 12
+                    previousIntervalDays < 25 -> 25
+                    else -> 45
+                }
+            }
+        }
+
+        fun serializeHifzReview(record: HifzReviewRecord): String {
+            return "${record.surahId}|${record.reviewCount}|${record.intervalDays}|${record.nextDueEpochDay}|${record.lastReviewedDate}"
+        }
+
+        fun parseHifzReviewRecords(rawSet: Set<String>): Map<Int, HifzReviewRecord> {
+            val map = mutableMapOf<Int, HifzReviewRecord>()
+            rawSet.forEach { line ->
+                val p = line.split("|")
+                if (p.size >= 5) {
+                    val surahId = p[0].toIntOrNull() ?: return@forEach
+                    map[surahId] = HifzReviewRecord(
+                        surahId = surahId,
+                        reviewCount = p[1].toIntOrNull() ?: 1,
+                        intervalDays = p[2].toIntOrNull() ?: 1,
+                        nextDueEpochDay = p[3].toLongOrNull() ?: 0L,
+                        lastReviewedDate = p[4]
+                    )
+                }
+            }
+            return map
+        }
     }
 }
