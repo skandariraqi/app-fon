@@ -34,6 +34,7 @@ import com.example.ui.theme.IslamicGoldLight
 import com.example.ui.theme.IslamicGoldPrimary
 import com.example.ui.theme.IslamicGreenLight
 import com.example.ui.theme.IslamicGreenPrimary
+import com.example.ui.theme.SadafErrorContainer
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -211,7 +212,7 @@ fun OfflineDownloadsScreen(
                         .padding(horizontal = 16.dp, vertical = 4.dp),
                     shape = RoundedCornerShape(14.dp),
                     colors = CardDefaults.cardColors(
-                        containerColor = if (progress.errorMessage != null) Color(0xFFFEE2E2) else IslamicGoldLight
+                        containerColor = if (progress.errorMessage != null) SadafErrorContainer else IslamicGoldLight
                     )
                 ) {
                     Column(

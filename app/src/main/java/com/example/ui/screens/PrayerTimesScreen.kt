@@ -47,9 +47,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.service.*
 import com.example.ui.theme.AmiriFontFamily
+import com.example.ui.theme.IslamicGoldDark
+import com.example.ui.theme.IslamicGoldLight
 import com.example.ui.theme.IslamicGoldPrimary
 import com.example.ui.theme.IslamicGreenLight
 import com.example.ui.theme.IslamicGreenPrimary
+import com.example.ui.theme.SadafTheme
 import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.abs
@@ -134,12 +137,64 @@ fun PrayerTimesScreen(
     var showMethodDialog by remember { mutableStateOf(false) }
     var notificationSentMessage by remember { mutableStateOf<String?>(null) }
 
+    var hasNotifPermission by remember {
+        mutableStateOf(
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                androidx.core.content.ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.POST_NOTIFICATIONS
+                ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            } else true
+        )
+    }
+    val notifPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        hasNotifPermission = granted
+        if (granted) {
+            PrayerReminderScheduler.scheduleNextPrayerReminder(context)
+            Toast.makeText(context, "تم تفعيل إشعارات الصلاة بنجاح ✓", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     val schedule = remember(selectedCity, requestedMethod, asrMadhab) {
         PrayerTimeCalculator.calculateTimes(
             city = selectedCity,
             method = requestedMethod,
             asrMadhab = asrMadhab
         )
+    }
+    val sunnahTimes = remember(schedule) {
+        PrayerTimeCalculator.calculateSunnahNightTimes(schedule)
+    }
+    var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            nowMillis = System.currentTimeMillis()
+            kotlinx.coroutines.delay(1000L)
+        }
+    }
+    val liveCountdown = remember(schedule, nowMillis) {
+        PrayerTimeCalculator.calculateLiveCountdown(schedule, nowMillis)
+    }
+
+    // Re-schedule alarms automatically whenever key prayer settings change
+    LaunchedEffect(
+        selectedCity.id,
+        settings.prayerNotifications,
+        settings.athanFajr,
+        settings.athanDhuhr,
+        settings.athanAsr,
+        settings.athanMaghrib,
+        settings.athanIsha,
+        settings.prePrayerReminder,
+        settings.prePrayerLeadMinutes,
+        settings.prayerAlertMode,
+        settings.selectedMuadhinId,
+        settings.calculationMethodId,
+        settings.asrMadhabId
+    ) {
+        PrayerReminderScheduler.scheduleNextPrayerReminder(context)
     }
 
     Scaffold(
@@ -240,20 +295,36 @@ fun PrayerTimesScreen(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
-                            text = "الصلاة القادمة: ${schedule.nextPrayerName}",
+                            text = "الصلاة القادمة: ${liveCountdown.nextPrayerName} (${liveCountdown.nextPrayerTimeFormatted})",
                             color = Color(0xFFA7F3D0),
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Medium
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = schedule.timeRemainingFormatted,
+                            text = liveCountdown.clockFormatted,
                             color = Color.White,
-                            fontSize = 26.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = AmiriFontFamily
+                            fontSize = 34.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = 2.sp,
+                            modifier = Modifier.testTag("prayer_live_countdown")
                         )
-                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "المتبقي على الأذان • ساعة : دقيقة : ثانية",
+                            color = Color.White.copy(alpha = 0.78f),
+                            fontSize = 11.sp
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        LinearProgressIndicator(
+                            progress = { liveCountdown.progressFraction },
+                            modifier = Modifier
+                                .fillMaxWidth(0.82f)
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(6.dp)),
+                            color = IslamicGoldPrimary,
+                            trackColor = Color.White.copy(alpha = 0.22f)
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
                         Row(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -402,6 +473,105 @@ fun PrayerTimesScreen(
                                     fontSize = 18.sp,
                                     color = if (prayer.isNext) IslamicGreenPrimary else MaterialTheme.colorScheme.onSurface
                                 )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Mosque Khushu (Silent Mode) Timer Card
+            item {
+                com.example.ui.components.KhushuMosqueModeCard()
+            }
+
+            // Sunnah & Night Times Card (Duha, Islamic Midnight, Last Third for Qiyam/Tahajjud)
+            item {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("prayer_sunnah_night_card"),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = IslamicGoldPrimary, modifier = Modifier.size(18.dp))
+                            Text(
+                                text = "أوقات النوافل وقيام الليل",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.sp,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            SunnahTimeChip(
+                                title = "بداية الضحى",
+                                time = sunnahTimes.duhaStartFormatted,
+                                icon = Icons.Filled.WbSunny,
+                                modifier = Modifier.weight(1f)
+                            )
+                            SunnahTimeChip(
+                                title = "منتصف الليل",
+                                time = sunnahTimes.islamicMidnightFormatted,
+                                icon = Icons.Filled.DarkMode,
+                                modifier = Modifier.weight(1f)
+                            )
+                            SunnahTimeChip(
+                                title = "الثلث الأخير",
+                                time = sunnahTimes.lastThirdStartFormatted,
+                                icon = Icons.Filled.NightsStay,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Android 13+ Notification Permission Banner (if not yet granted)
+            if (!hasNotifPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                item {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "فعّل إذن الإشعارات لوصول تنبيهات الصلاة",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.sp,
+                                    color = MaterialTheme.colorScheme.onErrorContainer
+                                )
+                                Text(
+                                    text = "مطلوب على أندرويد لإرسال إشعارات الأذان والتنبيه المبكر.",
+                                    fontSize = 11.5.sp,
+                                    color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.85f)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Button(
+                                onClick = { notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) },
+                                colors = ButtonDefaults.buttonColors(containerColor = IslamicGreenPrimary),
+                                modifier = Modifier.testTag("grant_notif_perm_btn")
+                            ) {
+                                Text("تفعيل", fontWeight = FontWeight.Bold, fontSize = 12.sp)
                             }
                         }
                     }
@@ -586,9 +756,39 @@ fun PrayerTimesScreen(
                             }
                         }
 
+                        // Alert Style Selector (Full Athan / Chime / Silent)
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text(
+                            text = "نمط التنبيه عند دخول وقت الصلاة:",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            listOf(
+                                Triple("athan", "أذان صوتي", Icons.Filled.VolumeUp),
+                                Triple("chime", "تنبيه هادئ", Icons.Filled.NotificationsActive),
+                                Triple("silent", "صامت", Icons.Filled.NotificationsOff)
+                            ).forEach { (modeId, label, icon) ->
+                                FilterChip(
+                                    selected = settings.prayerAlertMode == modeId,
+                                    onClick = { userPrefs.setPrayerAlertMode(modeId) },
+                                    label = { Text(label, fontSize = 11.5.sp, maxLines = 1, softWrap = false) },
+                                    leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(14.dp)) },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("prayer_alert_mode_$modeId")
+                                )
+                            }
+                        }
+
                         Spacer(modifier = Modifier.height(12.dp))
 
-                        // Pre-Prayer 10min alert
+                        // Pre-Prayer Early Reminder + Customizable Lead Time (5/10/15/20 min)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -596,7 +796,7 @@ fun PrayerTimesScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "تنبيه مبكر قبل الأذان بـ 10 دقائق",
+                                    text = "تنبيه مبكر قبل الأذان بـ ${settings.prePrayerLeadMinutes} دقائق",
                                     fontWeight = FontWeight.SemiBold,
                                     fontSize = 13.sp
                                 )
@@ -612,11 +812,59 @@ fun PrayerTimesScreen(
                             )
                         }
 
+                        if (settings.prePrayerReminder) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                listOf(5, 10, 15, 20).forEach { mins ->
+                                    FilterChip(
+                                        selected = settings.prePrayerLeadMinutes == mins,
+                                        onClick = { userPrefs.setPrePrayerLeadMinutes(mins) },
+                                        label = { Text("$mins د", fontSize = 11.5.sp, fontWeight = FontWeight.Bold) },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("pre_prayer_lead_$mins")
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        // Instant Prayer Notification Test Button
+                        OutlinedButton(
+                            onClick = {
+                                if (!hasNotifPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                    notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                } else {
+                                    NotificationHelper.showPrayerNotification(
+                                        context = context,
+                                        notificationId = 1099,
+                                        title = "اختبار تنبيه الصلاة — سَدْف",
+                                        message = "الصلاة القادمة: ${liveCountdown.nextPrayerName} الساعة ${liveCountdown.nextPrayerTimeFormatted} (التنبيه المبكر: ${settings.prePrayerLeadMinutes} د)",
+                                        silent = settings.prayerAlertMode == "silent",
+                                        highPriority = settings.prayerAlertMode != "silent"
+                                    )
+                                    Toast.makeText(context, "تم إرسال إشعار تجريبي وجدولة الصلاة القادمة ✓", Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("prayer_test_alert_btn"),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(Icons.Filled.NotificationsActive, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("اختبار إشعار الصلاة الآن", fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
+                        }
+
                         Spacer(modifier = Modifier.height(12.dp))
 
                         // Post-Athan Dua Card
                         Surface(
-                            color = Color(0xFFFEF3C7),
+                            color = IslamicGoldLight,
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -625,7 +873,7 @@ fun PrayerTimesScreen(
                                     text = "دعاء ما بعد الأذان المستحب:",
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 12.sp,
-                                    color = Color(0xFF92400E)
+                                    color = IslamicGoldDark
                                 )
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(
@@ -633,13 +881,13 @@ fun PrayerTimesScreen(
                                     fontFamily = AmiriFontFamily,
                                     fontSize = 15.sp,
                                     lineHeight = 22.sp,
-                                    color = Color(0xFF78350F)
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(
                                     text = "الفضل: حلت له شفاعة النبي ﷺ يوم القيامة (رواه البخاري).",
                                     fontSize = 11.sp,
-                                    color = Color(0xFF92400E)
+                                    color = IslamicGoldDark
                                 )
                             }
                         }
@@ -1019,13 +1267,13 @@ fun InteractiveQiblaCompass(
     ) {
         // Alignment Status Pill
         val statusBg = when {
-            !compass.hasCompassSensor -> Color(0xFFFEF3C7)
-            isAligned -> Color(0xFFDCFCE7)
+            !compass.hasCompassSensor -> IslamicGoldLight
+            isAligned -> IslamicGreenLight
             else -> IslamicGreenLight
         }
         val statusFg = when {
-            !compass.hasCompassSensor -> Color(0xFF92400E)
-            isAligned -> Color(0xFF047857)
+            !compass.hasCompassSensor -> IslamicGoldDark
+            isAligned -> IslamicGreenPrimary
             else -> IslamicGreenPrimary
         }
         val statusText = when {
@@ -1076,14 +1324,17 @@ fun InteractiveQiblaCompass(
             modifier = Modifier.size(28.dp)
         )
 
+        val dialBg = if (isAligned) SadafTheme.colors.compassDialAlignedBg else SadafTheme.colors.compassDialBg
+        val cardinalTickColor = MaterialTheme.colorScheme.onSurface
+        val majorTickColor = MaterialTheme.colorScheme.onSurfaceVariant
+        val minorTickColor = MaterialTheme.colorScheme.outline
+
         // Live Rotating Compass Dial
         Box(
             modifier = Modifier
                 .size(236.dp)
                 .clip(CircleShape)
-                .background(
-                    if (isAligned) Color(0xFFECFDF5) else Color(0xFFF6F2E9)
-                )
+                .background(dialBg)
                 .border(
                     width = if (isAligned) 5.dp else 3.dp,
                     color = bezelColor,
@@ -1092,6 +1343,7 @@ fun InteractiveQiblaCompass(
                 .testTag("qibla_compass_dial"),
             contentAlignment = Alignment.Center
         ) {
+            val qiblaGoldColor = IslamicGoldPrimary
             Canvas(
                 modifier = Modifier
                     .fillMaxSize()
@@ -1102,13 +1354,13 @@ fun InteractiveQiblaCompass(
 
                 // Outer guide ring
                 drawCircle(
-                    color = bezelColor.copy(alpha = 0.22f),
+                    color = bezelColor.copy(alpha = 0.25f),
                     radius = radius,
                     center = center,
                     style = Stroke(width = 2.5f)
                 )
                 drawCircle(
-                    color = bezelColor.copy(alpha = 0.14f),
+                    color = bezelColor.copy(alpha = 0.16f),
                     radius = radius * 0.68f,
                     center = center,
                     style = Stroke(width = 1.5f)
@@ -1133,10 +1385,10 @@ fun InteractiveQiblaCompass(
 
                         drawLine(
                             color = when {
-                                deg == 0 -> Color(0xFFDC2626) // True North Red
-                                isCardinal -> Color(0xFF1F2937)
-                                isMajor -> Color(0xFF6B7280)
-                                else -> Color(0xFF9CA3AF).copy(alpha = 0.6f)
+                                deg == 0 -> Color(0xFFEF4444) // True North Red
+                                isCardinal -> cardinalTickColor
+                                isMajor -> majorTickColor
+                                else -> minorTickColor.copy(alpha = 0.65f)
                             },
                             start = Offset(startX, startY),
                             end = Offset(endX, endY),
@@ -1161,7 +1413,7 @@ fun InteractiveQiblaCompass(
 
                     // Qibla pointer rotated to exact qiblaAngle from North
                     rotate(degrees = qiblaAngle, pivot = center) {
-                        val pointerColor = if (isAligned) Color(0xFF059669) else IslamicGoldPrimary
+                        val pointerColor = if (isAligned) Color(0xFF059669) else qiblaGoldColor
 
                         // Glowing halo line towards Kaaba
                         drawLine(
@@ -1190,7 +1442,7 @@ fun InteractiveQiblaCompass(
                             size = androidx.compose.ui.geometry.Size(cubeSize, cubeSize)
                         )
                         drawLine(
-                            color = IslamicGoldPrimary,
+                            color = qiblaGoldColor,
                             start = Offset(center.x - cubeSize / 2f, center.y - radius + 42f),
                             end = Offset(center.x + cubeSize / 2f, center.y - radius + 42f),
                             strokeWidth = 2.5f
@@ -1283,7 +1535,7 @@ fun InteractiveQiblaCompass(
         if (compass.needsCalibration) {
             Spacer(modifier = Modifier.height(12.dp))
             Surface(
-                color = Color(0xFFFEF3C7),
+                color = IslamicGoldLight,
                 shape = RoundedCornerShape(10.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -1294,7 +1546,7 @@ fun InteractiveQiblaCompass(
                     Icon(
                         Icons.Filled.ScreenRotation,
                         contentDescription = null,
-                        tint = Color(0xFFB45309),
+                        tint = IslamicGoldPrimary,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
@@ -1302,7 +1554,7 @@ fun InteractiveQiblaCompass(
                         text = "دقة البوصلة منخفضة — حرّك الهاتف في الهواء على شكل رقم (8) وأبعده عن المعادن لمعايرته.",
                         fontSize = 11.sp,
                         lineHeight = 16.sp,
-                        color = Color(0xFF92400E)
+                        color = IslamicGoldDark
                     )
                 }
             }
@@ -1607,3 +1859,44 @@ fun CalculationMethodDialog(
         }
     )
 }
+
+@Composable
+private fun SunnahTimeChip(
+    title: String,
+    time: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = IslamicGoldPrimary,
+                modifier = Modifier.size(16.dp)
+            )
+            Text(
+                text = title,
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = time,
+                fontSize = 14.5.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+    }
+}
+

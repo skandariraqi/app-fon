@@ -17,9 +17,19 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
-    function isAdmin() {
+    function isOwnerAdmin() {
       return isSignedIn() &&
-        exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+        'email_verified' in request.auth.token &&
+        'email' in request.auth.token &&
+        request.auth.token.email_verified == true &&
+        request.auth.token.email.lower() == 'skandar.iraqi@gmail.com';
+    }
+
+    function isAdmin() {
+      return isOwnerAdmin() || (
+        isSignedIn() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
     }
 
     function isValidId(id) {
@@ -43,6 +53,19 @@ service cloud.firestore {
     function isBoundedStringList(arr, maxLen) {
       return arr is list && arr.size() <= maxLen &&
         (arr.size() == 0 || (arr[0] is string && arr[0].size() <= 300));
+    }
+
+    function isValidQuizOptionsList(arr) {
+      return arr is list && arr.size() == 4 &&
+        arr[0] is string && arr[0].size() >= 1 && arr[0].size() <= 160 &&
+        arr[1] is string && arr[1].size() >= 1 && arr[1].size() <= 160 &&
+        arr[2] is string && arr[2].size() >= 1 && arr[2].size() <= 160 &&
+        arr[3] is string && arr[3].size() >= 1 && arr[3].size() <= 160;
+    }
+
+    function isSafeHttpsOrEmpty(url) {
+      return url is string && url.size() <= 300 &&
+        (url == '' || url.matches('^https://[^\\s]+$'));
     }
 
     // ==================== Entity Validation Blueprints ====================
@@ -89,12 +112,170 @@ service cloud.firestore {
         data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
 
+    function isValidAppConfig(data) {
+      return data.announcementActive is bool &&
+        data.announcementTitle is string && data.announcementTitle.size() <= 120 &&
+        data.announcementBody is string && data.announcementBody.size() <= 500 &&
+        data.announcementBadge is string && data.announcementBadge.size() <= 40 &&
+        data.announcementLinkUrl is string && data.announcementLinkUrl.size() <= 300 &&
+        data.maintenanceNotice is string && data.maintenanceNotice.size() <= 300 &&
+        (!('dailyWisdomMessage' in data) || (data.dailyWisdomMessage is string && data.dailyWisdomMessage.size() <= 280)) &&
+        data.enableQuizGame is bool &&
+        data.enableHifzStudio is bool &&
+        data.enableZakatSeasons is bool &&
+        data.enableCardStudio is bool &&
+        (!('enableMosqueFinder' in data) || data.enableMosqueFinder is bool) &&
+        (!('enableSupportPage' in data) || data.enableSupportPage is bool) &&
+        data.minRecommendedVersion is string && data.minRecommendedVersion.size() <= 30 &&
+        data.updatedBy is string && data.updatedBy.size() <= 120 &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidRemoteQuizQuestion(data) {
+      return data.status is string && data.status in ['draft', 'published'] &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 60 &&
+        data.difficulty is string && data.difficulty in ['سهل', 'متوسط', 'متقدم'] &&
+        data.question is string && data.question.size() >= 5 && data.question.size() <= 300 &&
+        isValidQuizOptionsList(data.options) &&
+        data.correctIndex is int && data.correctIndex >= 0 && data.correctIndex <= 3 &&
+        data.dalilExplanation is string && data.dalilExplanation.size() >= 1 && data.dalilExplanation.size() <= 600 &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidSupportConfig(data) {
+      return data.enabled is bool &&
+        data.headline is string && data.headline.size() >= 1 && data.headline.size() <= 120 &&
+        data.message is string && data.message.size() >= 1 && data.message.size() <= 800 &&
+        data.transparencyNote is string && data.transparencyNote.size() <= 400 &&
+        data.contactEmail is string && data.contactEmail.size() <= 120 &&
+        data.updatedBy is string && data.updatedBy.size() <= 120 &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidSupportMethod(data) {
+      return data.status is string && data.status in ['draft', 'published'] &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 80 &&
+        data.methodType is string && data.methodType in ['wallet', 'bank', 'link', 'contact'] &&
+        data.accountHolder is string && data.accountHolder.size() <= 100 &&
+        data.accountNumber is string && data.accountNumber.size() <= 120 &&
+        isSafeHttpsOrEmpty(data.paymentUrl) &&
+        data.instructions is string && data.instructions.size() <= 300 &&
+        data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 100 &&
+        (data.accountNumber.size() > 0 || data.paymentUrl.size() > 0) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidDawahCard(data) {
+      return data.status is string && data.status in ['draft', 'published'] &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 50 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+        data.arabicText is string && data.arabicText.size() >= 1 && data.arabicText.size() <= 600 &&
+        data.sourceRef is string && data.sourceRef.size() >= 1 && data.sourceRef.size() <= 120 &&
+        data.themeId is string && data.themeId in ['emerald', 'gold', 'midnight', 'amber'] &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidCoAdminRecord(data) {
+      return data.email is string && data.email.size() >= 5 && data.email.size() <= 120 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+        data.role is string && data.role == 'admin' &&
+        data.addedBy is string && data.addedBy.size() >= 1 && data.addedBy.size() <= 120 &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidPrayerAdherence(code) {
+      return code is string && code in ['NONE', 'QADA', 'ON_TIME', 'CONGREGATION'];
+    }
+
+    function isValidWorshipLog(data, dateKey) {
+      return data.dateKey is string && data.dateKey == dateKey &&
+        data.dateKey.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        isValidPrayerAdherence(data.fajr) &&
+        isValidPrayerAdherence(data.dhuhr) &&
+        isValidPrayerAdherence(data.asr) &&
+        isValidPrayerAdherence(data.maghrib) &&
+        isValidPrayerAdherence(data.isha) &&
+        data.sunnahRawatibCount is int && data.sunnahRawatibCount >= 0 && data.sunnahRawatibCount <= 12 &&
+        data.duhaDone is bool &&
+        data.witrDone is bool &&
+        data.fastingType is string && data.fastingType in ['NONE', 'MON_THU', 'WHITE_DAYS', 'ARAFAT_ASHURA', 'VOLUNTARY'] &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidKhatmahCircle(data) {
+      return data.title is string && data.title.size() >= 2 && data.title.size() <= 120 &&
+        data.inviteCode is string && data.inviteCode.size() == 6 &&
+        data.inviteCode.matches('^[A-Z0-9]{6}$') &&
+        data.creatorUid is string && data.creatorUid.size() >= 1 && data.creatorUid.size() <= 128 &&
+        data.creatorName is string && data.creatorName.size() >= 1 && data.creatorName.size() <= 60 &&
+        isBoundedStringList(data.memberUids, 60) &&
+        data.creatorUid in data.memberUids &&
+        data.juzAssignments is map && data.juzAssignments.size() <= 30 &&
+        data.completedCount is int && data.completedCount >= 0 && data.completedCount <= 30 &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidFeedbackTicket(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 80 &&
+        data.userEmail is string && data.userEmail.size() <= 120 &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 40 &&
+        data.message is string && data.message.size() >= 5 && data.message.size() <= 1500 &&
+        data.status is string && data.status in ['NEW', 'IN_REVIEW', 'RESOLVED'] &&
+        data.adminReply is string && data.adminReply.size() <= 1500 &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidAdminBroadcast(data) {
+      return data.title is string && data.title.size() >= 2 && data.title.size() <= 140 &&
+        data.body is string && data.body.size() >= 5 && data.body.size() <= 1200 &&
+        data.seasonTag is string && data.seasonTag.size() >= 1 && data.seasonTag.size() <= 40 &&
+        data.published is bool &&
+        data.createdBy is string && data.createdBy.size() <= 120 &&
+        data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidReleaseNotesConfig(data) {
+      return data.versionName is string && data.versionName.size() >= 1 && data.versionName.size() <= 30 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        isBoundedStringList(data.highlights, 12) &&
+        data.published is bool &&
+        data.updatedBy is string && data.updatedBy.size() <= 120 &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
     // ==================== Collection Rules ====================
 
-    // Admins registry (managed out-of-band; clients can only check their own status)
+    // Admins registry (clients can check only their own UID; strictly owner-admin manages co-admins)
     match /admins/{adminId} {
-      allow get: if isOwner(adminId) && isValidId(adminId);
-      allow list, create, update, delete: if false;
+      allow get: if (isOwner(adminId) || isOwnerAdmin()) && isValidId(adminId);
+      allow list: if isOwnerAdmin();
+
+      allow create: if isOwnerAdmin() &&
+        isValidId(adminId) &&
+        incoming().keys().hasAll([
+          'email', 'displayName', 'role', 'addedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'email', 'displayName', 'role', 'addedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidCoAdminRecord(incoming());
+
+      allow update: if isOwnerAdmin() &&
+        isValidId(adminId) &&
+        isValidCoAdminRecord(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'email', 'displayName', 'role', 'addedBy', 'updatedAt'
+        ]);
+
+      allow delete: if isOwnerAdmin() && isValidId(adminId);
     }
 
     // Per-user cloud sync snapshot (/users/{userId})
@@ -165,14 +346,45 @@ service cloud.firestore {
 
         allow delete: if isOwner(userId) && isValidId(userId) && isValidId(reflectionId);
       }
+
+      // Personal daily worship & voluntary fasting logs (/users/{userId}/worship_logs/{dateKey})
+      match /worship_logs/{dateKey} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(dateKey);
+        allow list: if isOwner(userId) && isValidId(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(dateKey) &&
+          incoming().keys().hasAll([
+            'dateKey', 'fajr', 'dhuhr', 'asr', 'maghrib', 'isha',
+            'sunnahRawatibCount', 'duhaDone', 'witrDone', 'fastingType', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'dateKey', 'fajr', 'dhuhr', 'asr', 'maghrib', 'isha',
+            'sunnahRawatibCount', 'duhaDone', 'witrDone', 'fastingType', 'updatedAt'
+          ]) &&
+          isValidWorshipLog(incoming(), dateKey);
+
+        allow update: if isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(dateKey) &&
+          isValidWorshipLog(incoming(), dateKey) &&
+          incoming().dateKey == existing().dateKey &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'dateKey', 'fajr', 'dhuhr', 'asr', 'maghrib', 'isha',
+            'sunnahRawatibCount', 'duhaDone', 'witrDone', 'fastingType', 'updatedAt'
+          ]);
+
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(dateKey);
+      }
     }
 
     // Curated sustainable Islamic Library updates (/library_updates/{updateId})
     match /library_updates/{updateId} {
-      allow get: if isSignedIn() && isValidId(updateId) && existing().status == 'published';
-      allow list: if isSignedIn() && existing().status == 'published';
+      allow get: if isSignedIn() && isValidId(updateId) && (existing().status == 'published' || isAdmin());
+      allow list: if isSignedIn() && (existing().status == 'published' || isAdmin());
 
-      allow create: if isSignedIn() &&
+      allow create: if isAdmin() &&
         isValidId(updateId) &&
         incoming().keys().hasAll([
           'status', 'category', 'title', 'summary', 'body',
@@ -182,20 +394,252 @@ service cloud.firestore {
           'status', 'category', 'title', 'summary', 'body',
           'dalil', 'sourceRef', 'createdAt', 'updatedAt'
         ]) &&
-        isValidLibraryUpdateEntry(incoming()) &&
-        isAdmin();
+        isValidLibraryUpdateEntry(incoming());
 
-      allow update: if isSignedIn() &&
+      allow update: if isAdmin() &&
         isValidId(updateId) &&
         isValidLibraryUpdateEntry(incoming()) &&
         incoming().createdAt == existing().createdAt &&
         incoming().diff(existing()).affectedKeys().hasOnly([
           'status', 'category', 'title', 'summary', 'body',
           'dalil', 'sourceRef', 'updatedAt'
-        ]) &&
-        isAdmin();
+        ]);
 
-      allow delete: if isSignedIn() && isValidId(updateId) && isAdmin();
+      allow delete: if isAdmin() && isValidId(updateId);
+    }
+
+    // Global Remote App Configuration (/app_config/global, /app_config/support, /app_config/release_notes)
+    match /app_config/{configId} {
+      allow get: if isSignedIn() && configId in ['global', 'support', 'release_notes'];
+      allow list: if false;
+
+      allow create, update: if isAdmin() && (
+        (configId == 'global' &&
+          incoming().keys().hasAll([
+            'announcementActive', 'announcementTitle', 'announcementBody',
+            'announcementBadge', 'announcementLinkUrl', 'maintenanceNotice',
+            'enableQuizGame', 'enableHifzStudio', 'enableZakatSeasons',
+            'enableCardStudio', 'minRecommendedVersion', 'updatedBy', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'announcementActive', 'announcementTitle', 'announcementBody',
+            'announcementBadge', 'announcementLinkUrl', 'maintenanceNotice',
+            'dailyWisdomMessage', 'enableQuizGame', 'enableHifzStudio',
+            'enableZakatSeasons', 'enableCardStudio', 'enableMosqueFinder',
+            'enableSupportPage', 'minRecommendedVersion', 'updatedBy', 'updatedAt'
+          ]) &&
+          isValidAppConfig(incoming())) ||
+        (configId == 'support' &&
+          incoming().keys().hasAll([
+            'enabled', 'headline', 'message', 'transparencyNote',
+            'contactEmail', 'updatedBy', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'enabled', 'headline', 'message', 'transparencyNote',
+            'contactEmail', 'updatedBy', 'updatedAt'
+          ]) &&
+          isValidSupportConfig(incoming())) ||
+        (configId == 'release_notes' &&
+          incoming().keys().hasAll([
+            'versionName', 'title', 'highlights', 'published', 'updatedBy', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'versionName', 'title', 'highlights', 'published', 'updatedBy', 'updatedAt'
+          ]) &&
+          isValidReleaseNotesConfig(incoming()))
+      );
+
+      allow delete: if false;
+    }
+
+    // Admin-managed Remote Islamic Quiz Questions (/quiz_questions/{questionId})
+    match /quiz_questions/{questionId} {
+      allow get: if isSignedIn() && isValidId(questionId) && (existing().status == 'published' || isAdmin());
+      allow list: if isSignedIn() && (existing().status == 'published' || isAdmin());
+
+      allow create: if isAdmin() &&
+        isValidId(questionId) &&
+        incoming().keys().hasAll([
+          'status', 'category', 'difficulty', 'question',
+          'options', 'correctIndex', 'dalilExplanation', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'status', 'category', 'difficulty', 'question',
+          'options', 'correctIndex', 'dalilExplanation', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidRemoteQuizQuestion(incoming());
+
+      allow update: if isAdmin() &&
+        isValidId(questionId) &&
+        isValidRemoteQuizQuestion(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'category', 'difficulty', 'question',
+          'options', 'correctIndex', 'dalilExplanation', 'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidId(questionId);
+    }
+
+    // Admin-managed Voluntary Support & Donation Channels (/support_methods/{methodId})
+    match /support_methods/{methodId} {
+      allow get: if isSignedIn() && isValidId(methodId) && (existing().status == 'published' || isAdmin());
+      allow list: if isSignedIn() && (existing().status == 'published' || isAdmin());
+
+      allow create: if isAdmin() &&
+        isValidId(methodId) &&
+        incoming().keys().hasAll([
+          'status', 'title', 'methodType', 'accountHolder', 'accountNumber',
+          'paymentUrl', 'instructions', 'sortOrder', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'status', 'title', 'methodType', 'accountHolder', 'accountNumber',
+          'paymentUrl', 'instructions', 'sortOrder', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidSupportMethod(incoming());
+
+      allow update: if isAdmin() &&
+        isValidId(methodId) &&
+        isValidSupportMethod(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'title', 'methodType', 'accountHolder', 'accountNumber',
+          'paymentUrl', 'instructions', 'sortOrder', 'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidId(methodId);
+    }
+
+    // Admin-managed Cloud Dawah Cards (/dawah_cards/{cardId})
+    match /dawah_cards/{cardId} {
+      allow get: if isSignedIn() && isValidId(cardId) && (existing().status == 'published' || isAdmin());
+      allow list: if isSignedIn() && (existing().status == 'published' || isAdmin());
+
+      allow create: if isAdmin() &&
+        isValidId(cardId) &&
+        incoming().keys().hasAll([
+          'status', 'category', 'title', 'arabicText',
+          'sourceRef', 'themeId', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'status', 'category', 'title', 'arabicText',
+          'sourceRef', 'themeId', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidDawahCard(incoming());
+
+      allow update: if isAdmin() &&
+        isValidId(cardId) &&
+        isValidDawahCard(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'category', 'title', 'arabicText',
+          'sourceRef', 'themeId', 'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidId(cardId);
+    }
+
+    // Group & Family Khatmah Circles (/khatmah_circles/{circleId})
+    match /khatmah_circles/{circleId} {
+      // Signed-in users can look up circles by inviteCode or observe circles they belong to
+      allow get: if isSignedIn() && isValidId(circleId);
+      allow list: if isSignedIn();
+
+      allow create: if isSignedIn() &&
+        isValidId(circleId) &&
+        incoming().creatorUid == request.auth.uid &&
+        incoming().keys().hasAll([
+          'title', 'inviteCode', 'creatorUid', 'creatorName',
+          'memberUids', 'juzAssignments', 'completedCount', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'title', 'inviteCode', 'creatorUid', 'creatorName',
+          'memberUids', 'juzAssignments', 'completedCount', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidKhatmahCircle(incoming());
+
+      allow update: if isSignedIn() &&
+        isValidId(circleId) &&
+        isValidKhatmahCircle(incoming()) &&
+        request.auth.uid in incoming().memberUids &&
+        incoming().creatorUid == existing().creatorUid &&
+        incoming().inviteCode == existing().inviteCode &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().title == existing().title &&
+        incoming().creatorName == existing().creatorName &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'memberUids', 'juzAssignments', 'completedCount', 'updatedAt'
+        ]);
+
+      allow delete: if isSignedIn() && isValidId(circleId) &&
+        (existing().creatorUid == request.auth.uid || isAdmin());
+    }
+
+    // User Feedback & Content Correction Tickets (/feedback_tickets/{ticketId})
+    match /feedback_tickets/{ticketId} {
+      allow get: if isSignedIn() && isValidId(ticketId) &&
+        (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() &&
+        (existing().userId == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn() &&
+        isValidId(ticketId) &&
+        incoming().userId == request.auth.uid &&
+        incoming().status == 'NEW' &&
+        incoming().adminReply == '' &&
+        incoming().keys().hasAll([
+          'userId', 'userName', 'userEmail', 'category', 'message',
+          'status', 'adminReply', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'userName', 'userEmail', 'category', 'message',
+          'status', 'adminReply', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidFeedbackTicket(incoming());
+
+      allow update: if isAdmin() &&
+        isValidId(ticketId) &&
+        isValidFeedbackTicket(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().userName == existing().userName &&
+        incoming().userEmail == existing().userEmail &&
+        incoming().category == existing().category &&
+        incoming().message == existing().message &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'adminReply', 'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidId(ticketId);
+    }
+
+    // Cloud Seasonal & Urgent Admin Broadcasts (/admin_broadcasts/{broadcastId})
+    match /admin_broadcasts/{broadcastId} {
+      allow get: if isSignedIn() && isValidId(broadcastId) &&
+        (existing().published == true || isAdmin());
+      allow list: if isSignedIn() &&
+        (existing().published == true || isAdmin());
+
+      allow create: if isAdmin() &&
+        isValidId(broadcastId) &&
+        incoming().keys().hasAll([
+          'title', 'body', 'seasonTag', 'published', 'createdBy', 'createdAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'title', 'body', 'seasonTag', 'published', 'createdBy', 'createdAt'
+        ]) &&
+        isValidAdminBroadcast(incoming());
+
+      allow update: if isAdmin() &&
+        isValidId(broadcastId) &&
+        isValidAdminBroadcast(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'body', 'seasonTag', 'published'
+        ]);
+
+      allow delete: if isAdmin() && isValidId(broadcastId);
     }
   }
 }

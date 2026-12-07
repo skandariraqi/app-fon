@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -184,6 +185,7 @@ fun SurahReaderScreen(
     var showJumpDialog by remember { mutableStateOf(false) }
     var showBookmarksDialog by remember { mutableStateOf(false) }
     var showRecitersSheet by remember { mutableStateOf(false) }
+    var showSleepTimerDialog by remember { mutableStateOf(false) }
     var isImmersiveMode by remember { mutableStateOf(false) }
     var repeatCountMode by remember { mutableIntStateOf(1) } // 1x, 3x, 7x, 99 (infinite)
     var isPageZoomed by remember { mutableStateOf(false) }
@@ -208,6 +210,18 @@ fun SurahReaderScreen(
         isPageZoomed = false
         if (!isScrubbingPage) {
             scrubPageValue = currentPageNumber.toFloat()
+        }
+    }
+
+    // Auto-follow recited Ayah across Mushaf pages seamlessly
+    LaunchedEffect(audioState.currentSurah?.id, audioState.activeAyahNumber, audioState.isPlaying) {
+        val activeS = audioState.currentSurah
+        if (activeS != null && audioState.isPlaying && audioState.activeAyahNumber > 0 && !isScrubbingPage) {
+            val targetPage = QuranData.getApproxPageForAyah(activeS.id, audioState.activeAyahNumber)
+            val targetIdx = (targetPage - 1).coerceIn(0, 603)
+            if (pagerState.currentPage != targetIdx) {
+                pagerState.animateScrollToPage(targetIdx)
+            }
         }
     }
 
@@ -322,10 +336,18 @@ fun SurahReaderScreen(
                 )
             )
             if (audioState.currentSurah != null) {
+                val speedSteps = listOf(0.75f, 1.0f, 1.25f)
                 MushafActiveAudioBanner(
                     audioState = audioState,
                     repeatMode = repeatCountMode,
                     onTogglePlayPause = { audioController.togglePlayPause() },
+                    onPreviousAyah = { audioController.previousAyah() },
+                    onNextAyah = { audioController.nextAyah() },
+                    onCycleSpeed = {
+                        val idx = speedSteps.indexOfFirst { kotlin.math.abs(it - audioState.playbackSpeed) < 0.05f }
+                        audioController.setPlaybackSpeed(speedSteps[(idx + 1) % speedSteps.size])
+                    },
+                    onOpenSleepTimer = { showSleepTimerDialog = true },
                     onStop = { audioController.stop() },
                     onOpenReciters = { showRecitersSheet = true }
                 )
@@ -568,11 +590,13 @@ fun SurahReaderScreen(
                                 .clickable {
                                     repeatCountMode = when (repeatCountMode) {
                                         1 -> 3
-                                        3 -> 7
+                                        3 -> 5
+                                        5 -> 7
                                         7 -> 99
                                         else -> 1
                                     }
-                                    val modeLabel = if (repeatCountMode == 99) "تكرار مستمر" else "$repeatCountMode مرات"
+                                    audioController.setAyahRepeatCount(repeatCountMode)
+                                    val modeLabel = if (repeatCountMode == 99) "تكرار مستمر للآية" else "تكرار كل آية $repeatCountMode مرات"
                                     Toast.makeText(context, "تم تفعيل تكرار التحفيظ: $modeLabel", Toast.LENGTH_SHORT).show()
                                 }
                         ) {
@@ -839,15 +863,16 @@ fun SurahReaderScreen(
                                         }
                                     }
                                 } else {
-                                    // 📝 Text & Tafseer Mode with synchronized Ayah audio highlighting
+                                    // 📝 Text & Tafseer Mode with synchronized exact Ayah audio highlighting & auto-scroll
                                     MushafTextLayout(
                                         pageData = pageData,
                                         pageNumber = pageNumber,
                                         currentPalette = currentPalette,
                                         fontSizeSp = fontSizeSp,
-                                        activeAudioSurahId = if (audioState.isPlaying) audioState.currentSurah?.id else null,
-                                        activeAudioAyahNumber = if (audioState.isPlaying) audioState.activeAyahNumber else 0,
-                                        onAyahClick = { s, a -> selectedAyahForDetails = s to a }
+                                        activeAudioSurahId = if (audioState.isPlaying || audioState.isBuffering || audioState.activeAyahNumber > 0) audioState.currentSurah?.id else null,
+                                        activeAudioAyahNumber = if (audioState.currentSurah != null) audioState.activeAyahNumber else 0,
+                                        onAyahClick = { s, a -> selectedAyahForDetails = s to a },
+                                        onPlayFromAyah = { s, a -> audioController.seekToAyah(s, a.number) }
                                     )
                                 }
 
@@ -929,6 +954,78 @@ fun SurahReaderScreen(
                         }
                     }
                 }
+                }
+
+                // Live Highlighted Active-Ayah Verse Overlay in Medina Mushaf Page Mode
+                val recitedSurah = audioState.currentSurah
+                val recitedAyahObj = remember(recitedSurah?.id, audioState.activeAyahNumber) {
+                    if (recitedSurah != null && audioState.activeAyahNumber > 0) {
+                        QuranData.getAyatForSurah(recitedSurah.id).find { it.number == audioState.activeAyahNumber }
+                    } else null
+                }
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = settings.mushafViewMode == "mushaf_page" && recitedSurah != null && recitedAyahObj != null && !isScrubbingPage,
+                    enter = fadeIn(),
+                    exit = fadeOut(),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                ) {
+                    if (recitedSurah != null && recitedAyahObj != null) {
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = currentPalette.pageBackground.copy(alpha = 0.96f),
+                            shadowElevation = 8.dp,
+                            border = androidx.compose.foundation.BorderStroke(1.8.dp, IslamicGoldPrimary),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { selectedAyahForDetails = recitedSurah to recitedAyahObj }
+                                .testTag("mushaf_live_ayah_overlay")
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Surface(
+                                        color = IslamicGreenPrimary.copy(alpha = 0.14f),
+                                        shape = RoundedCornerShape(8.dp)
+                                    ) {
+                                        Text(
+                                            text = "♫ الآية ${recitedAyahObj.number} • سورة ${recitedSurah.nameArabic}",
+                                            fontSize = 10.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = IslamicGreenPrimary,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                    Text(
+                                        text = "اضغط للتفسير",
+                                        fontSize = 10.sp,
+                                        color = IslamicGoldDark,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = "${recitedAyahObj.text} ﴿${recitedAyahObj.number}﴾",
+                                    fontFamily = AmiriFontFamily,
+                                    fontSize = 17.sp,
+                                    lineHeight = 27.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = currentPalette.textColor,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 3,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        }
+                    }
                 }
 
                 // Floating exit-immersive pill when bars are hidden
@@ -1063,41 +1160,75 @@ fun SurahReaderScreen(
         )
     }
 
-    // 80 Reciters Selection Modal Sheet
+    // 80 Reciters Selection Modal Sheet with Ayah-Sync filter
     if (showRecitersSheet) {
         var reciterSearchQuery by remember { mutableStateOf("") }
-        val filteredReciters = remember(reciterSearchQuery) {
-            if (reciterSearchQuery.isBlank()) QuranData.reciters
-            else QuranData.reciters.filter { it.name.contains(reciterSearchQuery.trim()) }
+        var onlyAyahSync by remember { mutableStateOf(false) }
+        val filteredReciters = remember(reciterSearchQuery, onlyAyahSync) {
+            QuranData.reciters.filter { r ->
+                val matchesQuery = reciterSearchQuery.isBlank() || r.name.contains(reciterSearchQuery.trim())
+                val matchesSync = !onlyAyahSync || r.supportsAyahSync
+                matchesQuery && matchesSync
+            }
         }
 
         AlertDialog(
             onDismissRequest = { showRecitersSheet = false },
             title = {
-                Text("اختر قارئ القرآن الكريم (80 قارئاً)", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                Text("اختر قارئ القرآن الكريم (${QuranData.reciters.size} قارئاً)", fontWeight = FontWeight.Bold, fontSize = 17.sp)
             },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = reciterSearchQuery,
                         onValueChange = { reciterSearchQuery = it },
                         modifier = Modifier.fillMaxWidth(),
-                        placeholder = { Text("ابحث عن القارئ (مثل: السديس، الكردي، الحصري)...", fontSize = 12.sp) },
+                        placeholder = { Text("ابحث عن القارئ (مثل: العفاسي، الحصري، السديس)...", fontSize = 12.sp) },
                         leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp)
                     )
 
-                    LazyColumn(modifier = Modifier.heightIn(max = 350.dp)) {
-                        items(filteredReciters) { reciter ->
+                    FilterChip(
+                        selected = onlyAyahSync,
+                        onClick = { onlyAyahSync = !onlyAyahSync },
+                        label = { Text("قراء المزامنة الدقيقة آية بآية فقط", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold) },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Filled.AutoAwesome,
+                                contentDescription = null,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
+                    )
+
+                    LazyColumn(modifier = Modifier.heightIn(max = 330.dp)) {
+                        items(filteredReciters, key = { it.id }) { reciter ->
                             val isSelected = reciter.id == audioState.currentReciter.id
                             ListItem(
                                 headlineContent = {
-                                    Text(
-                                        text = reciter.name,
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                        color = if (isSelected) IslamicGreenPrimary else MaterialTheme.colorScheme.onSurface
-                                    )
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text(
+                                            text = reciter.name,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                            color = if (isSelected) IslamicGreenPrimary else MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.weight(1f, fill = false)
+                                        )
+                                        if (reciter.supportsAyahSync) {
+                                            Surface(
+                                                color = IslamicGoldLight,
+                                                shape = RoundedCornerShape(6.dp)
+                                            ) {
+                                                Text(
+                                                    text = "آية بآية",
+                                                    fontSize = 9.5.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = IslamicGoldDark,
+                                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                                )
+                                            }
+                                        }
+                                    }
                                 },
                                 supportingContent = {
                                     Text(reciter.description, fontSize = 11.sp)
@@ -1210,19 +1341,113 @@ fun SurahReaderScreen(
                                         Text(text = tafseer.ibnKathir, fontSize = 13.sp, lineHeight = 21.sp)
                                     }
                                     3 -> {
-                                        Text(text = "معاني مفردات الآية وأسباب النزول:", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = IslamicGoldPrimary)
-                                        Spacer(modifier = Modifier.height(4.dp))
-                                        if (tafseer.gharibWords.isNotEmpty()) {
+                                        val lexiconMatches = remember(surahObj.id, ayah.text) {
+                                            QuranLexiconData.findLexiconMatchesForAyah(surahObj.id, ayah.text)
+                                        }
+                                        val asbabList = remember(surahObj.id, ayah.number) {
+                                            QuranLexiconData.findAsbabNuzul(surahObj.id, ayah.number)
+                                        }
+                                        var focusedWord by remember(surahObj.id, ayah.number) {
+                                            mutableStateOf(lexiconMatches.firstOrNull())
+                                        }
+
+                                        Text(
+                                            text = "معجم غريب الآية والإعراب الميسّر:",
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 12.5.sp,
+                                            color = IslamicGoldPrimary
+                                        )
+                                        Spacer(modifier = Modifier.height(6.dp))
+
+                                        if (lexiconMatches.isNotEmpty()) {
+                                            LazyRow(
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                items(lexiconMatches) { entry ->
+                                                    val isSel = focusedWord?.normalizedMatch == entry.normalizedMatch
+                                                    FilterChip(
+                                                        selected = isSel,
+                                                        onClick = { focusedWord = entry },
+                                                        label = {
+                                                            Text(
+                                                                text = entry.word,
+                                                                fontFamily = AmiriFontFamily,
+                                                                fontSize = 14.sp,
+                                                                fontWeight = FontWeight.Bold
+                                                            )
+                                                        }
+                                                    )
+                                                }
+                                            }
+                                            focusedWord?.let { fw ->
+                                                Spacer(modifier = Modifier.height(6.dp))
+                                                Surface(
+                                                    color = IslamicGreenLight.copy(alpha = 0.55f),
+                                                    shape = RoundedCornerShape(10.dp),
+                                                    modifier = Modifier.fillMaxWidth()
+                                                ) {
+                                                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                        Text(
+                                                            text = "«${fw.word}»",
+                                                            fontFamily = AmiriFontFamily,
+                                                            fontWeight = FontWeight.Bold,
+                                                            fontSize = 16.sp,
+                                                            color = IslamicGreenPrimary
+                                                        )
+                                                        Text(
+                                                            text = "المعنى: ${fw.meaning}",
+                                                            fontSize = 12.5.sp,
+                                                            lineHeight = 19.sp
+                                                        )
+                                                        Text(
+                                                            text = "فائدة نحوية: ${fw.grammarNote}",
+                                                            fontSize = 11.5.sp,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        } else if (tafseer.gharibWords.isNotEmpty()) {
                                             tafseer.gharibWords.forEach { (word, meaning) ->
                                                 Text(text = "• $word: $meaning", fontSize = 13.sp, fontWeight = FontWeight.Medium)
                                             }
                                         } else {
-                                            Text(text = "كلمات الآية واضحة المعاني بحمد الله.", fontSize = 12.sp)
+                                            Text(text = "ألفاظ هذه الآية ميسّرة المعنى وواضحة الدلالة بحمد الله.", fontSize = 12.sp)
                                         }
-                                        if (tafseer.asbabNuzul != null) {
+
+                                        if (asbabList.isNotEmpty() || tafseer.asbabNuzul != null) {
+                                            Spacer(modifier = Modifier.height(8.dp))
+                                            HorizontalDivider()
                                             Spacer(modifier = Modifier.height(6.dp))
-                                            Text(text = "أسباب النزول والفضائل:", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = IslamicGreenPrimary)
-                                            Text(text = tafseer.asbabNuzul, fontSize = 12.sp)
+                                            Text(
+                                                text = "أسباب النزول والفضائل الموثّقة:",
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 12.5.sp,
+                                                color = IslamicGreenPrimary
+                                            )
+                                            asbabList.forEach { sabab ->
+                                                Spacer(modifier = Modifier.height(4.dp))
+                                                Text(
+                                                    text = sabab.occasionTitle,
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 12.sp,
+                                                    color = IslamicGoldDark
+                                                )
+                                                Text(
+                                                    text = sabab.occasionText,
+                                                    fontSize = 12.sp,
+                                                    lineHeight = 19.sp
+                                                )
+                                                Text(
+                                                    text = "المصدر: ${sabab.source}",
+                                                    fontSize = 10.5.sp,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                            if (asbabList.isEmpty() && tafseer.asbabNuzul != null) {
+                                                Text(text = tafseer.asbabNuzul, fontSize = 12.sp, lineHeight = 19.sp)
+                                            }
                                         }
                                     }
                                 }
@@ -1344,6 +1569,25 @@ fun SurahReaderScreen(
             }
         )
     }
+
+    if (showSleepTimerDialog) {
+        QuranSleepTimerDialog(
+            audioState = audioState,
+            onSelectMinutes = { mins ->
+                audioController.setSleepTimerMinutes(mins)
+                bookmarkMessage = "تم ضبط مؤقت النوم على $mins دقيقة 🌙"
+            },
+            onSelectEndOfSurah = {
+                audioController.setSleepTimerEndOfSurah()
+                bookmarkMessage = "ستتوقف التلاوة تلقائياً عند نهاية السورة 🌙"
+            },
+            onCancelTimer = {
+                audioController.cancelSleepTimer()
+                bookmarkMessage = "تم إلغاء مؤقت النوم"
+            },
+            onDismiss = { showSleepTimerDialog = false }
+        )
+    }
 }
 
 @Composable
@@ -1354,13 +1598,46 @@ fun MushafTextLayout(
     fontSizeSp: Int,
     activeAudioSurahId: Int? = null,
     activeAudioAyahNumber: Int = 0,
-    onAyahClick: (Surah, Ayah) -> Unit
+    onAyahClick: (Surah, Ayah) -> Unit,
+    onPlayFromAyah: ((Surah, Ayah) -> Unit)? = null
 ) {
+    val listState = rememberLazyListState()
+
+    // Build flat item index map so we can auto-scroll smoothly right to the active recited Ayah
+    val flatItems = remember(pageData) {
+        buildList<Any> {
+            pageData.surahs.forEach { surahOnPage ->
+                if (surahOnPage.isStartingOnThisPage) {
+                    add("HEADER_${surahOnPage.surah.id}")
+                    if (surahOnPage.surah.id != 1 && surahOnPage.surah.id != 9) {
+                        add("BISMILLAH_${surahOnPage.surah.id}")
+                    }
+                }
+                surahOnPage.ayat.forEach { ayah ->
+                    add(surahOnPage.surah to ayah)
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(activeAudioSurahId, activeAudioAyahNumber, pageNumber) {
+        if (activeAudioSurahId != null && activeAudioAyahNumber > 0) {
+            val targetIdx = flatItems.indexOfFirst { entry ->
+                entry is Pair<*, *> &&
+                    (entry.first as? Surah)?.id == activeAudioSurahId &&
+                    (entry.second as? Ayah)?.number == activeAudioAyahNumber
+            }
+            if (targetIdx >= 0) {
+                listState.animateScrollToItem((targetIdx - 1).coerceAtLeast(0))
+            }
+        }
+    }
+
     Column(
         modifier = Modifier.fillMaxSize(),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // Page Header: Right: Surah | Center: Hizb | Left: Juz (padded away from bookmark ribbon)
+        // Page Header: Right: Surah | Center: Hizb | Left: Juz
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1391,54 +1668,55 @@ fun MushafTextLayout(
             )
         }
 
-        Divider(color = currentPalette.innerLineColor, thickness = 1.dp)
+        HorizontalDivider(color = currentPalette.innerLineColor, thickness = 1.dp)
         Spacer(modifier = Modifier.height(6.dp))
 
-        // Scrollable content for the page
+        // Scrollable item-per-Ayah content with exact smooth auto-scroll & golden halo highlight
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            pageData.surahs.forEach { surahOnPage ->
-                val s = surahOnPage.surah
-
-                // If Surah starts on this page: Surah Header Medallion + Bismillah
-                if (surahOnPage.isStartingOnThisPage) {
-                    item {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 4.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(currentPalette.headerBannerBg)
-                                .border(2.dp, currentPalette.frameColor, RoundedCornerShape(14.dp))
-                                .padding(vertical = 6.dp, horizontal = 12.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(
-                                    text = "❖ سُورَةُ ${s.nameArabic} ❖",
-                                    fontFamily = AmiriFontFamily,
-                                    fontSize = 19.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = currentPalette.headerBannerText
-                                )
-                                Text(
-                                    text = "${s.revelationType} • آيَاتُهَا ${s.ayahCount}",
-                                    fontFamily = AmiriFontFamily,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = currentPalette.headerBannerText.copy(alpha = 0.85f)
-                                )
+            items(flatItems.size) { idx ->
+                when (val entry = flatItems[idx]) {
+                    is String -> {
+                        if (entry.startsWith("HEADER_")) {
+                            val sId = entry.removePrefix("HEADER_").toIntOrNull()
+                            val s = pageData.surahs.find { it.surah.id == sId }?.surah
+                            if (s != null) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 4.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(currentPalette.headerBannerBg)
+                                        .border(2.dp, currentPalette.frameColor, RoundedCornerShape(14.dp))
+                                        .padding(vertical = 6.dp, horizontal = 12.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Text(
+                                            text = "❖ سُورَةُ ${s.nameArabic} ❖",
+                                            fontFamily = AmiriFontFamily,
+                                            fontSize = 19.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = currentPalette.headerBannerText
+                                        )
+                                        Text(
+                                            text = "${s.revelationType} • آيَاتُهَا ${s.ayahCount}",
+                                            fontFamily = AmiriFontFamily,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = currentPalette.headerBannerText.copy(alpha = 0.85f)
+                                        )
+                                    }
+                                }
                             }
-                        }
-                    }
-
-                    // Bismillah (Skip for Al-Fatihah where it is Ayah 1, and At-Tawbah where there is no Bismillah)
-                    if (s.id != 1 && s.id != 9) {
-                        item {
+                        } else if (entry.startsWith("BISMILLAH_")) {
                             Text(
                                 text = "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ",
                                 fontFamily = AmiriFontFamily,
@@ -1450,57 +1728,75 @@ fun MushafTextLayout(
                             )
                         }
                     }
-                }
 
-                // Page Ayat with synchronized active-Ayah highlighting
-                item {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 6.dp),
-                        verticalArrangement = Arrangement.spacedBy(3.dp)
-                    ) {
-                        surahOnPage.ayat.forEach { ayah ->
-                            val isActiveAyah = activeAudioSurahId == s.id && activeAudioAyahNumber == ayah.number
-                            Box(
+                    is Pair<*, *> -> {
+                        val s = entry.first as? Surah ?: return@items
+                        val ayah = entry.second as? Ayah ?: return@items
+                        val isActiveAyah = activeAudioSurahId == s.id && activeAudioAyahNumber == ayah.number
+
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (isActiveAyah) IslamicGoldPrimary.copy(alpha = 0.22f) else Color.Transparent,
+                            border = if (isActiveAyah) androidx.compose.foundation.BorderStroke(1.5.dp, IslamicGoldPrimary) else null,
+                            shadowElevation = if (isActiveAyah) 3.dp else 0.dp,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onAyahClick(s, ayah) }
+                                .testTag("mushaf_ayah_${s.id}_${ayah.number}")
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(
-                                        if (isActiveAyah) IslamicGoldPrimary.copy(alpha = 0.18f)
-                                        else Color.Transparent
-                                    )
-                                    .then(
-                                        if (isActiveAyah) {
-                                            Modifier.border(
-                                                1.dp,
-                                                IslamicGoldPrimary.copy(alpha = 0.7f),
-                                                RoundedCornerShape(10.dp)
-                                            )
-                                        } else Modifier
-                                    )
-                                    .clickable { onAyahClick(s, ayah) }
-                                    .padding(horizontal = 6.dp, vertical = 3.dp)
+                                    .padding(horizontal = 8.dp, vertical = 6.dp)
                             ) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                                    Text(
-                                        text = "${ayah.text} ﴿${ayah.number}﴾",
-                                        fontFamily = AmiriFontFamily,
-                                        fontSize = fontSizeSp.sp,
-                                        lineHeight = (fontSizeSp * 1.65).sp,
-                                        fontWeight = if (isActiveAyah) FontWeight.Bold else FontWeight.Normal,
-                                        color = if (isActiveAyah) IslamicGreenPrimary else currentPalette.textColor,
-                                        textAlign = TextAlign.Center,
-                                        modifier = Modifier.fillMaxWidth()
-                                    )
-                                    if (isActiveAyah) {
-                                        Text(
-                                            text = "♫ جاري التلاوة",
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = IslamicGoldDark
-                                        )
+                                Text(
+                                    text = "${ayah.text} ﴿${ayah.number}﴾",
+                                    fontFamily = AmiriFontFamily,
+                                    fontSize = fontSizeSp.sp,
+                                    lineHeight = (fontSizeSp * 1.65).sp,
+                                    fontWeight = if (isActiveAyah) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (isActiveAyah) {
+                                        if (currentPalette.id == "night") Color(0xFFFDE68A) else IslamicGreenPrimary
+                                    } else {
+                                        currentPalette.textColor
+                                    },
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+
+                                if (isActiveAyah) {
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Surface(
+                                            color = IslamicGreenPrimary,
+                                            shape = RoundedCornerShape(20.dp)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Icon(
+                                                    Icons.Filled.GraphicEq,
+                                                    contentDescription = null,
+                                                    tint = Color(0xFFFDE68A),
+                                                    modifier = Modifier.size(13.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(4.dp))
+                                                Text(
+                                                    text = "جاري تلاوة الآية ${ayah.number}",
+                                                    fontSize = 10.5.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = Color.White
+                                                )
+                                            }
+                                        }
                                     }
+                                } else if (onPlayFromAyah != null) {
+                                    // Subtle tap hint bar only when user taps Ayah details; keep page visually serene
                                 }
                             }
                         }
@@ -1510,7 +1806,7 @@ fun MushafTextLayout(
         }
 
         Spacer(modifier = Modifier.height(4.dp))
-        Divider(color = currentPalette.innerLineColor, thickness = 1.dp)
+        HorizontalDivider(color = currentPalette.innerLineColor, thickness = 1.dp)
 
         // Page Footer
         Box(

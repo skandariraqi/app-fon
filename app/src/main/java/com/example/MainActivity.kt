@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -44,13 +45,18 @@ import com.example.service.LocationHelper
 import com.example.service.NotificationHelper
 import com.example.service.PrayerReminderScheduler
 import com.example.service.QuranAudioController
+import com.example.service.SadafAdminRepository
+import com.example.service.SadafRemoteConfigStore
 import com.example.service.UserPreferencesRepository
 import com.example.service.attemptAutoSignIn
+import com.example.service.safeAuthStateFlow
+import com.example.service.safeFirebaseAuthOrNull
 import com.example.ui.components.MainDestination
 import com.example.ui.screens.*
 import com.example.ui.theme.IslamicGreenPrimary
 import com.example.ui.theme.MyApplicationTheme
 import com.example.widget.SadafPrayerWidgetProvider
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -71,6 +77,28 @@ class MainActivity : ComponentActivity() {
                 "light" -> false
                 "dark" -> true
                 else -> isSystemInDarkTheme()
+            }
+
+            DisposableEffect(isDarkTheme) {
+                enableEdgeToEdge(
+                    statusBarStyle = if (isDarkTheme) {
+                        SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                    } else {
+                        SystemBarStyle.light(
+                            android.graphics.Color.TRANSPARENT,
+                            android.graphics.Color.TRANSPARENT
+                        )
+                    },
+                    navigationBarStyle = if (isDarkTheme) {
+                        SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                    } else {
+                        SystemBarStyle.light(
+                            android.graphics.Color.TRANSPARENT,
+                            android.graphics.Color.TRANSPARENT
+                        )
+                    }
+                )
+                onDispose {}
             }
 
             MyApplicationTheme(
@@ -111,8 +139,80 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
     var isHifzStudioOpen by remember { mutableStateOf(false) }
     var isZakatSeasonsOpen by remember { mutableStateOf(false) }
     var isSpiritualWirdOpen by remember { mutableStateOf(false) }
+    var isAdminConsoleOpen by remember { mutableStateOf(false) }
+    var adminInitialTab by remember { mutableIntStateOf(0) }
+    var isSupportSadafOpen by remember { mutableStateOf(false) }
+    var isWorshipTrackerOpen by remember { mutableStateOf(false) }
+    var isKhatmahCirclesOpen by remember { mutableStateOf(false) }
+    var isLearningPathsOpen by remember { mutableStateOf(false) }
+    var isHajjMirasOpen by remember { mutableStateOf(false) }
+    var activeWhatsNewDialog by remember { mutableStateOf<com.example.service.ReleaseNotesConfig?>(null) }
     var showDawnSplash by remember { mutableStateOf(true) }
     var adhkarCategory by remember { mutableStateOf(AdhkarCategory.MORNING) }
+
+    val authUser by remember(context) { safeAuthStateFlow(context) }
+        .collectAsState(initial = safeFirebaseAuthOrNull(context)?.currentUser)
+
+    LaunchedEffect(authUser?.uid) {
+        if (authUser == null || safeFirebaseAuthOrNull(context) == null) {
+            SadafRemoteConfigStore.reset()
+        } else {
+            val adminRepo = runCatching { SadafAdminRepository(context.applicationContext) }.getOrNull()
+            if (adminRepo != null) {
+                launch {
+                    adminRepo.observeAppConfig().collect { config ->
+                        SadafRemoteConfigStore.updateAppConfig(config)
+                    }
+                }
+                launch {
+                    adminRepo.observePublishedRemoteQuizQuestions().collect { remoteQuestions ->
+                        SadafRemoteConfigStore.updateRemoteQuizQuestions(remoteQuestions)
+                    }
+                }
+                launch {
+                    adminRepo.observeSupportConfig().collect { supportCfg ->
+                        SadafRemoteConfigStore.updateSupportConfig(supportCfg)
+                    }
+                }
+                launch {
+                    adminRepo.observePublishedSupportMethods().collect { methods ->
+                        SadafRemoteConfigStore.updateSupportMethods(methods)
+                    }
+                }
+                launch {
+                    adminRepo.observePublishedDawahCards().collect { cards ->
+                        SadafRemoteConfigStore.updateRemoteDawahCards(cards)
+                    }
+                }
+            }
+            val communityRepo = runCatching { com.example.service.SadafCommunityRepository(context.applicationContext) }.getOrNull()
+            if (communityRepo != null) {
+                launch {
+                    communityRepo.observePublishedBroadcasts().collect { broadcasts ->
+                        val newest = broadcasts.firstOrNull() ?: return@collect
+                        val seenId = userPrefs.settings.value.lastSeenBroadcastId
+                        if (newest.id.isNotBlank() && newest.id != seenId) {
+                            NotificationHelper.showBroadcastNotification(
+                                context = context.applicationContext,
+                                notificationId = 5500 + (newest.id.hashCode() and 0xFF),
+                                title = "🕌 ${newest.title}",
+                                message = newest.body
+                            )
+                            userPrefs.markBroadcastSeen(newest.id)
+                        }
+                    }
+                }
+                launch {
+                    communityRepo.observeReleaseNotes().collect { notes ->
+                        val seenVersion = userPrefs.settings.value.lastSeenReleaseVersion
+                        if (notes.published && notes.versionName.isNotBlank() && notes.versionName != seenVersion && notes.highlights.isNotEmpty()) {
+                            activeWhatsNewDialog = notes
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     // Request POST_NOTIFICATIONS on Android 13+
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -162,7 +262,13 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
         isTadabburJournalOpen ||
         isHifzStudioOpen ||
         isZakatSeasonsOpen ||
-        isSpiritualWirdOpen
+        isSpiritualWirdOpen ||
+        isAdminConsoleOpen ||
+        isSupportSadafOpen ||
+        isWorshipTrackerOpen ||
+        isKhatmahCirclesOpen ||
+        isLearningPathsOpen ||
+        isHajjMirasOpen
 
     // Comprehensive BackHandler logic
     BackHandler(enabled = isAnySubScreenOpen || currentDestination != MainDestination.HOME) {
@@ -175,6 +281,12 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
                 isCardCreatorOpen = false
                 cardCreatorPrefill = null
             }
+            isAdminConsoleOpen -> isAdminConsoleOpen = false
+            isSupportSadafOpen -> isSupportSadafOpen = false
+            isWorshipTrackerOpen -> isWorshipTrackerOpen = false
+            isKhatmahCirclesOpen -> isKhatmahCirclesOpen = false
+            isLearningPathsOpen -> isLearningPathsOpen = false
+            isHajjMirasOpen -> isHajjMirasOpen = false
             isHifzStudioOpen -> isHifzStudioOpen = false
             isZakatSeasonsOpen -> isZakatSeasonsOpen = false
             isSpiritualWirdOpen -> isSpiritualWirdOpen = false
@@ -357,6 +469,69 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
                     )
                 }
 
+                // Hidden Sadaf Admin Management Console (restricted to verified admins)
+                isAdminConsoleOpen -> {
+                    SadafAdminScreen(
+                        initialTab = adminInitialTab,
+                        onBack = { isAdminConsoleOpen = false }
+                    )
+                }
+
+                // Voluntary Support & Donation Screen for «سَدْف»
+                isSupportSadafOpen -> {
+                    SupportSadafScreen(
+                        onOpenSettingsForSignIn = {
+                            isSupportSadafOpen = false
+                            currentDestination = MainDestination.SETTINGS
+                        },
+                        onOpenAdminSupportManager = {
+                            isSupportSadafOpen = false
+                            adminInitialTab = 5
+                            isAdminConsoleOpen = true
+                        },
+                        onBack = { isSupportSadafOpen = false }
+                    )
+                }
+
+                // Daily Worship & Voluntary Fasting Tracker
+                isWorshipTrackerOpen -> {
+                    WorshipTrackerScreen(
+                        onBack = { isWorshipTrackerOpen = false }
+                    )
+                }
+
+                // Multi-User Group & Family Khatmah Circles
+                isKhatmahCirclesOpen -> {
+                    KhatmahCirclesScreen(
+                        onOpenJuzPage = { pageNum ->
+                            val surah = com.example.data.QuranData.getSurahForPage(pageNum)
+                            isKhatmahCirclesOpen = false
+                            activePageForReading = pageNum
+                            activeSurahForReading = surah.id
+                        },
+                        onOpenCloudAccount = {
+                            isKhatmahCirclesOpen = false
+                            currentDestination = MainDestination.SETTINGS
+                        },
+                        onBack = { isKhatmahCirclesOpen = false }
+                    )
+                }
+
+                // Structured Islamic Learning Paths with Completion Certificates
+                isLearningPathsOpen -> {
+                    LearningPathsScreen(
+                        userPrefs = userPrefs,
+                        onBack = { isLearningPathsOpen = false }
+                    )
+                }
+
+                // Interactive Hajj & Umrah Manasik Guide + Miras Inheritance Calculator
+                isHajjMirasOpen -> {
+                    HajjAndMirasScreen(
+                        onBack = { isHajjMirasOpen = false }
+                    )
+                }
+
                 // Main destinations
                 else -> {
                     when (currentDestination) {
@@ -376,6 +551,11 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
                                 onOpenHifzStudio = { isHifzStudioOpen = true },
                                 onOpenZakatSeasons = { isZakatSeasonsOpen = true },
                                 onOpenSpiritualWird = { isSpiritualWirdOpen = true },
+                                onOpenSupportSadaf = { isSupportSadafOpen = true },
+                                onOpenWorshipTracker = { isWorshipTrackerOpen = true },
+                                onOpenKhatmahCircles = { isKhatmahCirclesOpen = true },
+                                onOpenLearningPaths = { isLearningPathsOpen = true },
+                                onOpenHajjMiras = { isHajjMirasOpen = true },
                                 onOpenSurah = { surahId ->
                                     activePageForReading = null
                                     activeSurahForReading = surahId
@@ -428,6 +608,11 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
                             SettingsScreen(
                                 userPrefs = userPrefs,
                                 onOpenOfflineDownloads = { isOfflineDownloadsOpen = true },
+                                onOpenSupportSadaf = { isSupportSadafOpen = true },
+                                onOpenAdminConsole = {
+                                    adminInitialTab = 0
+                                    isAdminConsoleOpen = true
+                                },
                                 onBack = { currentDestination = MainDestination.HOME }
                             )
                         }
@@ -443,6 +628,40 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
         exit = fadeOut()
     ) {
         SadafDawnSplashOverlay(onDismiss = { showDawnSplash = false })
+    }
+
+    // What's New Release Notes Dialog (auto-shown once per published version)
+    activeWhatsNewDialog?.let { notes ->
+        AlertDialog(
+            onDismissRequest = {
+                userPrefs.markReleaseVersionSeen(notes.versionName)
+                activeWhatsNewDialog = null
+            },
+            title = {
+                Column {
+                    Text(notes.title.ifBlank { "ما الجديد في تطبيق سَدْف" }, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                    Text("الإصدار ${notes.versionName}", fontSize = 12.sp, color = IslamicGreenPrimary, fontWeight = FontWeight.SemiBold)
+                }
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    notes.highlights.forEach { bullet ->
+                        Text("• $bullet", fontSize = 13.5.sp, lineHeight = 20.sp)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        userPrefs.markReleaseVersionSeen(notes.versionName)
+                        activeWhatsNewDialog = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = IslamicGreenPrimary)
+                ) {
+                    Text("رائع، ابدأ التصفح", fontWeight = FontWeight.Bold)
+                }
+            }
+        )
     }
     }
 }

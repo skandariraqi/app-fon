@@ -31,7 +31,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.*
+import com.example.service.SadafRemoteConfigStore
 import com.example.ui.theme.AmiriFontFamily
+import com.example.ui.theme.IslamicGoldDark
+import com.example.ui.theme.IslamicGoldLight
 import com.example.ui.theme.IslamicGoldPrimary
 import com.example.ui.theme.IslamicGreenLight
 import com.example.ui.theme.IslamicGreenPrimary
@@ -256,6 +259,8 @@ fun DawahCardsTab(
     onOpenCardCreator: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    val remoteCards by SadafRemoteConfigStore.remoteDawahCards.collectAsState()
+    val combinedCards = remember(remoteCards) { remoteCards + DawahCardsData.cards }
 
     fun copyCard(card: DawahCard) {
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -302,7 +307,7 @@ fun DawahCardsTab(
             )
         }
 
-        items(DawahCardsData.cards) { card ->
+        items(combinedCards) { card ->
             val bgBrush = when (card.bgTheme) {
                 "emerald" -> Brush.linearGradient(listOf(Color(0xFF0F5132), Color(0xFF198754)))
                 "gold" -> Brush.linearGradient(listOf(Color(0xFFB45309), Color(0xFFD97706)))
@@ -575,7 +580,7 @@ fun NamesOfAllahTab() {
 
                     Spacer(modifier = Modifier.height(8.dp))
                     Surface(
-                        color = Color(0xFFFEF3C7),
+                        color = IslamicGoldLight,
                         shape = RoundedCornerShape(8.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -583,7 +588,7 @@ fun NamesOfAllahTab() {
                             text = item.quranProof,
                             fontFamily = AmiriFontFamily,
                             fontSize = 14.sp,
-                            color = Color(0xFF92400E),
+                            color = IslamicGoldDark,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                         )

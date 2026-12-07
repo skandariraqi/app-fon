@@ -227,7 +227,7 @@ object SeerahAndTazkiyahData {
             ),
             sourceRef = "صحيح البخاري (3572–3639) • دلائل النبوة للبيهقي"
         )
-    )
+    ) + LibrarySeerahProphetsExpansion.extraSeerahStages
 
     val tazkiyahChapters: List<TazkiyahChapter> = listOf(
         TazkiyahChapter(
@@ -308,7 +308,7 @@ object SeerahAndTazkiyahData {
                 "تواضع للضعفاء وأقبل النصيحة والحق ممن جاء به دون أنفة."
             )
         )
-    )
+    ) + LibrarySeerahProphetsExpansion.extraTazkiyahChapters
 
     val quizQuestions: List<LibraryQuizQuestion> = listOf(
         LibraryQuizQuestion(

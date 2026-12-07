@@ -103,5 +103,5 @@ object DawahCardsData {
             reference = "متفق عليه",
             bgTheme = "gold"
         )
-    )
+    ) + LibraryBiographiesAndBookletsExpansion.extraDawahCards
 }

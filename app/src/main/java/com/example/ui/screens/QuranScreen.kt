@@ -31,9 +31,13 @@ import com.example.service.MemorizeStatus
 import com.example.service.QuranAudioController
 import com.example.service.UserPreferencesRepository
 import com.example.ui.theme.AmiriFontFamily
+import com.example.ui.theme.IslamicGoldDark
+import com.example.ui.theme.IslamicGoldLight
 import com.example.ui.theme.IslamicGoldPrimary
 import com.example.ui.theme.IslamicGreenLight
 import com.example.ui.theme.IslamicGreenPrimary
+import com.example.ui.theme.SadafErrorContainer
+import com.example.ui.theme.SadafOnErrorContainer
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -386,12 +390,12 @@ fun QuranReadingTab(
                                 Text("بداية من سورة ${juz.startSurah}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
-                        Surface(color = Color(0xFFFEF3C7), shape = RoundedCornerShape(8.dp)) {
+                        Surface(color = IslamicGoldLight, shape = RoundedCornerShape(8.dp)) {
                             Text(
                                 text = "صفحة ${juz.startPage}",
                                 fontSize = 11.5.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFF92400E),
+                                color = IslamicGoldDark,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                             )
                         }
@@ -482,14 +486,14 @@ fun SurahListItem(
             Spacer(modifier = Modifier.width(8.dp))
 
             Surface(
-                color = if (surah.revelationType == "مكية") IslamicGreenLight else Color(0xFFFEF3C7),
+                color = if (surah.revelationType == "مكية") IslamicGreenLight else IslamicGoldLight,
                 shape = RoundedCornerShape(8.dp)
             ) {
                 Text(
                     text = "صفحة ${surah.page}",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (surah.revelationType == "مكية") IslamicGreenPrimary else IslamicGoldPrimary,
+                    color = if (surah.revelationType == "مكية") IslamicGreenPrimary else IslamicGoldDark,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                 )
             }
@@ -573,6 +577,7 @@ fun QuranAudioTab(
             }
 
             // Active Player Bar
+            var showSleepTimerDialog by remember { mutableStateOf(false) }
             audioState.currentSurah?.let { activeSurah ->
                 Spacer(modifier = Modifier.height(10.dp))
                 Card(
@@ -586,11 +591,42 @@ fun QuranAudioTab(
                             .padding(18.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Text(
-                            text = "جاري الاستماع الآن",
-                            fontSize = 12.sp,
-                            color = Color(0xFFA7F3D0)
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "جاري الاستماع الآن",
+                                fontSize = 12.sp,
+                                color = Color(0xFFA7F3D0)
+                            )
+                            Surface(
+                                color = if (audioState.hasActiveSleepTimer) IslamicGoldPrimary.copy(alpha = 0.35f) else Color.White.copy(alpha = 0.16f),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier
+                                    .clickable { showSleepTimerDialog = true }
+                                    .testTag("quran_tab_sleep_timer_btn")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(Icons.Filled.Bedtime, contentDescription = "مؤقت النوم", tint = Color(0xFFFDE68A), modifier = Modifier.size(14.dp))
+                                    Text(
+                                        text = when {
+                                            audioState.sleepTimerRemainingSec > 0 -> QuranAudioController.formatSleepTimer(audioState.sleepTimerRemainingSec)
+                                            audioState.sleepTimerStopAfterSurah -> "نهاية السورة"
+                                            else -> "مؤقت النوم"
+                                        },
+                                        color = Color(0xFFFDE68A),
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = "سورة ${activeSurah.nameArabic}",
@@ -697,6 +733,15 @@ fun QuranAudioTab(
                         }
                     }
                 }
+            }
+            if (showSleepTimerDialog) {
+                QuranSleepTimerDialog(
+                    audioState = audioState,
+                    onSelectMinutes = { audioController.setSleepTimerMinutes(it) },
+                    onSelectEndOfSurah = { audioController.setSleepTimerEndOfSurah() },
+                    onCancelTimer = { audioController.cancelSleepTimer() },
+                    onDismiss = { showSleepTimerDialog = false }
+                )
             }
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -1069,8 +1114,8 @@ fun QuranMemorizationTab(
                         colors = ButtonDefaults.outlinedButtonColors(
                             containerColor = when (status) {
                                 MemorizeStatus.MEMORIZED -> IslamicGreenLight
-                                MemorizeStatus.MEMORIZING -> Color(0xFFFEF3C7)
-                                MemorizeStatus.NEEDS_REVIEW -> Color(0xFFFEE2E2)
+                                MemorizeStatus.MEMORIZING -> IslamicGoldLight
+                                MemorizeStatus.NEEDS_REVIEW -> SadafErrorContainer
                                 else -> MaterialTheme.colorScheme.surface
                             }
                         )
@@ -1081,8 +1126,8 @@ fun QuranMemorizationTab(
                             fontWeight = FontWeight.Bold,
                             color = when (status) {
                                 MemorizeStatus.MEMORIZED -> IslamicGreenPrimary
-                                MemorizeStatus.MEMORIZING -> IslamicGoldPrimary
-                                MemorizeStatus.NEEDS_REVIEW -> Color(0xFFDC2626)
+                                MemorizeStatus.MEMORIZING -> IslamicGoldDark
+                                MemorizeStatus.NEEDS_REVIEW -> SadafOnErrorContainer
                                 else -> MaterialTheme.colorScheme.onSurfaceVariant
                             }
                         )

@@ -157,51 +157,125 @@ class ExampleUnitTest {
 
   @Test
   fun testComprehensiveIslamicLibraryAndSearch() {
-    // 1. Tawheed & Aqeedah (5 categories including Three Principles, Four Rules, Ten Nullifiers)
+    // 1. Tawheed & Aqeedah (5 categories, 28 sections, 20 Q&As)
     assertEquals(5, com.example.data.AqeedahData.categories.size)
-    assertTrue(com.example.data.AqeedahData.sections.size >= 18)
-    assertTrue(com.example.data.AqeedahData.questionsAndAnswers.size >= 12)
+    assertTrue(com.example.data.AqeedahData.sections.size >= 28)
+    assertEquals(
+      com.example.data.AqeedahData.sections.size,
+      com.example.data.AqeedahData.sections.map { it.id }.toSet().size
+    )
+    assertTrue(com.example.data.AqeedahData.questionsAndAnswers.size >= 20)
     assertTrue(com.example.data.AqeedahData.sections.all { it.quranProof.isNotBlank() && it.points.isNotEmpty() })
     assertTrue(com.example.data.AqeedahData.sections.any { it.id == "usul_thalathah" })
     assertTrue(com.example.data.AqeedahData.sections.any { it.id == "nawaqid_islam_ten" })
+    assertTrue(com.example.data.AqeedahData.sections.any { it.id == "usul_sittah" })
 
-    // 2. Fiqh Encyclopedia (6 books, 34 chapters)
+    // 2. Fiqh Encyclopedia (6 books, 48 chapters)
     assertEquals(6, com.example.data.FiqhData.books.size)
-    assertTrue(com.example.data.FiqhData.topics.size >= 34)
+    assertTrue(com.example.data.FiqhData.topics.size >= 48)
+    assertEquals(
+      com.example.data.FiqhData.topics.size,
+      com.example.data.FiqhData.topics.map { it.id }.toSet().size
+    )
     assertTrue(com.example.data.FiqhData.topics.all { it.dalil.isNotBlank() && it.keyPoints.isNotEmpty() })
 
-    // 3. Hadith & Terminology (All 42 Nawawi Hadiths + Riyad + Sahihayn + Qudsi + Terminology)
+    // 3. Hadith & Terminology (All 42 Nawawi + 20 Riyad + 20 Bukhari + 14 Qudsi + 12 Terminology + 20 Sunnahs)
     assertEquals(42, com.example.data.HadithData.nawawiHadiths.size)
     assertEquals(42, com.example.data.HadithData.nawawiHadiths.map { it.id }.toSet().size)
-    assertTrue(com.example.data.HadithData.riyadSalihinHadiths.size >= 10)
-    assertTrue(com.example.data.HadithData.bukhariHadiths.size >= 10)
-    assertTrue(com.example.data.HadithData.qudsiHadiths.size >= 8)
-    assertTrue(com.example.data.HadithData.terminologyLessons.size >= 6)
-    assertTrue(com.example.data.HadithData.dailySunnahs.size >= 10)
+    assertTrue(com.example.data.HadithData.riyadSalihinHadiths.size >= 20)
+    assertEquals(
+      com.example.data.HadithData.riyadSalihinHadiths.size,
+      com.example.data.HadithData.riyadSalihinHadiths.map { it.id }.toSet().size
+    )
+    assertTrue(com.example.data.HadithData.bukhariHadiths.size >= 20)
+    assertEquals(
+      com.example.data.HadithData.bukhariHadiths.size,
+      com.example.data.HadithData.bukhariHadiths.map { it.id }.toSet().size
+    )
+    assertTrue(com.example.data.HadithData.qudsiHadiths.size >= 14)
+    assertEquals(
+      com.example.data.HadithData.qudsiHadiths.size,
+      com.example.data.HadithData.qudsiHadiths.map { it.id }.toSet().size
+    )
+    assertTrue(com.example.data.HadithData.terminologyLessons.size >= 12)
+    assertEquals(
+      com.example.data.HadithData.terminologyLessons.size,
+      com.example.data.HadithData.terminologyLessons.map { it.id }.toSet().size
+    )
+    assertTrue(com.example.data.HadithData.dailySunnahs.size >= 20)
+    assertEquals(
+      com.example.data.HadithData.dailySunnahs.size,
+      com.example.data.HadithData.dailySunnahs.map { it.id }.toSet().size
+    )
 
-    // 4. Tajweed (7 categories + classical verses)
+    // 4. Tajweed (7 categories, 26 rules + classical verses)
     assertEquals(7, com.example.data.TajweedData.categories.size)
-    assertTrue(com.example.data.TajweedData.rules.size >= 15)
+    assertTrue(com.example.data.TajweedData.rules.size >= 26)
+    assertEquals(
+      com.example.data.TajweedData.rules.size,
+      com.example.data.TajweedData.rules.map { it.id }.toSet().size
+    )
     assertTrue(com.example.data.TajweedData.rules.all { it.poemVerse.isNotBlank() && it.examples.isNotEmpty() })
 
-    // 5. Quran Sciences, Usul al-Fiqh & Contemporary Fatwas
-    assertTrue(com.example.data.QuranSciencesData.quranSciences.size >= 9)
-    assertTrue(com.example.data.QuranSciencesData.usulLessons.size >= 6)
-    assertTrue(com.example.data.QuranSciencesData.contemporaryFatwas.size >= 9)
+    // 5. Quran Sciences (17), Usul al-Fiqh (12) & Contemporary Fatwas (19)
+    assertTrue(com.example.data.QuranSciencesData.quranSciences.size >= 17)
+    assertEquals(
+      com.example.data.QuranSciencesData.quranSciences.size,
+      com.example.data.QuranSciencesData.quranSciences.map { it.id }.toSet().size
+    )
+    assertTrue(com.example.data.QuranSciencesData.usulLessons.size >= 12)
+    assertEquals(
+      com.example.data.QuranSciencesData.usulLessons.size,
+      com.example.data.QuranSciencesData.usulLessons.map { it.id }.toSet().size
+    )
+    assertTrue(com.example.data.QuranSciencesData.contemporaryFatwas.size >= 19)
+    assertEquals(
+      com.example.data.QuranSciencesData.contemporaryFatwas.size,
+      com.example.data.QuranSciencesData.contemporaryFatwas.map { it.id }.toSet().size
+    )
 
-    // 6. Seerah (14 stages), Tazkiyah, Booklets, Quiz (36 questions)
-    assertEquals(14, com.example.data.SeerahAndTazkiyahData.seerahStages.size)
-    assertEquals(6, com.example.data.SeerahAndTazkiyahData.tazkiyahChapters.size)
-    assertEquals(7, com.example.data.BookletsData.booklets.size)
-    assertTrue(com.example.data.SeerahAndTazkiyahData.quizQuestions.size >= 36)
+    // 6. Seerah (20 stages), Tazkiyah (12), Booklets (13), Dawah Cards (22), Quiz (104 questions)
+    assertTrue(com.example.data.SeerahAndTazkiyahData.seerahStages.size >= 20)
+    assertEquals(
+      com.example.data.SeerahAndTazkiyahData.seerahStages.size,
+      com.example.data.SeerahAndTazkiyahData.seerahStages.map { it.id }.toSet().size
+    )
+    assertTrue(com.example.data.SeerahAndTazkiyahData.tazkiyahChapters.size >= 12)
+    assertEquals(
+      com.example.data.SeerahAndTazkiyahData.tazkiyahChapters.size,
+      com.example.data.SeerahAndTazkiyahData.tazkiyahChapters.map { it.id }.toSet().size
+    )
+    assertTrue(com.example.data.BookletsData.booklets.size >= 13)
+    assertEquals(
+      com.example.data.BookletsData.booklets.size,
+      com.example.data.BookletsData.booklets.map { it.id }.toSet().size
+    )
+    assertTrue(com.example.data.DawahCardsData.cards.size >= 22)
+    assertEquals(
+      com.example.data.DawahCardsData.cards.size,
+      com.example.data.DawahCardsData.cards.map { it.id }.toSet().size
+    )
+    assertTrue(com.example.data.SeerahAndTazkiyahData.quizQuestions.size >= 104)
     assertTrue(com.example.data.SeerahAndTazkiyahData.quizQuestions.all {
       it.correctIndex in it.options.indices && it.dalilExplanation.isNotBlank()
     })
 
-    // 7. Prophets, Quranic Nations & Companions/Tabiin Biographies
-    assertEquals(14, com.example.data.ProphetsAndNationsData.prophetStories.size)
-    assertEquals(7, com.example.data.ProphetsAndNationsData.nationStories.size)
-    assertEquals(20, com.example.data.CompanionsAndSalafData.biographies.size)
+    // 7. Prophets (20), Quranic Nations (13) & Companions/Tabiin Biographies (34)
+    assertTrue(com.example.data.ProphetsAndNationsData.prophetStories.size >= 20)
+    assertEquals(
+      com.example.data.ProphetsAndNationsData.prophetStories.size,
+      com.example.data.ProphetsAndNationsData.prophetStories.map { it.id }.toSet().size
+    )
+    assertTrue(com.example.data.ProphetsAndNationsData.nationStories.size >= 13)
+    assertEquals(
+      com.example.data.ProphetsAndNationsData.nationStories.size,
+      com.example.data.ProphetsAndNationsData.nationStories.map { it.id }.toSet().size
+    )
+    assertTrue(com.example.data.CompanionsAndSalafData.biographies.size >= 34)
+    assertEquals(
+      com.example.data.CompanionsAndSalafData.biographies.size,
+      com.example.data.CompanionsAndSalafData.biographies.map { it.id }.toSet().size
+    )
     assertEquals(3, com.example.data.CompanionsAndSalafData.groups.size)
     assertTrue(com.example.data.ProphetsAndNationsData.prophetStories.all { it.quranProof.isNotBlank() && it.lessons.isNotEmpty() })
     assertTrue(com.example.data.CompanionsAndSalafData.biographies.all { it.virtueProof.isNotBlank() && it.keyLessons.isNotEmpty() })
@@ -213,19 +287,21 @@ class ExampleUnitTest {
     assertTrue("Global search should match Prophet Ibrahim", prophetHits.any { it.id.startsWith("prophet_") })
     val companionHits = com.example.ui.screens.searchEntireLibrary("أبو بكر")
     assertTrue("Global search should match Abu Bakr biography", companionHits.any { it.id.startsWith("bio_") })
+    val aiFatwaHits = com.example.ui.screens.searchEntireLibrary("الذكاء الاصطناعي")
+    assertTrue("Global search should match new AI contemporary fatwa", aiFatwaHits.any { it.id.startsWith("fatwa_") })
     val saved = com.example.ui.screens.resolveSavedLibraryItems(
       setOf(
-        "aq_${com.example.data.AqeedahData.sections.first().id}",
-        "fiqh_${com.example.data.FiqhData.topics.first().id}",
+        "aq_${com.example.data.AqeedahData.sections.last().id}",
+        "fiqh_${com.example.data.FiqhData.topics.last().id}",
         "hadith_${com.example.data.HadithData.nawawiHadiths.last().id}",
-        "taj_${com.example.data.TajweedData.rules.first().id}",
-        "seerah_${com.example.data.SeerahAndTazkiyahData.seerahStages.first().id}",
-        "qs_${com.example.data.QuranSciencesData.quranSciences.first().id}",
-        "usul_${com.example.data.QuranSciencesData.usulLessons.first().id}",
-        "fatwa_${com.example.data.QuranSciencesData.contemporaryFatwas.first().id}",
-        "prophet_${com.example.data.ProphetsAndNationsData.prophetStories.first().id}",
-        "nation_${com.example.data.ProphetsAndNationsData.nationStories.first().id}",
-        "bio_${com.example.data.CompanionsAndSalafData.biographies.first().id}"
+        "taj_${com.example.data.TajweedData.rules.last().id}",
+        "seerah_${com.example.data.SeerahAndTazkiyahData.seerahStages.last().id}",
+        "qs_${com.example.data.QuranSciencesData.quranSciences.last().id}",
+        "usul_${com.example.data.QuranSciencesData.usulLessons.last().id}",
+        "fatwa_${com.example.data.QuranSciencesData.contemporaryFatwas.last().id}",
+        "prophet_${com.example.data.ProphetsAndNationsData.prophetStories.last().id}",
+        "nation_${com.example.data.ProphetsAndNationsData.nationStories.last().id}",
+        "bio_${com.example.data.CompanionsAndSalafData.biographies.last().id}"
       )
     )
     assertEquals(11, saved.size)
@@ -432,5 +508,289 @@ class ExampleUnitTest {
       "Upcoming seasons must be sorted ascending by daysRemaining",
       summary.upcomingMajorSeasons.zipWithNext().all { (a, b) -> a.daysRemaining <= b.daysRemaining }
     )
+  }
+
+  @Test
+  fun testSadafAdminConfigAndRemoteQuizBank() {
+    // 1. Owner admin email recognition (case-insensitive & trimmed)
+    assertTrue(com.example.service.SadafAdminRepository.isOwnerAdminEmail("skandar.Iraqi@gmail.com"))
+    assertTrue(com.example.service.SadafAdminRepository.isOwnerAdminEmail("  SKANDAR.IRAQI@GMAIL.COM  "))
+    assertFalse(com.example.service.SadafAdminRepository.isOwnerAdminEmail("other.user@gmail.com"))
+    assertFalse(com.example.service.SadafAdminRepository.isOwnerAdminEmail(null))
+
+    // 2. RemoteQuizQuestion -> LibraryQuizQuestion conversion & validation
+    val validRemote = com.example.service.RemoteQuizQuestion(
+      id = "q_101",
+      status = "published",
+      category = "الفقه الميسر",
+      difficulty = "سهل",
+      question = "كم عدد أركان الإسلام؟",
+      options = listOf("ثلاثة", "أربعة", "خمسة", "ستة"),
+      correctIndex = 2L,
+      dalilExplanation = "بني الإسلام على خمس (متفق عليه)"
+    )
+    val converted = validRemote.toLibraryQuizQuestion(10_000)
+    assertNotNull(converted)
+    assertEquals("remote_q_101", converted!!.id)
+    assertEquals("الفقه الميسر", converted.science)
+    assertEquals(2, converted.correctIndex)
+
+    val invalidRemote = com.example.service.RemoteQuizQuestion(
+      id = "q_bad",
+      question = "سؤال ناقص الخيارات",
+      options = listOf("خيار واحد فقط")
+    )
+    assertNull(invalidRemote.toLibraryQuizQuestion(10_001))
+
+    // 3. SadafRemoteConfigStore reactive updates & reset
+    com.example.service.SadafRemoteConfigStore.reset()
+    val customConfig = com.example.service.SadafAppConfig(
+      announcementActive = true,
+      announcementTitle = "رمضان مبارك",
+      enableHifzStudio = false
+    )
+    com.example.service.SadafRemoteConfigStore.updateAppConfig(customConfig)
+    com.example.service.SadafRemoteConfigStore.updateRemoteQuizQuestions(listOf(validRemote, invalidRemote))
+    assertTrue(com.example.service.SadafRemoteConfigStore.appConfig.value.announcementActive)
+    assertEquals("رمضان مبارك", com.example.service.SadafRemoteConfigStore.appConfig.value.announcementTitle)
+    assertFalse(com.example.service.SadafRemoteConfigStore.appConfig.value.enableHifzStudio)
+    assertEquals(1, com.example.service.SadafRemoteConfigStore.remoteQuizQuestions.value.size)
+
+    com.example.service.SadafRemoteConfigStore.reset()
+    assertFalse(com.example.service.SadafRemoteConfigStore.appConfig.value.announcementActive)
+    assertTrue(com.example.service.SadafRemoteConfigStore.appConfig.value.enableHifzStudio)
+    assertTrue(com.example.service.SadafRemoteConfigStore.remoteQuizQuestions.value.isEmpty())
+  }
+
+  @Test
+  fun testSadafSupportMethodsAndHttpsSanitization() {
+    // 1. Strict HTTPS URL sanitization
+    assertEquals(
+      "https://paypal.me/sadafapp",
+      com.example.service.SadafAdminRepository.sanitizeHttpsUrl("  https://paypal.me/sadafapp  ")
+    )
+    assertEquals(
+      "https://buymeacoffee.com/sadaf",
+      com.example.service.SadafAdminRepository.sanitizeHttpsUrl("HTTPS://buymeacoffee.com/sadaf")
+    )
+    assertNull(com.example.service.SadafAdminRepository.sanitizeHttpsUrl("http://insecure.example.com"))
+    assertNull(com.example.service.SadafAdminRepository.sanitizeHttpsUrl("javascript:alert(1)"))
+    assertNull(com.example.service.SadafAdminRepository.sanitizeHttpsUrl("intent://evil#Intent;end"))
+    assertNull(com.example.service.SadafAdminRepository.sanitizeHttpsUrl("https://has space.com"))
+    assertNull(com.example.service.SadafAdminRepository.sanitizeHttpsUrl(""))
+
+    // 2. SupportMethodEntry safe URL helper & reactive store sorting
+    val second = com.example.service.SupportMethodEntry(
+      id = "sup_2",
+      title = "PayPal",
+      methodType = "link",
+      paymentUrl = "https://paypal.me/sadaf",
+      sortOrder = 2L
+    )
+    val first = com.example.service.SupportMethodEntry(
+      id = "sup_1",
+      title = "زين كاش العراق",
+      methodType = "wallet",
+      accountNumber = "07800000000",
+      paymentUrl = "javascript:void(0)",
+      sortOrder = 1L
+    )
+    assertNotNull(second.safeHttpsUrlOrNull())
+    assertNull(first.safeHttpsUrlOrNull())
+
+    com.example.service.SadafRemoteConfigStore.reset()
+    com.example.service.SadafRemoteConfigStore.updateSupportMethods(listOf(second, first))
+    assertEquals(listOf("sup_1", "sup_2"), com.example.service.SadafRemoteConfigStore.supportMethods.value.map { it.id })
+
+    com.example.service.SadafRemoteConfigStore.updateSupportConfig(
+      com.example.service.SadafSupportConfig(enabled = false, headline = "دعم التطبيق")
+    )
+    assertFalse(com.example.service.SadafRemoteConfigStore.supportConfig.value.enabled)
+
+    com.example.service.SadafRemoteConfigStore.reset()
+    assertTrue(com.example.service.SadafRemoteConfigStore.supportConfig.value.enabled)
+    assertTrue(com.example.service.SadafRemoteConfigStore.supportMethods.value.isEmpty())
+  }
+
+  @Test
+  fun testUpgradedEnginesSuite() {
+    // 1. Library Arabic TTS Uthmani & abbreviation normalizer
+    val normalized = com.example.service.LibraryTtsController.normalizeArabicForSpeech(
+      "قال الإمام (ت 150 هـ) عن النبي ﷺ في قوله ﷻ: ﴿بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ﴾ [الفاتحة: 1] 🕌"
+    )
+    assertTrue("Should expand ﷺ", normalized.contains("صلى الله عليه وسلم"))
+    assertTrue("Should expand ﷻ", normalized.contains("جل جلاله"))
+    assertTrue("Should expand death date", normalized.contains("المتوفى سنة"))
+    assertTrue("Should normalize Uthmani alif wasla", normalized.contains("الله"))
+    assertFalse("Should strip citation brackets", normalized.contains("[الفاتحة: 1]"))
+    assertFalse("Should strip emoji", normalized.contains("🕌"))
+
+    // 2. EveryAyah reciter URL & approximate page lookup
+    val alafasy = com.example.data.QuranData.reciters.first { it.supportsAyahSync }
+    val ayahUrl = alafasy.getAyahAudioUrl(2, 255)
+    assertNotNull(ayahUrl)
+    assertTrue("EveryAyah URL must contain 002255.mp3", ayahUrl!!.endsWith("/002255.mp3"))
+    val kursiPage = com.example.data.QuranData.getApproxPageForAyah(2, 255)
+    assertTrue("Ayat al-Kursi approx page must be within Baqarah range", kursiPage in 2..49)
+
+    // 3. Tasbih Fatimah 33-33-34 chained sequence
+    val stayStage0 = com.example.ui.screens.TasbihSequenceHelper.resolveNextStage(0, 32)
+    assertEquals(Pair(0, false), stayStage0)
+    val advanceToStage1 = com.example.ui.screens.TasbihSequenceHelper.resolveNextStage(0, 33)
+    assertEquals(Pair(1, false), advanceToStage1)
+    val advanceToStage2 = com.example.ui.screens.TasbihSequenceHelper.resolveNextStage(1, 33)
+    assertEquals(Pair(2, false), advanceToStage2)
+    val completeCycle = com.example.ui.screens.TasbihSequenceHelper.resolveNextStage(2, 34)
+    assertEquals(Pair(0, true), completeCycle)
+
+    // 4. Sunnah Night Times (Duha, Midnight, Last Third) & Live Countdown
+    val baghdad = com.example.service.PrayerTimeCalculator.predefinedCities.first { it.id == "baghdad" }
+    val schedule = com.example.service.PrayerTimeCalculator.calculateTimes(baghdad)
+    val sunnahTimes = com.example.service.PrayerTimeCalculator.calculateSunnahNightTimes(schedule)
+    assertTrue(Regex("^\\d{2}:\\d{2}$").matches(sunnahTimes.duhaStartFormatted))
+    assertTrue(Regex("^\\d{2}:\\d{2}$").matches(sunnahTimes.islamicMidnightFormatted))
+    assertTrue(Regex("^\\d{2}:\\d{2}$").matches(sunnahTimes.lastThirdStartFormatted))
+    val countdown = com.example.service.PrayerTimeCalculator.calculateLiveCountdown(schedule)
+    assertTrue(countdown.nextPrayerName.isNotBlank())
+    assertTrue(Regex("^\\d{2}:\\d{2}:\\d{2}$").matches(countdown.clockFormatted))
+    assertTrue(countdown.progressFraction in 0f..1f)
+
+    // 5. Driving ETA helper (Nominatim JSON parser verified in ExampleRobolectricTest)
+    assertTrue(com.example.service.LocationHelper.calculateDrivingMinutes(2500.0) >= 3)
+    assertEquals(1, com.example.service.LocationHelper.calculateDrivingMinutes(200.0))
+
+    // 6. Cloud Dawah card model & reactive store
+    val remoteCard = com.example.service.RemoteDawahCard(
+      id = "card_1",
+      status = "published",
+      category = "قرآن كريم",
+      title = "سكينة",
+      arabicText = "أَلَا بِذِكْرِ اللَّهِ تَطْمَئِنُّ الْقُلُوبُ",
+      sourceRef = "سورة الرعد: 28",
+      themeId = "gold"
+    )
+    com.example.service.SadafRemoteConfigStore.reset()
+    com.example.service.SadafRemoteConfigStore.updateRemoteDawahCards(listOf(remoteCard))
+    assertEquals(1, com.example.service.SadafRemoteConfigStore.remoteDawahCards.value.size)
+    assertEquals("gold", com.example.service.SadafRemoteConfigStore.remoteDawahCards.value.first().bgTheme)
+    com.example.service.SadafRemoteConfigStore.reset()
+    assertTrue(com.example.service.SadafRemoteConfigStore.remoteDawahCards.value.isEmpty())
+  }
+
+  @Test
+  fun testNineNewZeroAiFeatureEngines() {
+    // 1. Miras Calculator Engine: Standard family (Wife 1/8, Mother 1/6, 1 Son & 2 Daughters Ta'seeb)
+    val standardEstate = com.example.service.MirasCalculatorEngine.calculate(
+      com.example.service.MirasInput(
+        netEstateAmount = 240_000.0,
+        deceasedIsMale = true,
+        hasSpouse = true,
+        hasMother = true,
+        sonsCount = 1,
+        daughtersCount = 2
+      )
+    )
+    assertFalse(standardEstate.hasAwl)
+    assertFalse(standardEstate.hasRadd)
+    val totalStandard = standardEstate.shares.sumOf { it.totalAmount }
+    assertEquals(240_000.0, totalStandard, 0.5)
+    assertEquals(30_000.0, standardEstate.shares.first { it.heirLabel.contains("الزوجة") }.totalAmount, 0.5)
+    assertEquals(40_000.0, standardEstate.shares.first { it.heirLabel.contains("الأم") }.totalAmount, 0.5)
+
+    // Miras Awl case: Husband (1/4) + Mother (1/6) + 2 Daughters (2/3) -> 3/12+2/12+8/12 = 13/12 -> Awl!
+    val awlCase = com.example.service.MirasCalculatorEngine.calculate(
+      com.example.service.MirasInput(
+        netEstateAmount = 130_000.0,
+        deceasedIsMale = false,
+        hasSpouse = true,
+        hasMother = true,
+        daughtersCount = 2
+      )
+    )
+    assertTrue("Husband + Mother + 2 Daughters must trigger Awl", awlCase.hasAwl)
+    assertEquals(130_000.0, awlCase.shares.sumOf { it.totalAmount }, 0.5)
+
+    // Miras Radd case: Single Daughter (1/2) + Mother (1/6) -> remainder returned via Radd
+    val raddCase = com.example.service.MirasCalculatorEngine.calculate(
+      com.example.service.MirasInput(
+        netEstateAmount = 100_000.0,
+        deceasedIsMale = true,
+        hasMother = true,
+        daughtersCount = 1
+      )
+    )
+    assertTrue("Mother + 1 Daughter with no Asabah must trigger Radd", raddCase.hasRadd)
+    assertEquals(100_000.0, raddCase.shares.sumOf { it.totalAmount }, 0.5)
+
+    // 2. Gharib al-Quran Lexicon & Asbab al-Nuzul
+    val samadMatches = com.example.data.QuranLexiconData.findLexiconMatchesForAyah(
+      112,
+      "اللَّهُ الصَّمَدُ"
+    )
+    assertTrue("Should detect الصمد in Gharib lexicon", samadMatches.any { it.word.contains("الصَّمَدُ") })
+    val ikhlasSabab = com.example.data.QuranLexiconData.findAsbabNuzul(112, 1)
+    assertTrue("Should have authenticated Asbab al-Nuzul for Surah Al-Ikhlas", ikhlasSabab.isNotEmpty())
+
+    // 3. Structured Islamic Learning Paths
+    val tracks = com.example.data.LearningPathsData.tracks
+    assertEquals(4, tracks.size)
+    assertTrue(tracks.all { t ->
+      t.lessons.isNotEmpty() && t.lessons.all { l ->
+        l.evidence.isNotBlank() && l.checkpoints.isNotEmpty() && l.checkpoints.all { q ->
+          q.correctIndex in q.options.indices
+        }
+      }
+    })
+
+    // 4. Daily Worship Tracker score & weekly summary
+    val fullDay = com.example.service.DailyWorshipLog(
+      dateKey = "2026-12-07",
+      fajr = "CONGREGATION",
+      dhuhr = "CONGREGATION",
+      asr = "CONGREGATION",
+      maghrib = "CONGREGATION",
+      isha = "CONGREGATION",
+      sunnahRawatibCount = 12,
+      duhaDone = true,
+      witrDone = true,
+      fastingType = "MON_THU"
+    )
+    assertEquals(100, fullDay.dailyScorePercent())
+    val summary = com.example.service.WorshipTrackerRepository.computeWeeklySummary(listOf(fullDay))
+    assertEquals(5, summary.totalFardLogged)
+    assertEquals(5, summary.totalCongregation)
+    assertEquals(12, summary.totalRawatibRakats)
+    assertEquals(1, summary.totalFastingDays)
+    assertEquals(1, summary.activeStreakDays)
+
+    // 5. Sleep Timer formatter
+    assertEquals("15:00", com.example.service.QuranAudioController.formatSleepTimer(900))
+    assertEquals("00:05", com.example.service.QuranAudioController.formatSleepTimer(5))
+
+    // 6. Tadabbur Formatted Text Backup
+    val backupText = com.example.service.TadabburExportHelper.buildFormattedTextBackup(
+      listOf(
+        com.example.service.LocalTadabburEntry(
+          id = "t_1",
+          sourceType = "AYAH",
+          referenceTitle = "سورة الإخلاص • الآية 2",
+          surahId = 112,
+          ayahNumber = 2,
+          pageNumber = 604,
+          noteText = "الصمد هو السيد المقصود في جميع الحوائج.",
+          tag = "تدبر",
+          dateFormatted = "2026/12/07"
+        )
+      )
+    )
+    assertTrue(backupText.contains("سورة الإخلاص"))
+    assertTrue(backupText.contains("الصمد"))
+
+    // 7. Khatmah Circle JuzSlotAssignment round-trip & invite code
+    val slot = com.example.service.JuzSlotAssignment("uid_1", "خالد", "COMPLETED")
+    val decodedSlot = com.example.service.JuzSlotAssignment.decode(slot.encode())
+    assertEquals(slot, decodedSlot)
+    val invite = com.example.service.KhatmahCirclesRepository.generateInviteCode()
+    assertTrue("Invite code must be 6 uppercase alphanumerics", Regex("^[A-Z0-9]{6}$").matches(invite))
   }
 }

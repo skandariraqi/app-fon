@@ -24,6 +24,8 @@ import androidx.compose.ui.unit.sp
 import com.example.data.CompanionsAndSalafData
 import com.example.data.ProphetsAndNationsData
 import com.example.ui.theme.AmiriFontFamily
+import com.example.ui.theme.IslamicGoldDark
+import com.example.ui.theme.IslamicGoldLight
 import com.example.ui.theme.IslamicGoldPrimary
 import com.example.ui.theme.IslamicGreenLight
 import com.example.ui.theme.IslamicGreenPrimary
@@ -148,12 +150,12 @@ fun ProphetsAndNationsTab(
                                             modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                                         )
                                     }
-                                    Surface(color = Color(0xFFFEF3C7), shape = RoundedCornerShape(6.dp)) {
+                                    Surface(color = IslamicGoldLight, shape = RoundedCornerShape(6.dp)) {
                                         Text(
                                             text = prophet.nationOrPlace,
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = Color(0xFF92400E),
+                                            color = IslamicGoldDark,
                                             modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                                         )
                                     }
@@ -211,7 +213,7 @@ fun ProphetsAndNationsTab(
                                     )
                                     Spacer(modifier = Modifier.height(10.dp))
                                     Surface(
-                                        color = Color(0xFFFEF3C7),
+                                        color = IslamicGoldLight,
                                         shape = RoundedCornerShape(10.dp),
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
@@ -362,12 +364,12 @@ fun ProphetsAndNationsTab(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Surface(color = Color(0xFFFEF3C7), shape = RoundedCornerShape(6.dp)) {
+                                Surface(color = IslamicGoldLight, shape = RoundedCornerShape(6.dp)) {
                                     Text(
                                         text = nation.surahBadge,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = Color(0xFF92400E),
+                                        color = IslamicGoldDark,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                     )
                                 }
@@ -424,7 +426,7 @@ fun ProphetsAndNationsTab(
                                     )
                                     Spacer(modifier = Modifier.height(10.dp))
                                     Surface(
-                                        color = Color(0xFFFEF3C7),
+                                        color = IslamicGoldLight,
                                         shape = RoundedCornerShape(10.dp),
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
@@ -626,12 +628,12 @@ fun CompanionsAndSalafTab(
                                     modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                                 )
                             }
-                            Surface(color = Color(0xFFFEF3C7), shape = RoundedCornerShape(6.dp)) {
+                            Surface(color = IslamicGoldLight, shape = RoundedCornerShape(6.dp)) {
                                 Text(
                                     text = bio.eraLabel,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF92400E),
+                                    color = IslamicGoldDark,
                                     modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                                 )
                             }
@@ -696,7 +698,7 @@ fun CompanionsAndSalafTab(
                             )
                             Spacer(modifier = Modifier.height(10.dp))
                             Surface(
-                                color = Color(0xFFFEF3C7),
+                                color = IslamicGoldLight,
                                 shape = RoundedCornerShape(10.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {

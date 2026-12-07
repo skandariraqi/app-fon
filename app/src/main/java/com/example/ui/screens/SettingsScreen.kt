@@ -11,6 +11,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -35,7 +37,11 @@ import com.example.service.AthanPlayerController
 import com.example.service.LocationHelper
 import com.example.service.PrayerCalculationMethod
 import com.example.service.PrayerTimeCalculator
+import com.example.service.SadafAdminRepository
+import com.example.service.SadafRemoteConfigStore
 import com.example.service.UserPreferencesRepository
+import com.example.service.safeAuthStateFlow
+import com.example.service.safeFirebaseAuthOrNull
 import com.example.ui.theme.AmiriFontFamily
 import com.example.ui.theme.IslamicGoldDark
 import com.example.ui.theme.IslamicGoldLight
@@ -49,14 +55,33 @@ import kotlinx.coroutines.launch
 fun SettingsScreen(
     userPrefs: UserPreferencesRepository,
     onOpenOfflineDownloads: () -> Unit = {},
+    onOpenSupportSadaf: () -> Unit = {},
+    onOpenAdminConsole: () -> Unit = {},
     onBack: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val settings by userPrefs.settings.collectAsState()
+    val supportConfig by SadafRemoteConfigStore.supportConfig.collectAsState()
     val athanController = remember { AthanPlayerController.getInstance() }
     val isAthanPlaying by athanController.isPlaying.collectAsState()
     val activeMuadhin by athanController.currentMuadhin.collectAsState()
+
+    val authUser by remember(context) { safeAuthStateFlow(context) }
+        .collectAsState(initial = safeFirebaseAuthOrNull(context)?.currentUser)
+    var isAdminUser by remember(authUser?.uid) {
+        mutableStateOf(SadafAdminRepository.isOwnerAdminEmail(authUser?.email))
+    }
+    LaunchedEffect(authUser?.uid) {
+        if (authUser == null || safeFirebaseAuthOrNull(context) == null) {
+            isAdminUser = false
+        } else if (SadafAdminRepository.isOwnerAdminEmail(authUser?.email)) {
+            isAdminUser = true
+        } else {
+            val repo = runCatching { SadafAdminRepository(context.applicationContext) }.getOrNull()
+            isAdminUser = repo?.verifyIsAdmin(authUser) == true
+        }
+    }
 
     var showAboutDialog by remember { mutableStateOf(false) }
     var showDuaDialog by remember { mutableStateOf(false) }
@@ -164,6 +189,73 @@ fun SettingsScreen(
                 SettingsSectionHeader(title = "المزامنة السحابية والتخزين المحلي", icon = Icons.Filled.CloudSync)
                 Spacer(modifier = Modifier.height(8.dp))
                 CloudSyncAccountSection(userPrefs = userPrefs)
+                if (isAdminUser) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onOpenAdminConsole() }
+                            .testTag("settings_admin_console_card"),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = IslamicGreenLight),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, IslamicGoldPrimary.copy(alpha = 0.65f))
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = IslamicGreenPrimary,
+                                modifier = Modifier.size(42.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        Icons.Filled.AdminPanelSettings,
+                                        contentDescription = "لوحة الإدارة",
+                                        tint = Color.White
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        "لوحة إدارة تطبيق سَدْف",
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 14.5.sp,
+                                        color = IslamicGreenPrimary
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = IslamicGoldPrimary
+                                    ) {
+                                        Text(
+                                            "مشرف",
+                                            color = Color.White,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
+                                Text(
+                                    "إدارة الإعلانات والميزات والمكتبة العلمية وبنك الأسئلة عن بُعد",
+                                    fontSize = 11.5.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Icon(
+                                Icons.Filled.ChevronLeft,
+                                contentDescription = null,
+                                tint = IslamicGreenPrimary
+                            )
+                        }
+                    }
+                }
                 Spacer(modifier = Modifier.height(10.dp))
                 Card(
                     modifier = Modifier
@@ -798,6 +890,21 @@ fun SettingsScreen(
                                 }
                             }
 
+                            if (supportConfig.enabled) {
+                                Button(
+                                    onClick = onOpenSupportSadaf,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("settings_support_sadaf_btn"),
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = IslamicGoldPrimary)
+                                ) {
+                                    Icon(Icons.Filled.VolunteerActivism, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text("دعم ومساهمة في تطبيق سَدْف", fontWeight = FontWeight.Bold, fontSize = 13.5.sp)
+                                }
+                            }
+
                             OutlinedButton(
                                 onClick = { showDuaDialog = true },
                                 modifier = Modifier.fillMaxWidth(),
@@ -905,50 +1012,149 @@ fun SettingsScreen(
         )
     }
 
-    // Dialog 3: Feedback & Suggestions
+    // Dialog 3: Feedback, Suggestions & Text Corrections (Firestore Inbox + User Reply Viewer)
     if (showFeedbackDialog) {
+        val signedUser = com.example.service.safeFirebaseAuthOrNull(context)?.currentUser
+        val communityRepo = remember(context) { com.example.service.SadafCommunityRepository(context.applicationContext) }
+        val myTickets by remember(signedUser?.uid, communityRepo) {
+            if (signedUser != null) communityRepo.observeMyTickets(signedUser.uid)
+            else kotlinx.coroutines.flow.flowOf(emptyList())
+        }.collectAsState(initial = emptyList())
+        var selectedCategory by remember { mutableStateOf("اقتراح") }
+        var isSubmittingTicket by remember { mutableStateOf(false) }
+
         AlertDialog(
             onDismissRequest = { showFeedbackDialog = false },
-            title = { Text("تواصل معنا ومقترحاتك", fontWeight = FontWeight.Bold) },
+            title = { Text("تواصل مع إدارة سَدْف وبلاغات التصحيح", fontWeight = FontWeight.Bold, fontSize = 16.sp) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = "رأيك واقتراحاتك تهمنا كثيراً لتطوير التطبيق وخدمة كتاب الله وسنة رسوله:",
-                        fontSize = 13.sp
-                    )
-                    OutlinedTextField(
-                        value = feedbackText,
-                        onValueChange = { feedbackText = it },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(120.dp),
-                        placeholder = { Text("اكتب رسالتك أو اقتراحك هنا...") },
-                        shape = RoundedCornerShape(12.dp)
-                    )
+                LazyColumn(
+                    modifier = Modifier.heightIn(max = 420.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    item {
+                        Text(
+                            text = if (signedUser != null) {
+                                "أرسل اقتراحك أو أي ملاحظة لتصحيح نص، وستصل مباشرة لصندوق الإدارة مع إمكانية متابعة الرد هنا:"
+                            } else {
+                                "سجّل الدخول بحساب جوجل في الأعلى لحفظ رسالتك في صندوق الإدارة ومتابعة الرد، أو أرسلها مباشرة كمشاركة نصية:"
+                            },
+                            fontSize = 12.5.sp,
+                            lineHeight = 18.sp
+                        )
+                    }
+                    item {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(listOf("اقتراح", "تصحيح نص", "مشكلة تقنية", "استفسار")) { cat ->
+                                FilterChip(
+                                    selected = selectedCategory == cat,
+                                    onClick = { selectedCategory = cat },
+                                    label = { Text(cat, fontSize = 11.5.sp) }
+                                )
+                            }
+                        }
+                    }
+                    item {
+                        OutlinedTextField(
+                            value = feedbackText,
+                            onValueChange = { feedbackText = it },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(110.dp)
+                                .testTag("settings_feedback_input"),
+                            placeholder = { Text("اكتب رسالتك أو الملاحظة هنا بالتفصيل...") },
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                    }
+
+                    if (myTickets.isNotEmpty()) {
+                        item {
+                            HorizontalDivider()
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "رسائلي السابقة وردود الإدارة (${myTickets.size}):",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                                color = IslamicGreenPrimary
+                            )
+                        }
+                        items(myTickets.take(5)) { t ->
+                            val statusText = when (t.status) {
+                                "RESOLVED" -> "تم التنفيذ ✓"
+                                "IN_REVIEW" -> "قيد المراجعة"
+                                else -> "تم الاستلام"
+                            }
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(t.category, fontWeight = FontWeight.Bold, fontSize = 11.5.sp, color = IslamicGoldDark)
+                                        Text(statusText, fontWeight = FontWeight.Bold, fontSize = 11.sp, color = IslamicGreenPrimary)
+                                    }
+                                    Text(t.message, fontSize = 12.sp)
+                                    if (t.adminReply.isNotBlank()) {
+                                        Surface(color = IslamicGreenLight, shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                            Text(
+                                                text = "رد الإدارة: ${t.adminReply}",
+                                                fontSize = 11.5.sp,
+                                                color = IslamicGreenPrimary,
+                                                modifier = Modifier.padding(6.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             },
             confirmButton = {
                 Button(
+                    enabled = !isSubmittingTicket && feedbackText.trim().length >= 5,
                     onClick = {
-                        if (feedbackText.isNotBlank()) {
+                        val user = signedUser
+                        if (user != null) {
+                            scope.launch {
+                                isSubmittingTicket = true
+                                val res = communityRepo.submitFeedbackTicket(
+                                    userId = user.uid,
+                                    userName = user.displayName ?: user.email?.substringBefore("@") ?: "مستخدم سَدْف",
+                                    userEmail = user.email.orEmpty(),
+                                    category = selectedCategory,
+                                    message = feedbackText
+                                )
+                                isSubmittingTicket = false
+                                if (res.isSuccess) {
+                                    feedbackText = ""
+                                    Toast.makeText(context, "وصلت رسالتك لصندوق إدارة سَدْف بنجاح! جزاك الله خيراً ✨", Toast.LENGTH_LONG).show()
+                                } else {
+                                    Toast.makeText(context, res.exceptionOrNull()?.message ?: "تعذر إرسال الرسالة", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        } else {
                             val intent = Intent(Intent.ACTION_SEND).apply {
                                 type = "text/plain"
-                                putExtra(Intent.EXTRA_SUBJECT, "اقتراح لتطبيق سَدْف")
+                                putExtra(Intent.EXTRA_SUBJECT, "$selectedCategory — تطبيق سَدْف")
                                 putExtra(Intent.EXTRA_TEXT, feedbackText)
                             }
-                            context.startActivity(Intent.createChooser(intent, "إرسال الاقتراح"))
+                            context.startActivity(Intent.createChooser(intent, "إرسال الملاحظة"))
+                            showFeedbackDialog = false
+                            feedbackText = ""
                         }
-                        showFeedbackDialog = false
-                        feedbackText = ""
-                        Toast.makeText(context, "جزاك الله خيراً على تواصلك واقتراحك الطيب", Toast.LENGTH_LONG).show()
-                    }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = IslamicGreenPrimary)
                 ) {
-                    Text("إرسال")
+                    Text(if (isSubmittingTicket) "جاري الإرسال..." else "إرسال للإدارة")
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showFeedbackDialog = false }) {
-                    Text("إلغاء")
+                    Text("إغلاق")
                 }
             }
         )

@@ -38,9 +38,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.LibraryQuizQuestion
 import com.example.data.QuizGameEngine
+import com.example.ui.theme.IslamicGoldDark
+import com.example.ui.theme.IslamicGoldLight
 import com.example.ui.theme.IslamicGoldPrimary
 import com.example.ui.theme.IslamicGreenLight
 import com.example.ui.theme.IslamicGreenPrimary
+import com.example.ui.theme.SadafErrorContainer
 import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.cos
@@ -232,8 +235,8 @@ fun AnimatedQuizOptionButton(
         targetValue = when {
             isEliminated -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f)
             !isAnswered -> MaterialTheme.colorScheme.surface
-            isCorrect -> Color(0xFFDCFCE7)
-            isChosen -> Color(0xFFFEE2E2)
+            isCorrect -> IslamicGreenLight
+            isChosen -> SadafErrorContainer
             else -> MaterialTheme.colorScheme.surface
         },
         animationSpec = tween(220),
@@ -590,14 +593,14 @@ fun QuizResultCelebrationView(
                         missedQuestions.forEach { q ->
                             Card(
                                 shape = RoundedCornerShape(12.dp),
-                                colors = CardDefaults.cardColors(containerColor = Color(0xFFFEF3C7))
+                                colors = CardDefaults.cardColors(containerColor = IslamicGoldLight)
                             ) {
                                 Column(modifier = Modifier.padding(12.dp)) {
                                     Text(
                                         text = q.question,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 13.5.sp,
-                                        color = Color(0xFF1F2937)
+                                        color = MaterialTheme.colorScheme.onSurface
                                     )
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Text(

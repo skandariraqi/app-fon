@@ -228,7 +228,7 @@ object AqeedahData {
             ),
             sourceRef = "صحيح البخاري • صحيح مسلم • العقيدة الواسطية"
         )
-    ) + AqeedahExtendedData.extendedSections
+    ) + AqeedahExtendedData.extendedSections + LibraryAqeedahAndFiqhExpansion.extraAqeedahSections
 
     val questionsAndAnswers: List<AqeedahQA> = listOf(
         AqeedahQA(
@@ -303,5 +303,5 @@ object AqeedahData {
             answer = "للتوحيد أعظم الثمرات: تحرير الإنسان من عبودية المخلوقين والخرافات، تحقيق الأمن التام والهداية والسكينة في الدنيا، تكفير الذنوب ومضاعفة الحسنات، الفوز بشفاعة النبي ﷺ، والنجاة من الخلود في النار ودخول الجنة.",
             proof = "﴿الَّذِينَ آمَنُوا وَلَمْ يَلْبِسُوا إِيمَانَهُم بِظُلْمٍ أُولَٰئِكَ لَهُمُ الْأَمْنُ وَهُمْ مُّهْتَدُونَ﴾ [الأنعام: 82]."
         )
-    )
+    ) + LibraryAqeedahAndFiqhExpansion.extraAqeedahQAs
 }

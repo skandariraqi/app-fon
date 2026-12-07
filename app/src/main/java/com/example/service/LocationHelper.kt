@@ -20,7 +20,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import org.json.JSONArray
 import org.json.JSONObject
+import java.net.URLEncoder
 import java.util.Locale
 import java.util.TimeZone
 import java.util.concurrent.TimeUnit
@@ -73,6 +75,13 @@ data class NearbyMosque(
     val hasParking: Boolean = false,
     val isWheelchairAccessible: Boolean = false,
     val address: String = ""
+)
+
+data class MapPlaceResult(
+    val displayName: String,
+    val shortName: String,
+    val latitude: Double,
+    val longitude: Double
 )
 
 object LocationHelper {
@@ -469,6 +478,66 @@ object LocationHelper {
     fun calculateWalkingMinutes(meters: Double): Int {
         // Average human walking speed ~ 4.5 km/h = 75 m/min
         return max(1, (meters / 75.0).roundToInt())
+    }
+
+    fun calculateDrivingMinutes(meters: Double): Int {
+        // Urban driving speed ~ 30 km/h = 500 m/min
+        return max(1, (meters / 500.0).roundToInt())
+    }
+
+    /**
+     * Geocodes any Arabic or English city, neighborhood, street, or landmark into coordinates
+     * using OpenStreetMap Nominatim so the user can explore mosques in any region on the map.
+     */
+    suspend fun searchPlacesOnMap(query: String, limit: Int = 5): Result<List<MapPlaceResult>> =
+        withContext(Dispatchers.IO) {
+            val trimmed = query.trim()
+            if (trimmed.length < 2) return@withContext Result.success(emptyList())
+            try {
+                val encoded = URLEncoder.encode(trimmed, "UTF-8")
+                val url =
+                    "https://nominatim.openstreetmap.org/search?format=json&limit=${limit.coerceIn(1, 10)}&accept-language=ar&q=$encoded"
+                val request = Request.Builder()
+                    .url(url)
+                    .header("User-Agent", "SadafIslamicAndroid/1.0 (Islamic Companion App)")
+                    .get()
+                    .build()
+
+                httpClient.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) {
+                        return@withContext Result.failure(Exception("HTTP ${response.code}"))
+                    }
+                    val body = response.body?.string().orEmpty()
+                    Result.success(parseNominatimPlacesJson(body))
+                }
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+        }
+
+    fun parseNominatimPlacesJson(jsonBody: String): List<MapPlaceResult> {
+        if (jsonBody.isBlank()) return emptyList()
+        val arr = JSONArray(jsonBody)
+        val out = mutableListOf<MapPlaceResult>()
+        for (i in 0 until arr.length()) {
+            val obj = arr.optJSONObject(i) ?: continue
+            val lat = obj.optString("lat").toDoubleOrNull() ?: continue
+            val lon = obj.optString("lon").toDoubleOrNull() ?: continue
+            val display = obj.optString("display_name").trim()
+            if (display.isBlank()) continue
+            val short = obj.optString("name").trim().ifBlank {
+                display.split("،", ",").firstOrNull()?.trim().orEmpty()
+            }
+            out.add(
+                MapPlaceResult(
+                    displayName = display,
+                    shortName = short.ifBlank { display },
+                    latitude = lat,
+                    longitude = lon
+                )
+            )
+        }
+        return out
     }
 
     /**

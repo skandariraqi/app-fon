@@ -235,5 +235,5 @@ object BookletsData {
                 )
             )
         )
-    )
+    ) + LibraryBiographiesAndBookletsExpansion.extraBooklets
 }

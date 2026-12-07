@@ -152,7 +152,7 @@ object QuranSciencesData {
             ),
             sourceRef = "التبيان في آداب حملة القرآن للنووي • صحيح البخاري"
         )
-    )
+    ) + LibraryQuranSciencesAndFatwasExpansion.extraQuranSciences
 
     // ==================== 2. أصول الفقه ومقاصد الشريعة والمذاهب ====================
     val usulLessons: List<UsulLesson> = listOf(
@@ -210,7 +210,7 @@ object QuranSciencesData {
             example = "كان الإمام مالك يُسأل عن أربعين مسألة فيقول في ست وثلاثين منها: «لا أدري» ورعاً وخشية لله.",
             sourceRef = "إعلام الموقعين لابن القيم • آداب المفتي والمستفتي"
         )
-    )
+    ) + LibraryQuranSciencesAndFatwasExpansion.extraUsulLessons
 
     // ==================== 3. فتاوى ونوازل معاصرة موثقة ====================
     val contemporaryFatwas: List<ContemporaryFatwa> = listOf(
@@ -295,5 +295,5 @@ object QuranSciencesData {
             dalil = "«إِذَا مَاتَ الإِنْسَانُ انْقَطَعَ عَمَلُهُ إِلاَّ مِنْ ثَلاَثٍ: صَدَقَةٍ جَارِيَةٍ، أَوْ عِلْمٍ يُنْتَفَعُ بِهِ، أَوْ وَلَدٍ صَالِحٍ يَدْعُو لَهُ» (صحيح مسلم 1631).",
             referenceCouncil = "صحيح مسلم • أحكام الأوقاف"
         )
-    )
+    ) + LibraryQuranSciencesAndFatwasExpansion.extraContemporaryFatwas
 }

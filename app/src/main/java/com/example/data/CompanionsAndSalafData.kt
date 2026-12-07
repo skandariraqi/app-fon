@@ -325,5 +325,5 @@ object CompanionsAndSalafData {
             ),
             sourceRef = "مقدمة فتح الباري لابن حجر • سير أعلام النبلاء"
         )
-    )
+    ) + LibraryBiographiesAndBookletsExpansion.extraBiographies
 }

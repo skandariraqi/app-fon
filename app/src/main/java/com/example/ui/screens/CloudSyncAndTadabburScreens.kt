@@ -511,6 +511,42 @@ private fun TadabburJournalContent(
                     IconButton(onClick = onBack, modifier = Modifier.testTag("tadabbur_back_btn")) {
                         Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "رجوع")
                     }
+                },
+                actions = {
+                    val allExportNotes = remember(cloudNotes, settings.localTadabburNotes) {
+                        val mappedCloud = cloudNotes.map { cn ->
+                            com.example.service.LocalTadabburEntry(
+                                id = cn.id,
+                                sourceType = cn.sourceType,
+                                referenceTitle = cn.referenceTitle,
+                                surahId = cn.surahId.toInt(),
+                                ayahNumber = cn.ayahNumber.toInt(),
+                                pageNumber = cn.pageNumber.toInt(),
+                                noteText = cn.noteText,
+                                tag = cn.tag,
+                                dateFormatted = "سحابي"
+                            )
+                        }
+                        (mappedCloud + settings.localTadabburNotes).distinctBy { "${it.referenceTitle}_${it.noteText}" }
+                    }
+                    IconButton(
+                        onClick = {
+                            com.example.service.TadabburExportHelper.exportAndSharePdf(context, allExportNotes)
+                                .onFailure { Toast.makeText(context, "تعذر إنشاء ملف PDF", Toast.LENGTH_SHORT).show() }
+                        },
+                        modifier = Modifier.testTag("tadabbur_export_pdf_btn")
+                    ) {
+                        Icon(Icons.Filled.PictureAsPdf, contentDescription = "تصدير إلى PDF", tint = IslamicGoldPrimary)
+                    }
+                    IconButton(
+                        onClick = {
+                            com.example.service.TadabburExportHelper.shareFormattedTextBackup(context, allExportNotes)
+                                .onFailure { Toast.makeText(context, "تعذر مشاركة النسخة النصية", Toast.LENGTH_SHORT).show() }
+                        },
+                        modifier = Modifier.testTag("tadabbur_export_text_btn")
+                    ) {
+                        Icon(Icons.Filled.IosShare, contentDescription = "نسخ احتياطي نصي", tint = IslamicGreenPrimary)
+                    }
                 }
             )
         },

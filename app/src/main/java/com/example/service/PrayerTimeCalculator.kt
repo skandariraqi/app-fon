@@ -346,4 +346,106 @@ object PrayerTimeCalculator {
             effectiveMethod = effectiveMethod
         )
     }
+
+    /**
+     * Computes Sunnah & Night prayer milestones from the day's schedule:
+     * - Duha start: 15 minutes after sunrise
+     * - Islamic Midnight: midpoint between Maghrib and next Fajr
+     * - Last Third of Night (Tahajjud): Maghrib + 2/3 of the night duration
+     */
+    fun calculateSunnahNightTimes(schedule: PrayerSchedule): SunnahNightTimes {
+        val sunriseMins = schedule.sunrise.hour24 * 60 + schedule.sunrise.minute
+        val duhaStartMins = (sunriseMins + 15) % (24 * 60)
+
+        val maghribMins = schedule.maghrib.hour24 * 60 + schedule.maghrib.minute
+        val fajrMins = schedule.fajr.hour24 * 60 + schedule.fajr.minute
+        val nightDurationMins = if (fajrMins > maghribMins) {
+            fajrMins - maghribMins
+        } else {
+            (24 * 60 - maghribMins) + fajrMins
+        }
+        val midnightMins = (maghribMins + nightDurationMins / 2) % (24 * 60)
+        val lastThirdMins = (maghribMins + (nightDurationMins * 2) / 3) % (24 * 60)
+
+        fun fmt(totalMinutes: Int): String {
+            val norm = ((totalMinutes % (24 * 60)) + (24 * 60)) % (24 * 60)
+            return String.format(Locale.US, "%02d:%02d", norm / 60, norm % 60)
+        }
+
+        return SunnahNightTimes(
+            duhaStartFormatted = fmt(duhaStartMins),
+            islamicMidnightFormatted = fmt(midnightMins),
+            lastThirdStartFormatted = fmt(lastThirdMins),
+            nightDurationHours = nightDurationMins / 60,
+            nightDurationRemainingMins = nightDurationMins % 60
+        )
+    }
+
+    /**
+     * Computes a live second-by-second countdown to the next prayer along with progress
+     * fraction between the previous prayer and the upcoming prayer.
+     */
+    fun calculateLiveCountdown(schedule: PrayerSchedule, nowMillis: Long = System.currentTimeMillis()): LivePrayerCountdown {
+        val cal = Calendar.getInstance().apply { timeInMillis = nowMillis }
+        val nowSec = cal.get(Calendar.HOUR_OF_DAY) * 3600 + cal.get(Calendar.MINUTE) * 60 + cal.get(Calendar.SECOND)
+
+        val entries = listOf(
+            schedule.fajr,
+            schedule.sunrise,
+            schedule.dhuhr,
+            schedule.asr,
+            schedule.maghrib,
+            schedule.isha
+        )
+        val entrySeconds = entries.map { it.hour24 * 3600 + it.minute * 60 }
+
+        var nextIdx = entrySeconds.indexOfFirst { it > nowSec }
+        val remainingSec: Int
+        val spanSec: Int
+        if (nextIdx >= 0) {
+            val prevSec = if (nextIdx == 0) entrySeconds.last() - 86400 else entrySeconds[nextIdx - 1]
+            remainingSec = (entrySeconds[nextIdx] - nowSec).coerceAtLeast(0)
+            spanSec = (entrySeconds[nextIdx] - prevSec).coerceAtLeast(1)
+        } else {
+            nextIdx = 0
+            val prevSec = entrySeconds.last()
+            val targetSec = entrySeconds.first() + 86400
+            remainingSec = (targetSec - nowSec).coerceAtLeast(0)
+            spanSec = (targetSec - prevSec).coerceAtLeast(1)
+        }
+
+        val hours = remainingSec / 3600
+        val minutes = (remainingSec % 3600) / 60
+        val seconds = remainingSec % 60
+        val progress = (1f - (remainingSec.toFloat() / spanSec.toFloat())).coerceIn(0f, 1f)
+        val nextPrayer = entries[nextIdx]
+
+        return LivePrayerCountdown(
+            nextPrayerName = nextPrayer.arabicName,
+            nextPrayerTimeFormatted = nextPrayer.timeFormatted,
+            hours = hours,
+            minutes = minutes,
+            seconds = seconds,
+            clockFormatted = String.format(Locale.US, "%02d:%02d:%02d", hours, minutes, seconds),
+            progressFraction = progress
+        )
+    }
 }
+
+data class SunnahNightTimes(
+    val duhaStartFormatted: String,
+    val islamicMidnightFormatted: String,
+    val lastThirdStartFormatted: String,
+    val nightDurationHours: Int,
+    val nightDurationRemainingMins: Int
+)
+
+data class LivePrayerCountdown(
+    val nextPrayerName: String,
+    val nextPrayerTimeFormatted: String,
+    val hours: Int,
+    val minutes: Int,
+    val seconds: Int,
+    val clockFormatted: String,
+    val progressFraction: Float
+)

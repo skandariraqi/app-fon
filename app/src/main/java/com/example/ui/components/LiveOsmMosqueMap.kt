@@ -84,6 +84,9 @@ fun LiveOsmMosqueMap(
     selectedMosque: NearbyMosque?,
     compass: CompassState,
     defaultZoom: Int = 15,
+    searchCenterLat: Double = userLat,
+    searchCenterLon: Double = userLon,
+    onSearchThisArea: ((Double, Double) -> Unit)? = null,
     onSelectMosque: (NearbyMosque) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -93,8 +96,8 @@ fun LiveOsmMosqueMap(
     val tileSizePx = with(density) { tileSizeDp.toPx() }
 
     var zoom by remember { mutableIntStateOf(defaultZoom.coerceIn(12, 18)) }
-    var centerLat by remember(userLat, userLon) { mutableDoubleStateOf(userLat) }
-    var centerLon by remember(userLat, userLon) { mutableDoubleStateOf(userLon) }
+    var centerLat by remember(searchCenterLat, searchCenterLon) { mutableDoubleStateOf(searchCenterLat) }
+    var centerLon by remember(searchCenterLat, searchCenterLon) { mutableDoubleStateOf(searchCenterLon) }
 
     LaunchedEffect(defaultZoom) {
         zoom = defaultZoom.coerceIn(12, 18)
@@ -107,6 +110,16 @@ fun LiveOsmMosqueMap(
             centerLon = m.longitude
         }
     }
+
+    val pannedDistanceFromSearch = remember(centerLat, centerLon, searchCenterLat, searchCenterLon) {
+        com.example.service.LocationHelper.calculateDistanceMeters(
+            centerLat,
+            centerLon,
+            searchCenterLat,
+            searchCenterLon
+        )
+    }
+    val showSearchThisAreaButton = onSearchThisArea != null && pannedDistanceFromSearch >= 220.0
 
     val centerTileX = OsmMapProjection.lonToTileX(centerLon, zoom)
     val centerTileY = OsmMapProjection.latToTileY(centerLat, zoom)
@@ -151,7 +164,7 @@ fun LiveOsmMosqueMap(
                 val request = remember(tileUrl) {
                     ImageRequest.Builder(context)
                         .data(tileUrl)
-                        .addHeader("User-Agent", "ZadAlMuslimAndroid/1.0 (Islamic Companion App)")
+                        .addHeader("User-Agent", "SadafIslamicAndroid/1.0 (Islamic Companion App)")
                         .crossfade(false)
                         .build()
                 }
@@ -211,6 +224,18 @@ fun LiveOsmMosqueMap(
             }
         }
 
+        // Subtle Center Crosshair when panned away from last search center
+        if (showSearchThisAreaButton) {
+            Icon(
+                imageVector = Icons.Filled.GpsNotFixed,
+                contentDescription = null,
+                tint = IslamicGreenPrimary.copy(alpha = 0.72f),
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .size(24.dp)
+            )
+        }
+
         // 3. Draw Tappable Mosque Pins
         val pinSizeDp = 34.dp
         val pinHalfPx = with(density) { (pinSizeDp / 2).toPx() }
@@ -248,8 +273,40 @@ fun LiveOsmMosqueMap(
             }
         }
 
-        // 4. Selected Mosque Callout Banner at Top-Start
-        if (selectedMosque != null) {
+        // 4. Floating "Search This Area" pill when user pans the map
+        if (showSearchThisAreaButton && onSearchThisArea != null) {
+            Surface(
+                color = IslamicGreenPrimary,
+                shape = RoundedCornerShape(20.dp),
+                shadowElevation = 6.dp,
+                border = androidx.compose.foundation.BorderStroke(1.2.dp, IslamicGoldPrimary),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 10.dp)
+                    .clickable { onSearchThisArea(centerLat, centerLon) }
+                    .testTag("map_search_this_area_btn")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Filled.Search,
+                        contentDescription = null,
+                        tint = Color(0xFFFDE68A),
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "ابحث عن المساجد في هذه المنطقة",
+                        color = Color.White,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        } else if (selectedMosque != null) {
+            // Selected Mosque Callout Banner at Top-Start
             Surface(
                 color = IslamicGreenPrimary.copy(alpha = 0.92f),
                 shape = RoundedCornerShape(12.dp),
@@ -257,7 +314,7 @@ fun LiveOsmMosqueMap(
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .padding(10.dp)
-                    .widthIn(max = 210.dp)
+                    .widthIn(max = 220.dp)
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),

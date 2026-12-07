@@ -358,5 +358,5 @@ object FiqhData {
             ),
             scholarlyNote = "يُوصى دائماً بالرجوع إلى القضاء الشرعي أو عالم مختص بالفرائض عند توزيع التركات لضمان دقة الأنصبة والحجب."
         )
-    ) + FiqhExtendedData.extendedTopics
+    ) + FiqhExtendedData.extendedTopics + LibraryAqeedahAndFiqhExpansion.extraFiqhTopics
 }

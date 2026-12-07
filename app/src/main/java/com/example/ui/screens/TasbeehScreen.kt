@@ -1,15 +1,21 @@
 package com.example.ui.screens
 
 import android.content.Context
+import android.media.AudioManager
+import android.media.ToneGenerator
 import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
-import android.view.HapticFeedbackConstants
-import android.view.SoundEffectConstants
+import android.os.VibratorManager
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -26,14 +32,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.service.UserPreferencesRepository
@@ -45,91 +53,292 @@ import com.example.ui.theme.IslamicGreenLight
 import com.example.ui.theme.IslamicGreenPrimary
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.cos
+import kotlin.math.sin
+
+data class FatimahTasbihStage(
+    val index: Int,
+    val dhikrText: String,
+    val targetCount: Int
+)
+
+/**
+ * Pure helper for the prophetic Tasbih of Fatimah (33-33-34) chained dhikr sequence.
+ */
+object TasbihSequenceHelper {
+    val fatimahStages: List<FatimahTasbihStage> = listOf(
+        FatimahTasbihStage(0, "سُبْحَانَ اللَّهِ", 33),
+        FatimahTasbihStage(1, "الْحَمْدُ لِلَّهِ", 33),
+        FatimahTasbihStage(2, "اللَّهُ أَكْبَرُ", 34)
+    )
+
+    const val COMPLETION_DHIKR =
+        "لَا إِلَٰهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ وَهُوَ عَلَىٰ كُلِّ شَيْءٍ قَدِيرٌ"
+
+    /**
+     * Given the current stage index and newly incremented count, returns:
+     * Pair(nextStageIndex, completedAllThreeStages).
+     */
+    fun resolveNextStage(currentStageIndex: Int, countInStage: Int): Pair<Int, Boolean> {
+        val safeStage = currentStageIndex.coerceIn(0, fatimahStages.lastIndex)
+        val stage = fatimahStages[safeStage]
+        return if (countInStage >= stage.targetCount) {
+            if (safeStage < fatimahStages.lastIndex) {
+                (safeStage + 1) to false
+            } else {
+                0 to true
+            }
+        } else {
+            safeStage to false
+        }
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TasbeehScreen(
-    userPrefs: UserPreferencesRepository
+    userPrefs: UserPreferencesRepository,
+    onBack: () -> Unit = {}
 ) {
     val context = LocalContext.current
-    val view = LocalView.current
-    val scope = rememberCoroutineScope()
     val settings by userPrefs.settings.collectAsState()
+    val coroutineScope = rememberCoroutineScope()
 
-    var showCustomDhikrDialog by remember { mutableStateOf(false) }
-    var showResetDialog by remember { mutableStateOf(false) }
+    var showDhikrDialog by remember { mutableStateOf(false) }
+    var showCustomTargetDialog by remember { mutableStateOf(false) }
     var isPressed by remember { mutableStateOf(false) }
+    var isFocusMode by remember { mutableStateOf(false) }
+    var isFatimahMode by remember { mutableStateOf(false) }
+    var fatimahStageIdx by remember { mutableIntStateOf(0) }
+    var fatimahCompletedBanner by remember { mutableStateOf(false) }
 
-    val vibrator = remember {
-        context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
-    }
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.93f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        label = "tasbih_scale"
+    )
 
     val presetDhikrs = listOf(
-        "أَسْتَغْفِرُ اللَّهَ الْعَظِيمَ وَأَتُوبُ إِلَيْهِ",
-        "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ ، سُبْحَانَ اللَّهِ الْعَظِيمِ",
         "سُبْحَانَ اللَّهِ",
         "الْحَمْدُ لِلَّهِ",
         "اللَّهُ أَكْبَرُ",
-        "لاَ إِلَهَ إِلاَّ اللَّهُ وَحْدَهُ لاَ شَرِيكَ لَهُ",
-        "لاَ حَوْلَ وَلاَ قُوَّةَ إِلاَّ بِاللَّهِ الْعَلِيِّ الْعَظِيمِ",
+        "لَا إِلَٰهَ إِلَّا اللَّهُ",
+        "أَسْتَغْفِرُ اللَّهَ الْعَظِيمَ وَأَتُوبُ إِلَيْهِ",
+        "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ، سُبْحَانَ اللَّهِ الْعَظِيمِ",
+        "لَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِاللَّهِ",
         "اللَّهُمَّ صَلِّ وَسَلِّمْ عَلَى نَبِيِّنَا مُحَمَّدٍ",
-        "سَيِّدُ الاسْتِغْفَارِ: اللَّهُمَّ أَنْتَ رَبِّي لاَ إِلَهَ إِلاَّ أَنْتَ"
+        "حَسْبُنَا اللَّهُ وَنِعْمَ الْوَكِيلُ"
     )
 
-    val targetOptions = listOf(33, 100, 1000, 0) // 0 means open/infinite
+    val targetOptions = listOf(33, 34, 100, 1000)
 
-    val animatedScale by animateFloatAsState(
-        targetValue = if (isPressed) 0.93f else 1.0f,
-        animationSpec = spring(dampingRatio = 0.5f, stiffness = 500f),
-        label = "bead_pulse"
-    )
-
-    fun onCounterTap() {
-        val isGoalReached = settings.tasbihTarget > 0 && (settings.tasbihCount + 1) % settings.tasbihTarget == 0
-        if (settings.tasbihSound) {
-            view.playSoundEffect(SoundEffectConstants.CLICK)
-        }
-        // Trigger haptics
-        if (settings.tasbihVibration || (isGoalReached && settings.tasbihMilestoneVibration)) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                val duration = if (isGoalReached && settings.tasbihMilestoneVibration) 120L else 30L
-                vibrator?.vibrate(VibrationEffect.createOneShot(duration, VibrationEffect.DEFAULT_AMPLITUDE))
-            } else {
-                view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+    fun triggerFeedback(isMilestone: Boolean) {
+        if (settings.tasbihVibration) {
+            try {
+                val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    val vm = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager
+                    vm.defaultVibrator
+                } else {
+                    @Suppress("DEPRECATION")
+                    context.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    val duration = if (isMilestone) 115L else 28L
+                    val amplitude = if (isMilestone) 220 else 120
+                    vibrator.vibrate(VibrationEffect.createOneShot(duration, amplitude))
+                } else {
+                    @Suppress("DEPRECATION")
+                    vibrator.vibrate(if (isMilestone) 115L else 28L)
+                }
+            } catch (_: Exception) {
             }
         }
+        if (settings.tasbihSound) {
+            try {
+                val tone = ToneGenerator(AudioManager.STREAM_SYSTEM, if (isMilestone) 60 else 32)
+                tone.startTone(
+                    if (isMilestone) ToneGenerator.TONE_PROP_ACK else ToneGenerator.TONE_PROP_BEEP,
+                    if (isMilestone) 90 else 28
+                )
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    val activeTarget = if (isFatimahMode) {
+        TasbihSequenceHelper.fatimahStages[fatimahStageIdx].targetCount
+    } else {
+        settings.tasbihTarget.coerceAtLeast(1)
+    }
+
+    val activeDhikrText = if (isFatimahMode) {
+        TasbihSequenceHelper.fatimahStages[fatimahStageIdx].dhikrText
+    } else {
+        settings.currentDhikr
+    }
+
+    fun onTasbihTap() {
+        fatimahCompletedBanner = false
+        val newCount = settings.tasbihCount + 1
+        val isMilestone = activeTarget > 0 && newCount % activeTarget == 0
         userPrefs.incrementTasbih()
+        triggerFeedback(isMilestone)
+
+        if (isFatimahMode) {
+            val (nextStage, completedAll) = TasbihSequenceHelper.resolveNextStage(fatimahStageIdx, newCount)
+            if (completedAll) {
+                fatimahStageIdx = 0
+                fatimahCompletedBanner = true
+                userPrefs.resetTasbihCount()
+            } else if (nextStage != fatimahStageIdx) {
+                fatimahStageIdx = nextStage
+                userPrefs.setCurrentDhikr(TasbihSequenceHelper.fatimahStages[nextStage].dhikrText)
+                userPrefs.setTasbihTarget(TasbihSequenceHelper.fatimahStages[nextStage].targetCount)
+            }
+        }
+
+        coroutineScope.launch {
+            isPressed = true
+            delay(85)
+            isPressed = false
+        }
+    }
+
+    val cycleCount = settings.tasbihCount % activeTarget
+    val progressFraction = if (settings.tasbihCount > 0 && cycleCount == 0) {
+        1f
+    } else {
+        cycleCount.toFloat() / activeTarget.toFloat()
+    }
+    val animatedProgress by animateFloatAsState(
+        targetValue = progressFraction,
+        animationSpec = spring(stiffness = Spring.StiffnessLow),
+        label = "tasbih_ring_progress"
+    )
+    val completedRounds = settings.tasbihCount / activeTarget
+
+    // Full-screen serene Focus Mode (tap anywhere to count)
+    if (isFocusMode) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(Color(0xFF0A2419), Color(0xFF0F3D29), Color(0xFF071B13))
+                    )
+                )
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) { onTasbihTap() }
+                .testTag("tasbih_focus_surface")
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp)
+                    .align(Alignment.TopCenter),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    color = Color.White.copy(alpha = 0.14f),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text(
+                        text = "وضع الخشوع الهادئ • المس في أي مكان",
+                        color = Color(0xFFD1FAE5),
+                        fontSize = 11.5.sp,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                }
+                FilledTonalIconButton(
+                    onClick = { isFocusMode = false },
+                    modifier = Modifier.testTag("tasbih_exit_focus_btn")
+                ) {
+                    Icon(Icons.Filled.FullscreenExit, contentDescription = "إنهاء وضع التركيز")
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(horizontal = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = activeDhikrText,
+                    fontFamily = AmiriFontFamily,
+                    fontSize = 26.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFFFDE68A),
+                    textAlign = TextAlign.Center,
+                    lineHeight = 40.sp
+                )
+                Spacer(modifier = Modifier.height(28.dp))
+                TasbihBeadRingVisual(
+                    count = settings.tasbihCount,
+                    target = activeTarget,
+                    progress = animatedProgress,
+                    scale = scale,
+                    isDarkSurface = true
+                )
+                Spacer(modifier = Modifier.height(18.dp))
+                Text(
+                    text = "حصيلة اليوم: ${settings.tasbihDailyCount} تسبيحة",
+                    color = Color(0xFFA7F3D0),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+        return
     }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = {
-                    Text(
-                        text = "مسبحة الاستغفار والذكر",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 20.sp
-                    )
+                title = { Text("المسبحة الإلكترونية", fontWeight = FontWeight.Bold) },
+                navigationIcon = {
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier.testTag("tasbeeh_back_button")
+                    ) {
+                        Icon(Icons.Filled.ArrowForward, contentDescription = "رجوع")
+                    }
                 },
                 actions = {
-                    // Vibration toggle
                     IconButton(
-                        onClick = { userPrefs.toggleTasbihVibration(!settings.tasbihVibration) },
-                        modifier = Modifier.testTag("tasbih_vibrate_toggle")
+                        onClick = { isFocusMode = true },
+                        modifier = Modifier.testTag("tasbih_focus_mode_btn")
                     ) {
                         Icon(
-                            imageVector = if (settings.tasbihVibration) Icons.Filled.Vibration else Icons.Filled.Smartphone,
-                            contentDescription = "الاهتزاز",
-                            tint = if (settings.tasbihVibration) IslamicGoldPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                            imageVector = Icons.Filled.Fullscreen,
+                            contentDescription = "وضع التركيز الهادئ",
+                            tint = MaterialTheme.colorScheme.primary
                         )
                     }
-
-                    // Reset button
                     IconButton(
-                        onClick = { showResetDialog = true },
-                        modifier = Modifier.testTag("tasbih_reset_button")
+                        onClick = { userPrefs.toggleTasbihSound(!settings.tasbihSound) },
+                        modifier = Modifier.testTag("tasbih_sound_toggle_btn")
                     ) {
-                        Icon(Icons.Filled.Refresh, contentDescription = "تصفير العداد")
+                        Icon(
+                            imageVector = if (settings.tasbihSound) Icons.Filled.VolumeUp else Icons.Filled.VolumeOff,
+                            contentDescription = "تبديل الصوت",
+                            tint = if (settings.tasbihSound) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    IconButton(
+                        onClick = { userPrefs.toggleTasbihVibration(!settings.tasbihVibration) },
+                        modifier = Modifier.testTag("tasbih_vibration_toggle_btn")
+                    ) {
+                        Icon(
+                            imageVector = if (settings.tasbihVibration) Icons.Filled.Vibration else Icons.Filled.PhoneAndroid,
+                            contentDescription = "تبديل الاهتزاز",
+                            tint = if (settings.tasbihVibration) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -142,485 +351,410 @@ fun TasbeehScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(horizontal = 16.dp),
+                .background(MaterialTheme.colorScheme.background),
+            contentPadding = PaddingValues(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            // Mode Switcher: تسبيح حر vs تسبيح فاطمة المتسلسل (33-33-34)
             item {
-                Spacer(modifier = Modifier.height(4.dp))
-
-                // Dhikr Horizontal Selector Chips
-                Text(
-                    text = "اختر صيغة الاستغفار أو الذكر:",
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 14.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(presetDhikrs) { dhikr ->
-                        val isSelected = settings.currentDhikr == dhikr
-                        FilterChip(
-                            selected = isSelected,
-                            onClick = { userPrefs.setCurrentDhikr(dhikr) },
-                            label = {
-                                Text(
-                                    text = dhikr.take(24) + if (dhikr.length > 24) "..." else "",
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
-                                )
-                            },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = IslamicGreenLight,
-                                selectedLabelColor = IslamicGreenPrimary
-                            )
-                        )
-                    }
+                    FilterChip(
+                        selected = !isFatimahMode,
+                        onClick = {
+                            isFatimahMode = false
+                            fatimahCompletedBanner = false
+                        },
+                        label = { Text("تسبيح حر ومخصص", fontWeight = FontWeight.Bold, fontSize = 12.sp) },
+                        leadingIcon = { Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("tasbih_free_mode_chip")
+                    )
+                    FilterChip(
+                        selected = isFatimahMode,
+                        onClick = {
+                            isFatimahMode = true
+                            fatimahStageIdx = 0
+                            fatimahCompletedBanner = false
+                            val first = TasbihSequenceHelper.fatimahStages.first()
+                            userPrefs.setCurrentDhikr(first.dhikrText)
+                            userPrefs.setTasbihTarget(first.targetCount)
+                        },
+                        label = { Text("تسبيح فاطمة (33-33-34)", fontWeight = FontWeight.Bold, fontSize = 11.5.sp) },
+                        leadingIcon = { Icon(Icons.Filled.Loop, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("tasbih_fatimah_mode_chip")
+                    )
+                }
+            }
 
-                    item {
-                        AssistChip(
-                            onClick = { showCustomDhikrDialog = true },
-                            label = { Text("+ إضافة ذكر مخصص") }
-                        )
+            // Fatimah 3-stage progress pills
+            if (isFatimahMode) {
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        TasbihSequenceHelper.fatimahStages.forEach { stage ->
+                            val isActive = stage.index == fatimahStageIdx
+                            val isDone = stage.index < fatimahStageIdx
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = when {
+                                    isActive -> IslamicGreenPrimary
+                                    isDone -> IslamicGreenLight
+                                    else -> MaterialTheme.colorScheme.surfaceVariant
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(
+                                        text = stage.dhikrText,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = when {
+                                            isActive -> Color.White
+                                            isDone -> IslamicGreenPrimary
+                                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                        }
+                                    )
+                                    Text(
+                                        text = if (isDone) "تم ✓" else "${stage.targetCount}",
+                                        fontSize = 10.sp,
+                                        color = if (isActive) Color(0xFFFDE68A) else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
 
-            // Current Selected Dhikr Card
+            // Fatimah Completion Banner
+            item {
+                AnimatedVisibility(visible = fatimahCompletedBanner, enter = fadeIn(), exit = fadeOut()) {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = IslamicGreenPrimary),
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = "تقبل الله ذكرك — أتممت تمام المائة!",
+                                color = Color(0xFFFDE68A),
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.5.sp
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = TasbihSequenceHelper.COMPLETION_DHIKR,
+                                fontFamily = AmiriFontFamily,
+                                color = Color.White,
+                                fontSize = 15.sp,
+                                textAlign = TextAlign.Center,
+                                lineHeight = 24.sp
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Stats Row (Today / Rounds / Lifetime)
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    TasbihStatCard(
+                        label = "اليوم",
+                        value = "${settings.tasbihDailyCount}",
+                        accentColor = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TasbihStatCard(
+                        label = "الدورات",
+                        value = "$completedRounds",
+                        accentColor = IslamicGoldPrimary,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TasbihStatCard(
+                        label = "الإجمالي",
+                        value = "${settings.tasbihLifetimeCount}",
+                        accentColor = MaterialTheme.colorScheme.tertiary,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
+            // Active Dhikr Display Card
             item {
                 Card(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { if (!isFatimahMode) showDhikrDialog = true }
+                        .testTag("tasbih_dhikr_card"),
                     shape = RoundedCornerShape(20.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = CardDefaults.outlinedCardBorder().copy(brush = Brush.horizontalGradient(listOf(IslamicGreenPrimary, IslamicGoldPrimary)))
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(18.dp),
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Text(
-                            text = "﴿فَقُلْتُ اسْتَغْفِرُوا رَبَّكُمْ إِنَّهُ كَانَ غَفَّارًا﴾",
-                            fontSize = 12.sp,
-                            color = IslamicGoldPrimary,
-                            fontWeight = FontWeight.Bold
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Text(
+                                text = if (isFatimahMode) "الذكر الحالي (تسبيح فاطمة)" else "الذكر الحالي (اضغط للتغيير)",
+                                fontSize = 11.5.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            if (!isFatimahMode) {
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Icon(
+                                    Icons.Filled.Edit,
+                                    contentDescription = null,
+                                    tint = IslamicGoldPrimary,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                        }
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = settings.currentDhikr,
+                            text = activeDhikrText,
                             fontFamily = AmiriFontFamily,
-                            fontSize = 20.sp,
+                            fontSize = 22.sp,
                             fontWeight = FontWeight.Bold,
-                            color = IslamicGreenPrimary,
+                            color = MaterialTheme.colorScheme.primary,
                             textAlign = TextAlign.Center,
-                            lineHeight = 28.sp
+                            lineHeight = 34.sp
                         )
                     }
                 }
             }
 
-            // Target Selector Chips (33, 100, 1000, Open)
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "الهدف:",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-
+            // Target Selector Pills (Free Mode)
+            if (!isFatimahMode) {
+                item {
                     LazyRow(
-                        modifier = Modifier.weight(1f),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         items(targetOptions) { target ->
                             val isSelected = settings.tasbihTarget == target
-                            val label = if (target == 0) "حر" else "$target"
                             FilterChip(
                                 selected = isSelected,
                                 onClick = { userPrefs.setTasbihTarget(target) },
-                                label = { Text(label, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) },
-                                modifier = Modifier.testTag("target_chip_$target")
+                                label = { Text("الهدف: $target", fontWeight = FontWeight.Bold, fontSize = 12.sp) }
+                            )
+                        }
+                        item {
+                            AssistChip(
+                                onClick = { showCustomTargetDialog = true },
+                                label = { Text("هدف مخصص", fontSize = 12.sp) },
+                                leadingIcon = { Icon(Icons.Filled.Tune, contentDescription = null, modifier = Modifier.size(15.dp)) }
                             )
                         }
                     }
                 }
             }
 
-            // Big Interactive Digital Bead Button
+            // Tactile 33-Bead Animated Canvas Tasbih Counter
             item {
-                Spacer(modifier = Modifier.height(10.dp))
-
-                val target = settings.tasbihTarget
-                val count = settings.tasbihCount
-                val progressFraction = if (target > 0) ((count % target).toFloat() / target.toFloat()).coerceIn(0f, 1f) else 1f
-
                 Box(
                     modifier = Modifier
-                        .size(240.dp)
-                        .scale(animatedScale)
+                        .size(276.dp)
                         .clip(CircleShape)
-                        .background(
-                            Brush.radialGradient(
-                                colors = listOf(Color(0xFF156E4E), IslamicGreenPrimary, Color(0xFF072719))
-                            )
-                        )
-                        .border(6.dp, IslamicGoldPrimary, CircleShape)
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = {
-                                onCounterTap()
-                                scope.launch {
-                                    isPressed = true
-                                    delay(90)
-                                    isPressed = false
-                                }
-                            }
-                        )
-                        .testTag("tasbih_main_button"),
+                            indication = null
+                        ) { onTasbihTap() }
+                        .testTag("tasbih_counter_button"),
                     contentAlignment = Alignment.Center
                 ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Text(
-                            text = "$count",
-                            color = Color.White,
-                            fontSize = 58.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = AmiriFontFamily
-                        )
-
-                        if (target > 0) {
-                            Text(
-                                text = "من أصل $target",
-                                color = IslamicGoldLight,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Medium
-                            )
-                        } else {
-                            Text(
-                                text = "ذكر مفتوح",
-                                color = IslamicGoldLight,
-                                fontSize = 14.sp
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = "اضغط للتسبيح",
-                            color = Color.White.copy(alpha = 0.7f),
-                            fontSize = 12.sp
-                        )
-                    }
+                    TasbihBeadRingVisual(
+                        count = settings.tasbihCount,
+                        target = activeTarget,
+                        progress = animatedProgress,
+                        scale = scale,
+                        isDarkSurface = false
+                    )
                 }
-                Spacer(modifier = Modifier.height(10.dp))
             }
 
-            // Statistics Row: Today's count & Lifetime Total
+            // Bottom Control Row: Undo (-1), Reset, Change Dhikr
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Card(
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(14.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text(
-                                text = "استغفار اليوم",
-                                fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = "${settings.tasbihDailyCount}",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 22.sp,
-                                color = IslamicGreenPrimary
-                            )
-                        }
-                    }
-
-                    Card(
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(14.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text(
-                                text = "الإجمالي الكلي",
-                                fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = "${settings.tasbihLifetimeCount}",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 22.sp,
-                                color = IslamicGoldPrimary
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Weekly Dhikr Activity & Badges Card
-            item {
-                val weeklyHistory = settings.tasbihWeeklyHistory.ifEmpty {
-                    listOf("اليوم" to settings.tasbihDailyCount)
-                }
-                val lifetime = settings.tasbihLifetimeCount
-                val maxBar = (weeklyHistory.maxOfOrNull { it.second } ?: 0).coerceAtLeast(33).toFloat()
-
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                ) {
-                    Column(
+                    OutlinedButton(
+                        onClick = { userPrefs.decrementTasbih() },
+                        enabled = settings.tasbihCount > 0,
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp)
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("tasbih_undo_button"),
+                        shape = RoundedCornerShape(14.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "نشاط الأسبوع ووسام الذاكرين",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 15.sp,
-                                color = IslamicGreenPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = IslamicGoldLight
-                            ) {
-                                Text(
-                                    text = if (lifetime >= 1000) "🏆 ذاكر متميز" else "🌿 في بداية الطريق",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = IslamicGoldDark,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(14.dp))
-
-                        // Genuine Recorded 7-Day Bar Chart
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(92.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.Bottom
-                        ) {
-                            weeklyHistory.forEachIndexed { idx, (dayLabel, recordedCount) ->
-                                val isToday = idx == weeklyHistory.lastIndex
-                                val heightFraction = if (recordedCount == 0) 0.08f else (recordedCount.toFloat() / maxBar).coerceIn(0.15f, 1f)
-
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.Bottom,
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Text(
-                                        text = "$recordedCount",
-                                        fontSize = 9.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (isToday) IslamicGreenPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1
-                                    )
-                                    Spacer(modifier = Modifier.height(3.dp))
-                                    Box(
-                                        modifier = Modifier
-                                            .width(16.dp)
-                                            .fillMaxHeight(heightFraction)
-                                            .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
-                                            .background(
-                                                when {
-                                                    isToday -> IslamicGreenPrimary
-                                                    recordedCount > 0 -> IslamicGoldPrimary.copy(alpha = 0.7f)
-                                                    else -> MaterialTheme.colorScheme.surfaceVariant
-                                                }
-                                            )
-                                    )
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Text(
-                                        text = dayLabel.take(5),
-                                        fontSize = 10.sp,
-                                        color = if (isToday) IslamicGreenPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(14.dp))
-                        Divider()
-                        Spacer(modifier = Modifier.height(10.dp))
-
-                        // Badges Row (scrollable on narrow phones)
-                        LazyRow(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            item {
-                                BadgePill(
-                                    label = "100 استغفار",
-                                    isUnlocked = lifetime >= 100,
-                                    icon = Icons.Filled.Star
-                                )
-                            }
-                            item {
-                                BadgePill(
-                                    label = "500 تسبيحة",
-                                    isUnlocked = lifetime >= 500,
-                                    icon = Icons.Filled.MilitaryTech
-                                )
-                            }
-                            item {
-                                BadgePill(
-                                    label = "1,000 ذكر",
-                                    isUnlocked = lifetime >= 1000,
-                                    icon = Icons.Filled.WorkspacePremium
-                                )
-                            }
-                        }
+                        Icon(Icons.Filled.Undo, contentDescription = "تراجع", modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("تراجع", fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
                     }
-                }
-            }
 
-            // Virtues of Istighfar Collapsible Card
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = IslamicGreenLight)
-                ) {
-                    Column(
+                    OutlinedButton(
+                        onClick = {
+                            userPrefs.resetTasbihCount()
+                            if (isFatimahMode) fatimahStageIdx = 0
+                            fatimahCompletedBanner = false
+                        },
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp)
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("tasbih_reset_button"),
+                        shape = RoundedCornerShape(14.dp)
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = IslamicGoldPrimary)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "ثمرات وكنوز الاستغفار",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 16.sp,
-                                color = IslamicGreenPrimary
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = "• «من لزم الاستغفار جعل الله له من كل هم فرجاً، ومن كل ضيق مخرجاً، ورزقه من حيث لا يحتسب»\n• سبب رئيسي لغيث السماء وبركة الأموال والبنين وتفريج الكروب.\n• طمأنينة القلب وانشراح الصدر وطرد وساوس الشيطان.",
-                            fontSize = 13.sp,
-                            lineHeight = 20.sp,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
+                        Icon(Icons.Filled.Refresh, contentDescription = "تصفير", modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("تصفير", fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                    }
+
+                    FilledTonalButton(
+                        onClick = { showDhikrDialog = true },
+                        modifier = Modifier
+                            .weight(1.1f)
+                            .height(48.dp)
+                            .testTag("tasbih_change_dhikr_button"),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Icon(Icons.Filled.FormatListBulleted, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("الأذكار", fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
 
-            item {
-                Spacer(modifier = Modifier.height(24.dp))
-            }
+            item { Spacer(modifier = Modifier.height(12.dp)) }
         }
     }
 
-    // Custom Dhikr Dialog
-    if (showCustomDhikrDialog) {
-        var customInput by remember { mutableStateOf("") }
+    // Dhikr Picker & Custom Dhikr Dialog
+    if (showDhikrDialog) {
+        var customDhikr by remember { mutableStateOf("") }
         AlertDialog(
-            onDismissRequest = { showCustomDhikrDialog = false },
-            title = { Text("أدخل صيغة ذكر مخصصة", fontWeight = FontWeight.Bold) },
+            onDismissRequest = { showDhikrDialog = false },
+            title = { Text("اختر الذكر أو أضف ذكراً خاصاً", fontWeight = FontWeight.Bold, fontSize = 17.sp) },
             text = {
-                OutlinedTextField(
-                    value = customInput,
-                    onValueChange = { customInput = it },
-                    placeholder = { Text("مثال: رَبِّ اغْفِرْ لِي وَتُبْ عَلَيَّ...") },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("custom_dhikr_input"),
-                    shape = RoundedCornerShape(12.dp)
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        if (customInput.isNotBlank()) {
-                            userPrefs.setCurrentDhikr(customInput.trim())
-                            showCustomDhikrDialog = false
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = customDhikr,
+                            onValueChange = { customDhikr = it },
+                            placeholder = { Text("اكتب ذكراً مخصصاً...", fontSize = 12.sp) },
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f)
+                        )
+                        FilledTonalButton(
+                            onClick = {
+                                if (customDhikr.isNotBlank()) {
+                                    isFatimahMode = false
+                                    userPrefs.setCurrentDhikr(customDhikr.trim())
+                                    showDhikrDialog = false
+                                }
+                            },
+                            enabled = customDhikr.isNotBlank()
+                        ) {
+                            Text("حفظ")
                         }
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = IslamicGreenPrimary)
-                ) {
-                    Text("حفظ والبدء")
+                    }
+
+                    HorizontalDivider()
+
+                    LazyColumn(modifier = Modifier.heightIn(max = 300.dp)) {
+                        items(presetDhikrs) { dhikr ->
+                            val isSelected = settings.currentDhikr == dhikr
+                            ListItem(
+                                headlineContent = {
+                                    Text(
+                                        text = dhikr,
+                                        fontFamily = AmiriFontFamily,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                    )
+                                },
+                                trailingContent = {
+                                    if (isSelected) Icon(Icons.Filled.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                },
+                                modifier = Modifier.clickable {
+                                    isFatimahMode = false
+                                    userPrefs.setCurrentDhikr(dhikr)
+                                    showDhikrDialog = false
+                                }
+                            )
+                        }
+                    }
                 }
             },
-            dismissButton = {
-                TextButton(onClick = { showCustomDhikrDialog = false }) {
-                    Text("إلغاء")
+            confirmButton = {
+                TextButton(onClick = { showDhikrDialog = false }) {
+                    Text("إغلاق")
                 }
             }
         )
     }
 
-    // Reset Confirmation Dialog
-    if (showResetDialog) {
+    // Custom Target Dialog
+    if (showCustomTargetDialog) {
+        var customTargetInput by remember { mutableStateOf("${settings.tasbihTarget}") }
         AlertDialog(
-            onDismissRequest = { showResetDialog = false },
-            title = { Text("تصفير العداد", fontWeight = FontWeight.Bold) },
-            text = { Text("هل ترغب في إعادة ضبط العداد الحالي إلى الصفر؟") },
+            onDismissRequest = { showCustomTargetDialog = false },
+            title = { Text("تحديد هدف مخصص للتسبيح", fontWeight = FontWeight.Bold) },
+            text = {
+                OutlinedTextField(
+                    value = customTargetInput,
+                    onValueChange = { customTargetInput = it.filter { ch -> ch.isDigit() }.take(5) },
+                    label = { Text("العدد المستهدف (مثال: 70 أو 500)") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
             confirmButton = {
                 Button(
                     onClick = {
-                        userPrefs.resetTasbihCount()
-                        showResetDialog = false
+                        val parsed = customTargetInput.toIntOrNull()?.coerceIn(1, 99999)
+                        if (parsed != null) {
+                            userPrefs.setTasbihTarget(parsed)
+                            showCustomTargetDialog = false
+                        }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626))
+                    colors = ButtonDefaults.buttonColors(containerColor = IslamicGreenPrimary)
                 ) {
-                    Text("نعم، صفّر العداد")
+                    Text("اعتماد")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showResetDialog = false }) {
+                TextButton(onClick = { showCustomTargetDialog = false }) {
                     Text("إلغاء")
                 }
             }
@@ -629,34 +763,152 @@ fun TasbeehScreen(
 }
 
 @Composable
-fun BadgePill(
+private fun TasbihStatCard(
     label: String,
-    isUnlocked: Boolean,
-    icon: androidx.compose.ui.graphics.vector.ImageVector
+    value: String,
+    accentColor: Color,
+    modifier: Modifier = Modifier
 ) {
-    Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = if (isUnlocked) IslamicGoldLight else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+    Card(
+        modifier = modifier,
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 10.dp, horizontal = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = if (isUnlocked) IslamicGoldDark else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
-                modifier = Modifier.size(16.dp)
+            Text(label, fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(value, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = accentColor)
+        }
+    }
+}
+
+/**
+ * Custom Canvas 33-Bead Luminous Tasbih Ring with smooth radial sweep arc & animated active bead.
+ */
+@Composable
+private fun TasbihBeadRingVisual(
+    count: Int,
+    target: Int,
+    progress: Float,
+    scale: Float,
+    isDarkSurface: Boolean
+) {
+    val beadCount = 33
+    val filledBeads = (progress * beadCount).toInt().coerceIn(0, beadCount)
+    val trackColor = if (isDarkSurface) Color.White.copy(alpha = 0.14f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+    val goldColor = IslamicGoldPrimary
+
+    Box(
+        modifier = Modifier
+            .size(270.dp)
+            .scale(scale),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val center = Offset(size.width / 2f, size.height / 2f)
+            val outerRadius = (size.minDimension / 2f) - 14.dp.toPx()
+            val arcRadius = outerRadius - 14.dp.toPx()
+
+            // Outer Bead Track (33 tactile beads)
+            for (i in 0 until beadCount) {
+                val angleDeg = -90.0 + (i.toDouble() / beadCount.toDouble()) * 360.0
+                val angleRad = Math.toRadians(angleDeg)
+                val bx = center.x + (outerRadius * cos(angleRad)).toFloat()
+                val by = center.y + (outerRadius * sin(angleRad)).toFloat()
+                val isFilled = i < filledBeads
+                val isCurrentHead = i == (filledBeads - 1).coerceAtLeast(0) && count > 0
+
+                val beadRadius = when {
+                    isCurrentHead -> 7.2.dp.toPx()
+                    isFilled -> 5.2.dp.toPx()
+                    else -> 4.0.dp.toPx()
+                }
+                if (isCurrentHead) {
+                    drawCircle(
+                        color = goldColor.copy(alpha = 0.35f),
+                        radius = 11.dp.toPx(),
+                        center = Offset(bx, by)
+                    )
+                }
+                drawCircle(
+                    color = when {
+                        isCurrentHead -> Color(0xFFFDE68A)
+                        isFilled -> goldColor
+                        else -> trackColor
+                    },
+                    radius = beadRadius,
+                    center = Offset(bx, by)
+                )
+            }
+
+            // Inner Progress Ring
+            drawCircle(
+                color = trackColor,
+                radius = arcRadius,
+                center = center,
+                style = Stroke(width = 6.dp.toPx())
             )
-            Spacer(modifier = Modifier.width(4.dp))
-            Text(
-                text = label,
-                fontSize = 11.sp,
-                fontWeight = if (isUnlocked) FontWeight.Bold else FontWeight.Normal,
-                color = if (isUnlocked) IslamicGoldDark else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                maxLines = 1,
-                softWrap = false
+            drawArc(
+                brush = Brush.sweepGradient(
+                    colors = listOf(goldColor, Color(0xFFFDE68A), Color(0xFF10B981), goldColor)
+                ),
+                startAngle = -90f,
+                sweepAngle = 360f * progress.coerceIn(0f, 1f),
+                useCenter = false,
+                topLeft = Offset(center.x - arcRadius, center.y - arcRadius),
+                size = Size(arcRadius * 2f, arcRadius * 2f),
+                style = Stroke(width = 6.dp.toPx(), cap = StrokeCap.Round)
             )
+        }
+
+        // Tactile Center Emerald Medallion
+        Box(
+            modifier = Modifier
+                .size(182.dp)
+                .clip(CircleShape)
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(
+                            Color(0xFF1B7A4E),
+                            IslamicGreenPrimary,
+                            Color(0xFF0A3823)
+                        )
+                    )
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = "$count",
+                    fontSize = 58.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = Color.White
+                )
+                Surface(
+                    color = Color.White.copy(alpha = 0.16f),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Text(
+                        text = "الهدف $target • ${(progress * 100).toInt()}%",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFFFDE68A),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "اضغط للتسبيح",
+                    fontSize = 11.5.sp,
+                    color = Color.White.copy(alpha = 0.85f)
+                )
+            }
         }
     }
 }

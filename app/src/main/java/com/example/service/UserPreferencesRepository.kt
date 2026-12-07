@@ -81,6 +81,8 @@ data class UserSettings(
     val athanMaghrib: Boolean = true,
     val athanIsha: Boolean = true,
     val prePrayerReminder: Boolean = true,
+    val prePrayerLeadMinutes: Int = 10,
+    val prayerAlertMode: String = "athan", // "athan", "chime", "silent"
     val themeMode: String = "system", // "light", "dark", "system"
     val accentColor: String = "emerald", // "emerald", "gold", "navy"
     val morningReminderTime: String = "06:30",
@@ -112,7 +114,10 @@ data class UserSettings(
     val hifzReviewRecords: Map<Int, HifzReviewRecord> = emptyMap(),
     val dailyWirdChecked: Set<String> = emptySet(),
     val dailyWirdWeeklyHistory: List<Pair<String, Int>> = emptyList(),
-    val dailyWirdStreakDays: Int = 0
+    val dailyWirdStreakDays: Int = 0,
+    val completedLearningLessons: Set<String> = emptySet(),
+    val lastSeenBroadcastId: String = "",
+    val lastSeenReleaseVersion: String = ""
 )
 
 class UserPreferencesRepository(context: Context) {
@@ -229,6 +234,8 @@ class UserPreferencesRepository(context: Context) {
             athanMaghrib = prefs.getBoolean("athan_maghrib", true),
             athanIsha = prefs.getBoolean("athan_isha", true),
             prePrayerReminder = prefs.getBoolean("pre_prayer_rem", true),
+            prePrayerLeadMinutes = prefs.getInt("pre_prayer_lead_min", 10).coerceIn(5, 30),
+            prayerAlertMode = prefs.getString("prayer_alert_mode", "athan") ?: "athan",
             themeMode = prefs.getString("app_theme_mode", "system") ?: "system",
             accentColor = prefs.getString("app_accent_color", "emerald") ?: "emerald",
             morningReminderTime = prefs.getString("morning_reminder_time", "06:30") ?: "06:30",
@@ -268,8 +275,30 @@ class UserPreferencesRepository(context: Context) {
             ),
             dailyWirdStreakDays = computeWirdStreak(
                 prefs.getStringSet("wird_checked_${todayKey()}", emptySet())?.size ?: 0
-            )
+            ),
+            completedLearningLessons = prefs.getStringSet("completed_learning_lessons", emptySet())?.toSet() ?: emptySet(),
+            lastSeenBroadcastId = prefs.getString("last_seen_broadcast_id", "") ?: "",
+            lastSeenReleaseVersion = prefs.getString("last_seen_release_version", "") ?: ""
         )
+    }
+
+    fun markLearningLessonCompleted(lessonId: String) {
+        if (lessonId.isBlank()) return
+        val next = _settings.value.completedLearningLessons + lessonId
+        prefs.edit().putStringSet("completed_learning_lessons", next).apply()
+        _settings.value = _settings.value.copy(completedLearningLessons = next)
+    }
+
+    fun markBroadcastSeen(broadcastId: String) {
+        if (broadcastId.isBlank()) return
+        prefs.edit().putString("last_seen_broadcast_id", broadcastId).apply()
+        _settings.value = _settings.value.copy(lastSeenBroadcastId = broadcastId)
+    }
+
+    fun markReleaseVersionSeen(versionName: String) {
+        if (versionName.isBlank()) return
+        prefs.edit().putString("last_seen_release_version", versionName).apply()
+        _settings.value = _settings.value.copy(lastSeenReleaseVersion = versionName)
     }
 
     private fun loadMemorizationMap(): Map<Int, MemorizeStatus> {
@@ -358,6 +387,25 @@ class UserPreferencesRepository(context: Context) {
             .putInt("tasbih_day_$today", daily)
             .apply()
 
+        _settings.value = _settings.value.copy(
+            tasbihCount = current,
+            tasbihDailyCount = daily,
+            tasbihLifetimeCount = lifetime,
+            tasbihWeeklyHistory = buildWeeklyTasbihHistory(daily)
+        )
+    }
+
+    fun decrementTasbih() {
+        val current = (_settings.value.tasbihCount - 1).coerceAtLeast(0)
+        val daily = (_settings.value.tasbihDailyCount - 1).coerceAtLeast(0)
+        val lifetime = (_settings.value.tasbihLifetimeCount - 1).coerceAtLeast(0)
+        val today = todayKey()
+        prefs.edit()
+            .putInt("tasbih_count", current)
+            .putInt("tasbih_daily", daily)
+            .putInt("tasbih_lifetime", lifetime)
+            .putInt("tasbih_day_$today", daily)
+            .apply()
         _settings.value = _settings.value.copy(
             tasbihCount = current,
             tasbihDailyCount = daily,
@@ -530,6 +578,18 @@ class UserPreferencesRepository(context: Context) {
     fun setPrePrayerReminder(enabled: Boolean) {
         prefs.edit().putBoolean("pre_prayer_rem", enabled).apply()
         _settings.value = _settings.value.copy(prePrayerReminder = enabled)
+    }
+
+    fun setPrePrayerLeadMinutes(minutes: Int) {
+        val clamped = minutes.coerceIn(5, 30)
+        prefs.edit().putInt("pre_prayer_lead_min", clamped).apply()
+        _settings.value = _settings.value.copy(prePrayerLeadMinutes = clamped)
+    }
+
+    fun setPrayerAlertMode(mode: String) {
+        val safe = if (mode in listOf("athan", "chime", "silent")) mode else "athan"
+        prefs.edit().putString("prayer_alert_mode", safe).apply()
+        _settings.value = _settings.value.copy(prayerAlertMode = safe)
     }
 
     fun setThemeMode(mode: String) {

@@ -36,6 +36,8 @@ import com.example.data.AdhkarCategory
 import com.example.data.AdhkarData
 import com.example.data.DhikrItem
 import com.example.ui.theme.AmiriFontFamily
+import com.example.ui.theme.IslamicGoldDark
+import com.example.ui.theme.IslamicGoldLight
 import com.example.ui.theme.IslamicGoldPrimary
 import com.example.ui.theme.IslamicGreenLight
 import com.example.ui.theme.IslamicGreenPrimary
@@ -379,7 +381,7 @@ fun AdhkarScreen(
 
                         // Virtue box
                         Surface(
-                            color = Color(0xFFFEF3C7).copy(alpha = 0.6f),
+                            color = IslamicGoldLight,
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -398,7 +400,7 @@ fun AdhkarScreen(
                                     text = dhikr.virtue,
                                     fontSize = 12.sp,
                                     lineHeight = 18.sp,
-                                    color = Color(0xFF92400E)
+                                    color = IslamicGoldDark
                                 )
                             }
                         }

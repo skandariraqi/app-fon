@@ -37,6 +37,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.data.*
 import com.example.ui.theme.AmiriFontFamily
+import com.example.ui.theme.IslamicGoldDark
+import com.example.ui.theme.IslamicGoldLight
 import com.example.ui.theme.IslamicGoldPrimary
 import com.example.ui.theme.IslamicGreenLight
 import com.example.ui.theme.IslamicGreenPrimary
@@ -746,7 +748,7 @@ fun LibraryDetailDialog(
                 ) {
                     if (hit.proof.isNotBlank()) {
                         Surface(
-                            color = Color(0xFFFEF3C7),
+                            color = IslamicGoldLight,
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -756,7 +758,7 @@ fun LibraryDetailDialog(
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 16.sp,
                                 lineHeight = 25.sp,
-                                color = Color(0xFF92400E),
+                                color = IslamicGoldDark,
                                 modifier = Modifier.padding(12.dp)
                             )
                         }
@@ -938,12 +940,12 @@ fun FiqhTab(
                                     modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                                 )
                             }
-                            Surface(color = Color(0xFFFEF3C7), shape = RoundedCornerShape(6.dp)) {
+                            Surface(color = IslamicGoldLight, shape = RoundedCornerShape(6.dp)) {
                                 Text(
                                     text = topic.rulingBadge,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF92400E),
+                                    color = IslamicGoldDark,
                                     modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                                 )
                             }
@@ -1002,7 +1004,7 @@ fun FiqhTab(
 
                             Spacer(modifier = Modifier.height(10.dp))
                             Surface(
-                                color = Color(0xFFFEF3C7),
+                                color = IslamicGoldLight,
                                 shape = RoundedCornerShape(10.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
@@ -1182,12 +1184,12 @@ fun SeerahAndTazkiyahTab(
                                             modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                                         )
                                     }
-                                    Surface(color = Color(0xFFFEF3C7), shape = RoundedCornerShape(6.dp)) {
+                                    Surface(color = IslamicGoldLight, shape = RoundedCornerShape(6.dp)) {
                                         Text(
                                             text = stage.yearLabel,
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = Color(0xFF92400E),
+                                            color = IslamicGoldDark,
                                             modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                                         )
                                     }
@@ -1347,7 +1349,7 @@ fun SeerahAndTazkiyahTab(
 
                             Spacer(modifier = Modifier.height(10.dp))
                             Surface(
-                                color = Color(0xFFFEF3C7),
+                                color = IslamicGoldLight,
                                 shape = RoundedCornerShape(10.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
@@ -1357,7 +1359,7 @@ fun SeerahAndTazkiyahTab(
                                         fontFamily = AmiriFontFamily,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 15.sp,
-                                        color = Color(0xFF92400E)
+                                        color = IslamicGoldDark
                                     )
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Text(

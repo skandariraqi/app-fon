@@ -80,4 +80,19 @@ class ExampleRobolectricTest {
     assertTrue("Mosques should be sorted ascending by distance", mosques[0].distanceMeters <= mosques[1].distanceMeters)
     assertEquals("مسجد النور", mosques[0].name)
   }
+
+  @Test
+  fun `verify nominatim place search json parsing`() {
+    val sampleNominatim = """
+      [
+        {"lat":"33.3152","lon":"44.3661","display_name":"الكرادة، بغداد، العراق","name":"الكرادة"},
+        {"lat":"24.7136","lon":"46.6753","display_name":"العليا، الرياض، السعودية"}
+      ]
+    """.trimIndent()
+    val places = com.example.service.LocationHelper.parseNominatimPlacesJson(sampleNominatim)
+    assertEquals(2, places.size)
+    assertEquals("الكرادة", places[0].shortName)
+    assertEquals(33.3152, places[0].latitude, 0.0001)
+    assertEquals("العليا", places[1].shortName)
+  }
 }

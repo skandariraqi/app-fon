@@ -5,80 +5,26 @@
       "description": "Per-user cloud sync snapshot of Khatmah progress, Mushaf bookmarks, saved library items, tasbih totals, and Islamic quiz records.",
       "type": "object",
       "properties": {
-        "userId": {
-          "type": "string",
-          "description": "Authenticated Firebase UID of the profile owner."
-        },
-        "displayName": {
-          "type": "string",
-          "description": "User display name from Google Sign-In."
-        },
-        "khatmahDays": {
-          "type": "integer",
-          "description": "Target days for completing the Quran Khatmah (1..365)."
-        },
-        "khatmahPagesRead": {
-          "type": "integer",
-          "description": "Number of Mushaf pages marked read (0..604)."
-        },
-        "mushafReadPages": {
-          "type": "array",
-          "description": "Bounded list of read Mushaf page numbers (1..604)."
-        },
-        "mushafBookmarks": {
-          "type": "array",
-          "description": "Serialized multi-color Mushaf bookmarks (max 30 entries)."
-        },
-        "savedLibraryIds": {
-          "type": "array",
-          "description": "IDs of bookmarked Islamic Library lessons (max 300 entries)."
-        },
-        "quizXp": {
-          "type": "integer",
-          "description": "Total earned XP in the Islamic Knowledge Quiz."
-        },
-        "quizHighScore": {
-          "type": "integer",
-          "description": "Highest score achieved in a single quiz round."
-        },
-        "quizBestStreak": {
-          "type": "integer",
-          "description": "Longest consecutive correct answer streak."
-        },
-        "quizGamesPlayed": {
-          "type": "integer",
-          "description": "Total completed quiz sessions."
-        },
-        "tasbihLifetimeCount": {
-          "type": "integer",
-          "description": "Lifetime dhikr & istighfar counter total."
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp (FieldValue.serverTimestamp()) when profile was first synced."
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp (FieldValue.serverTimestamp()) of the most recent sync."
-        }
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "khatmahDays": { "type": "integer" },
+        "khatmahPagesRead": { "type": "integer" },
+        "mushafReadPages": { "type": "array" },
+        "mushafBookmarks": { "type": "array" },
+        "savedLibraryIds": { "type": "array" },
+        "quizXp": { "type": "integer" },
+        "quizHighScore": { "type": "integer" },
+        "quizBestStreak": { "type": "integer" },
+        "quizGamesPlayed": { "type": "integer" },
+        "tasbihLifetimeCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": [
-        "userId",
-        "displayName",
-        "khatmahDays",
-        "khatmahPagesRead",
-        "mushafReadPages",
-        "mushafBookmarks",
-        "savedLibraryIds",
-        "quizXp",
-        "quizHighScore",
-        "quizBestStreak",
-        "quizGamesPlayed",
-        "tasbihLifetimeCount",
-        "createdAt",
-        "updatedAt"
+        "userId", "displayName", "khatmahDays", "khatmahPagesRead",
+        "mushafReadPages", "mushafBookmarks", "savedLibraryIds",
+        "quizXp", "quizHighScore", "quizBestStreak", "quizGamesPlayed",
+        "tasbihLifetimeCount", "createdAt", "updatedAt"
       ]
     },
     "TadabburNote": {
@@ -86,133 +32,308 @@
       "description": "Personal Quranic reflection or Islamic study note written by the user.",
       "type": "object",
       "properties": {
-        "userId": {
-          "type": "string",
-          "description": "Owner Firebase UID."
-        },
-        "sourceType": {
-          "type": "string",
-          "enum": ["AYAH", "LIBRARY", "GENERAL"],
-          "description": "Origin type of the reflection."
-        },
-        "referenceTitle": {
-          "type": "string",
-          "description": "Human-readable Surah/Ayah or Library lesson reference."
-        },
-        "surahId": {
-          "type": "integer",
-          "description": "Optional Surah ID (0 when not tied to a Surah, 1..114 otherwise)."
-        },
-        "ayahNumber": {
-          "type": "integer",
-          "description": "Optional Ayah number (0..286)."
-        },
-        "pageNumber": {
-          "type": "integer",
-          "description": "Optional Mushaf page number (0..604)."
-        },
-        "noteText": {
-          "type": "string",
-          "description": "User's written reflection or study takeaway."
-        },
-        "tag": {
-          "type": "string",
-          "description": "Short category label (e.g., تدبر، فائدة علمية، عمل بالآية)."
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp (FieldValue.serverTimestamp()) on creation."
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp (FieldValue.serverTimestamp()) on last update."
-        }
+        "userId": { "type": "string" },
+        "sourceType": { "type": "string", "enum": ["AYAH", "LIBRARY", "GENERAL"] },
+        "referenceTitle": { "type": "string" },
+        "surahId": { "type": "integer" },
+        "ayahNumber": { "type": "integer" },
+        "pageNumber": { "type": "integer" },
+        "noteText": { "type": "string" },
+        "tag": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": [
-        "userId",
-        "sourceType",
-        "referenceTitle",
-        "surahId",
-        "ayahNumber",
-        "pageNumber",
-        "noteText",
-        "tag",
-        "createdAt",
-        "updatedAt"
+        "userId", "sourceType", "referenceTitle", "surahId",
+        "ayahNumber", "pageNumber", "noteText", "tag", "createdAt", "updatedAt"
       ]
     },
     "LibraryUpdateEntry": {
       "title": "LibraryUpdateEntry",
-      "description": "Curated, source-verified Islamic knowledge update published to the app without full APK releases.",
+      "description": "Curated, source-verified Islamic knowledge update managed by admins.",
       "type": "object",
       "properties": {
-        "status": {
-          "type": "string",
-          "enum": ["draft", "published"],
-          "description": "Publication visibility status."
-        },
-        "category": {
-          "type": "string",
-          "description": "Islamic science category (التوحيد، الفقه، فتاوى معاصرة، الحديث، السيرة)."
-        },
-        "title": {
-          "type": "string",
-          "description": "Title of the verified benefit or fatwa update."
-        },
-        "summary": {
-          "type": "string",
-          "description": "Concise summary shown on cards."
-        },
-        "body": {
-          "type": "string",
-          "description": "Full sourced explanation text."
-        },
-        "dalil": {
-          "type": "string",
-          "description": "Quranic or Hadith textual evidence."
-        },
-        "sourceRef": {
-          "type": "string",
-          "description": "Scholarly citation / council reference."
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp (FieldValue.serverTimestamp()) when published."
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp (FieldValue.serverTimestamp()) when last edited."
-        }
+        "status": { "type": "string", "enum": ["draft", "published"] },
+        "category": { "type": "string" },
+        "title": { "type": "string" },
+        "summary": { "type": "string" },
+        "body": { "type": "string" },
+        "dalil": { "type": "string" },
+        "sourceRef": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": [
-        "status",
-        "category",
-        "title",
-        "summary",
-        "body",
-        "dalil",
-        "sourceRef",
-        "createdAt",
-        "updatedAt"
+        "status", "category", "title", "summary", "body",
+        "dalil", "sourceRef", "createdAt", "updatedAt"
+      ]
+    },
+    "SadafAppConfig": {
+      "title": "SadafAppConfig",
+      "description": "Remote app management configuration (seasonal announcement banner, feature flags, version notice) editable exclusively by admins.",
+      "type": "object",
+      "properties": {
+        "announcementActive": { "type": "boolean" },
+        "announcementTitle": { "type": "string" },
+        "announcementBody": { "type": "string" },
+        "announcementBadge": { "type": "string" },
+        "announcementLinkUrl": { "type": "string" },
+        "maintenanceNotice": { "type": "string" },
+        "dailyWisdomMessage": { "type": "string" },
+        "enableQuizGame": { "type": "boolean" },
+        "enableHifzStudio": { "type": "boolean" },
+        "enableZakatSeasons": { "type": "boolean" },
+        "enableCardStudio": { "type": "boolean" },
+        "enableMosqueFinder": { "type": "boolean" },
+        "enableSupportPage": { "type": "boolean" },
+        "minRecommendedVersion": { "type": "string" },
+        "updatedBy": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "announcementActive", "announcementTitle", "announcementBody",
+        "announcementBadge", "announcementLinkUrl", "maintenanceNotice",
+        "enableQuizGame", "enableHifzStudio", "enableZakatSeasons",
+        "enableCardStudio", "minRecommendedVersion", "updatedBy", "updatedAt"
+      ]
+    },
+    "RemoteQuizQuestion": {
+      "title": "RemoteQuizQuestion",
+      "description": "Admin-managed remote Islamic quiz question merged dynamically into the interactive Quiz Game bank.",
+      "type": "object",
+      "properties": {
+        "status": { "type": "string", "enum": ["draft", "published"] },
+        "category": { "type": "string" },
+        "difficulty": { "type": "string", "enum": ["سهل", "متوسط", "متقدم"] },
+        "question": { "type": "string" },
+        "options": { "type": "array" },
+        "correctIndex": { "type": "integer" },
+        "dalilExplanation": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "status", "category", "difficulty", "question",
+        "options", "correctIndex", "dalilExplanation", "createdAt", "updatedAt"
+      ]
+    },
+    "SadafSupportConfig": {
+      "title": "SadafSupportConfig",
+      "description": "Voluntary support/donation page settings managed exclusively by app admins.",
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "headline": { "type": "string" },
+        "message": { "type": "string" },
+        "transparencyNote": { "type": "string" },
+        "contactEmail": { "type": "string" },
+        "updatedBy": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "enabled", "headline", "message", "transparencyNote",
+        "contactEmail", "updatedBy", "updatedAt"
+      ]
+    },
+    "SupportMethodEntry": {
+      "title": "SupportMethodEntry",
+      "description": "Individual voluntary support/donation channel (e.g., ZainCash, QiCard, FIB, PayPal, Bank IBAN, BuyMeACoffee) managed by admins.",
+      "type": "object",
+      "properties": {
+        "status": { "type": "string", "enum": ["draft", "published"] },
+        "title": { "type": "string" },
+        "methodType": { "type": "string", "enum": ["wallet", "bank", "link", "contact"] },
+        "accountHolder": { "type": "string" },
+        "accountNumber": { "type": "string" },
+        "paymentUrl": { "type": "string" },
+        "instructions": { "type": "string" },
+        "sortOrder": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "status", "title", "methodType", "accountHolder", "accountNumber",
+        "paymentUrl", "instructions", "sortOrder", "createdAt", "updatedAt"
+      ]
+    },
+    "RemoteDawahCard": {
+      "title": "RemoteDawahCard",
+      "description": "Cloud-managed Islamic Dawah card published by admins and merged live into Home and Library screens.",
+      "type": "object",
+      "properties": {
+        "status": { "type": "string", "enum": ["draft", "published"] },
+        "category": { "type": "string" },
+        "title": { "type": "string" },
+        "arabicText": { "type": "string" },
+        "sourceRef": { "type": "string" },
+        "themeId": { "type": "string", "enum": ["emerald", "gold", "midnight", "amber"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "status", "category", "title", "arabicText",
+        "sourceRef", "themeId", "createdAt", "updatedAt"
+      ]
+    },
+    "CoAdminRecord": {
+      "title": "CoAdminRecord",
+      "description": "Delegated co-admin entry managed strictly by the verified owner admin.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string" },
+        "displayName": { "type": "string" },
+        "role": { "type": "string", "enum": ["admin"] },
+        "addedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "email", "displayName", "role", "addedBy", "createdAt", "updatedAt"
+      ]
+    },
+    "DailyWorshipLog": {
+      "title": "DailyWorshipLog",
+      "description": "Owner-isolated daily record of 5 obligatory prayers adherence, Sunnah Rawatib, Duha, Witr, and voluntary fasting.",
+      "type": "object",
+      "properties": {
+        "dateKey": { "type": "string" },
+        "fajr": { "type": "string", "enum": ["NONE", "QADA", "ON_TIME", "CONGREGATION"] },
+        "dhuhr": { "type": "string", "enum": ["NONE", "QADA", "ON_TIME", "CONGREGATION"] },
+        "asr": { "type": "string", "enum": ["NONE", "QADA", "ON_TIME", "CONGREGATION"] },
+        "maghrib": { "type": "string", "enum": ["NONE", "QADA", "ON_TIME", "CONGREGATION"] },
+        "isha": { "type": "string", "enum": ["NONE", "QADA", "ON_TIME", "CONGREGATION"] },
+        "sunnahRawatibCount": { "type": "integer" },
+        "duhaDone": { "type": "boolean" },
+        "witrDone": { "type": "boolean" },
+        "fastingType": { "type": "string", "enum": ["NONE", "MON_THU", "WHITE_DAYS", "ARAFAT_ASHURA", "VOLUNTARY"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "dateKey", "fajr", "dhuhr", "asr", "maghrib", "isha",
+        "sunnahRawatibCount", "duhaDone", "witrDone", "fastingType", "updatedAt"
+      ]
+    },
+    "KhatmahCircle": {
+      "title": "KhatmahCircle",
+      "description": "Shared Group or Family Khatmah Circle with 6-character invite code and real-time 30-Juz slot assignments.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "inviteCode": { "type": "string" },
+        "creatorUid": { "type": "string" },
+        "creatorName": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "juzAssignments": { "type": "object" },
+        "completedCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "title", "inviteCode", "creatorUid", "creatorName",
+        "memberUids", "juzAssignments", "completedCount", "createdAt", "updatedAt"
+      ]
+    },
+    "FeedbackTicket": {
+      "title": "FeedbackTicket",
+      "description": "User-submitted feedback, content correction, or bug report with admin status and reply.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "userName": { "type": "string" },
+        "userEmail": { "type": "string" },
+        "category": { "type": "string" },
+        "message": { "type": "string" },
+        "status": { "type": "string", "enum": ["NEW", "IN_REVIEW", "RESOLVED"] },
+        "adminReply": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "userName", "userEmail", "category", "message",
+        "status", "adminReply", "createdAt", "updatedAt"
+      ]
+    },
+    "AdminBroadcast": {
+      "title": "AdminBroadcast",
+      "description": "Seasonal or urgent admin broadcast delivered as a one-time in-app and Android notification.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "seasonTag": { "type": "string" },
+        "published": { "type": "boolean" },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "title", "body", "seasonTag", "published", "createdBy", "createdAt"
+      ]
+    },
+    "ReleaseNotesConfig": {
+      "title": "ReleaseNotesConfig",
+      "description": "Admin-managed What's New changelog shown once per version in /app_config/release_notes.",
+      "type": "object",
+      "properties": {
+        "versionName": { "type": "string" },
+        "title": { "type": "string" },
+        "highlights": { "type": "array" },
+        "published": { "type": "boolean" },
+        "updatedBy": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "versionName", "title", "highlights", "published", "updatedBy", "updatedAt"
       ]
     }
   },
   "firestore": {
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/CoAdminRecord" },
+      "description": "Delegated co-admin registry readable by self or owner admin; writable strictly by owner admin."
+    },
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserSyncProfile" },
-      "description": "Owner-isolated cloud sync profile for Khatmah, bookmarks, saved library items, quiz stats, and tasbih lifetime count."
+      "description": "Owner-isolated cloud sync profile."
     },
     "/users/{userId}/reflections/{reflectionId}": {
       "schema": { "$ref": "#/entities/TadabburNote" },
-      "description": "Owner-isolated personal Tadabbur reflections and study notes journal."
+      "description": "Owner-isolated personal Tadabbur reflections."
+    },
+    "/users/{userId}/worship_logs/{dateKey}": {
+      "schema": { "$ref": "#/entities/DailyWorshipLog" },
+      "description": "Owner-isolated daily worship and voluntary fasting records."
     },
     "/library_updates/{updateId}": {
       "schema": { "$ref": "#/entities/LibraryUpdateEntry" },
-      "description": "Published, verified Islamic library updates readable by signed-in users and writable only by admins."
+      "description": "Published Islamic library updates readable by signed-in users; full CRUD by admins."
+    },
+    "/app_config/{configId}": {
+      "schema": { "$ref": "#/entities/SadafAppConfig" },
+      "description": "Global remote app config (/app_config/global), support config (/app_config/support), and release notes (/app_config/release_notes) readable by signed-in users; writable only by admins."
+    },
+    "/quiz_questions/{questionId}": {
+      "schema": { "$ref": "#/entities/RemoteQuizQuestion" },
+      "description": "Published remote Islamic quiz questions readable by signed-in users; full CRUD by admins."
+    },
+    "/support_methods/{methodId}": {
+      "schema": { "$ref": "#/entities/SupportMethodEntry" },
+      "description": "Published voluntary support/donation channels readable by signed-in users; full CRUD strictly by admins."
+    },
+    "/dawah_cards/{cardId}": {
+      "schema": { "$ref": "#/entities/RemoteDawahCard" },
+      "description": "Published cloud Dawah cards readable by signed-in users; full CRUD by admins."
+    },
+    "/khatmah_circles/{circleId}": {
+      "schema": { "$ref": "#/entities/KhatmahCircle" },
+      "description": "Collaborative Group & Family Khatmah circles with 30-Juz slot claiming and invite codes."
+    },
+    "/feedback_tickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/FeedbackTicket" },
+      "description": "User feedback & content correction tickets readable by author or admin; admin replies & moderates."
+    },
+    "/admin_broadcasts/{broadcastId}": {
+      "schema": { "$ref": "#/entities/AdminBroadcast" },
+      "description": "Published seasonal admin broadcasts readable by signed-in users; full CRUD strictly by admins."
     }
   }
 }

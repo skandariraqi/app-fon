@@ -473,7 +473,7 @@ object HadithData {
             hadithNumber = "البخاري (6465) • مسلم (783)",
             topic = "الاستقامة والمداومة"
         )
-    )
+    ) + LibraryHadithAndTajweedExpansion.extraRiyadHadiths
 
     val bukhariHadiths: List<Hadith> = listOf(
         Hadith(
@@ -626,7 +626,7 @@ object HadithData {
             hadithNumber = "البخاري (7376) • مسلم (2319)",
             topic = "الرحمة والإحسان"
         )
-    )
+    ) + LibraryHadithAndTajweedExpansion.extraBukhariHadiths
 
     val qudsiHadiths: List<Hadith> = listOf(
         Hadith(
@@ -750,7 +750,7 @@ object HadithData {
             hadithNumber = "البخاري (3244) • مسلم (2824)",
             topic = "نعيم الجنة"
         )
-    )
+    ) + LibraryHadithAndTajweedExpansion.extraQudsiHadiths
 
     val terminologyLessons: List<HadithTerminologyLesson> = listOf(
         HadithTerminologyLesson(
@@ -801,7 +801,7 @@ object HadithData {
             example = "قول النبي ﷺ: «كَفَى بِالْمَرْءِ كَذِباً أَنْ يُحَدِّثَ بِكُلِّ مَا سَمِعَ» (رواه مسلم في المقدمة).",
             sourceRef = "مقدمة صحيح مسلم • سلسلة الأحاديث الصحيحة والضعيفة"
         )
-    )
+    ) + LibraryHadithAndTajweedExpansion.extraTerminologyLessons
 
     val dailySunnahs: List<SunnahItem> = listOf(
         SunnahItem(
@@ -874,5 +874,5 @@ object HadithData {
             reward = "يُقال له: هُديتَ وكُفيتَ ووُقيتَ، وتنحّى عنه الشيطان.",
             hadithProof = "رواه أبو داود (5095) والترمذي (3426) وصححه"
         )
-    )
+    ) + LibraryHadithAndTajweedExpansion.extraDailySunnahs
 }

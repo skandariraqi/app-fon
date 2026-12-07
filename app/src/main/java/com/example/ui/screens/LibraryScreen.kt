@@ -24,11 +24,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.*
+import com.example.service.SadafRemoteConfigStore
 import com.example.service.UserPreferencesRepository
 import com.example.ui.theme.AmiriFontFamily
+import com.example.ui.theme.IslamicGoldDark
+import com.example.ui.theme.IslamicGoldLight
 import com.example.ui.theme.IslamicGoldPrimary
 import com.example.ui.theme.IslamicGreenLight
 import com.example.ui.theme.IslamicGreenPrimary
+import com.example.ui.theme.SadafErrorContainer
+import com.example.ui.theme.SadafOnErrorContainer
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -41,6 +46,7 @@ fun LibraryScreen(
     var showQuizDialog by remember { mutableStateOf(false) }
     var showSavedDialog by remember { mutableStateOf(false) }
     var showUpdatesDialog by remember { mutableStateOf(false) }
+    val remoteConfig by SadafRemoteConfigStore.appConfig.collectAsState()
 
     // Persistent saved bookmarks when userPrefs is supplied, with graceful in-memory fallback
     val fallbackSaved = remember { mutableStateOf(emptySet<String>()) }
@@ -144,22 +150,24 @@ fun LibraryScreen(
                         )
                     }
                 }
-                FilledTonalButton(
-                    onClick = { showQuizDialog = true },
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .padding(end = 8.dp)
-                        .testTag("library_quiz_btn")
-                ) {
-                    Icon(
-                        Icons.Filled.EmojiEvents,
-                        contentDescription = null,
-                        tint = IslamicGoldPrimary,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("مسابقة علمية", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+                if (remoteConfig.enableQuizGame) {
+                    FilledTonalButton(
+                        onClick = { showQuizDialog = true },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .padding(end = 8.dp)
+                            .testTag("library_quiz_btn")
+                    ) {
+                        Icon(
+                            Icons.Filled.EmojiEvents,
+                            contentDescription = null,
+                            tint = IslamicGoldPrimary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("مسابقة علمية", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+                    }
                 }
             },
             colors = TopAppBarDefaults.topAppBarColors(
@@ -393,7 +401,7 @@ fun AqeedahTab(
 
                             Spacer(modifier = Modifier.height(10.dp))
                             Surface(
-                                color = Color(0xFFFEF3C7),
+                                color = IslamicGoldLight,
                                 shape = RoundedCornerShape(10.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
@@ -403,7 +411,7 @@ fun AqeedahTab(
                                     fontSize = 15.5.sp,
                                     lineHeight = 24.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF92400E),
+                                    color = IslamicGoldDark,
                                     modifier = Modifier.padding(10.dp)
                                 )
                             }
@@ -526,7 +534,7 @@ fun AqeedahTab(
                             )
                             Spacer(modifier = Modifier.height(8.dp))
                             Surface(
-                                color = Color(0xFFFEF3C7),
+                                color = IslamicGoldLight,
                                 shape = RoundedCornerShape(8.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
@@ -535,7 +543,7 @@ fun AqeedahTab(
                                     fontFamily = AmiriFontFamily,
                                     fontSize = 14.5.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = Color(0xFF92400E),
+                                    color = IslamicGoldDark,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                                 )
                             }
@@ -668,12 +676,12 @@ fun HadithTab(
                                             modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                                         )
                                     }
-                                    Surface(color = Color(0xFFFEF3C7), shape = RoundedCornerShape(6.dp)) {
+                                    Surface(color = IslamicGoldLight, shape = RoundedCornerShape(6.dp)) {
                                         Text(
                                             text = hadith.topic,
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = Color(0xFF92400E),
+                                            color = IslamicGoldDark,
                                             modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                                         )
                                     }
@@ -894,7 +902,7 @@ fun HadithTab(
                                     )
                                     Spacer(modifier = Modifier.height(8.dp))
                                     Surface(
-                                        color = Color(0xFFFEF3C7),
+                                        color = IslamicGoldLight,
                                         shape = RoundedCornerShape(10.dp),
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
@@ -902,7 +910,7 @@ fun HadithTab(
                                             text = lesson.example,
                                             fontSize = 13.sp,
                                             fontWeight = FontWeight.SemiBold,
-                                            color = Color(0xFF92400E),
+                                            color = IslamicGoldDark,
                                             modifier = Modifier.padding(10.dp)
                                         )
                                     }
@@ -1179,7 +1187,7 @@ fun TajweedTab(
                             if (rule.poemVerse.isNotBlank()) {
                                 Spacer(modifier = Modifier.height(10.dp))
                                 Surface(
-                                    color = Color(0xFFFEF3C7),
+                                    color = IslamicGoldLight,
                                     shape = RoundedCornerShape(10.dp),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
@@ -1206,7 +1214,7 @@ fun TajweedTab(
                             if (rule.commonMistake.isNotBlank()) {
                                 Spacer(modifier = Modifier.height(8.dp))
                                 Surface(
-                                    color = Color(0xFFFEE2E2),
+                                    color = SadafErrorContainer,
                                     shape = RoundedCornerShape(10.dp),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {

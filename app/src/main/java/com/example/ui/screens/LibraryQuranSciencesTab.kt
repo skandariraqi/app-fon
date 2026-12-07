@@ -23,6 +23,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.QuranSciencesData
 import com.example.ui.theme.AmiriFontFamily
+import com.example.ui.theme.IslamicGoldDark
+import com.example.ui.theme.IslamicGoldLight
 import com.example.ui.theme.IslamicGoldPrimary
 import com.example.ui.theme.IslamicGreenLight
 import com.example.ui.theme.IslamicGreenPrimary
@@ -180,7 +182,7 @@ fun QuranSciencesAndUsulTab(
                                     )
                                     Spacer(modifier = Modifier.height(10.dp))
                                     Surface(
-                                        color = Color(0xFFFEF3C7),
+                                        color = IslamicGoldLight,
                                         shape = RoundedCornerShape(10.dp),
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
@@ -190,7 +192,7 @@ fun QuranSciencesAndUsulTab(
                                             fontWeight = FontWeight.Bold,
                                             fontSize = 15.5.sp,
                                             lineHeight = 24.sp,
-                                            color = Color(0xFF92400E),
+                                            color = IslamicGoldDark,
                                             modifier = Modifier.padding(10.dp)
                                         )
                                     }
@@ -272,12 +274,12 @@ fun QuranSciencesAndUsulTab(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Surface(color = Color(0xFFFEF3C7), shape = RoundedCornerShape(6.dp)) {
+                                Surface(color = IslamicGoldLight, shape = RoundedCornerShape(6.dp)) {
                                     Text(
                                         text = lesson.badge,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = Color(0xFF92400E),
+                                        color = IslamicGoldDark,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                                     )
                                 }
@@ -532,7 +534,7 @@ fun ContemporaryFatwasTab(
                             )
                             Spacer(modifier = Modifier.height(10.dp))
                             Surface(
-                                color = Color(0xFFFEF3C7),
+                                color = IslamicGoldLight,
                                 shape = RoundedCornerShape(10.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
@@ -542,7 +544,7 @@ fun ContemporaryFatwasTab(
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 15.sp,
                                     lineHeight = 23.sp,
-                                    color = Color(0xFF92400E),
+                                    color = IslamicGoldDark,
                                     modifier = Modifier.padding(10.dp)
                                 )
                             }

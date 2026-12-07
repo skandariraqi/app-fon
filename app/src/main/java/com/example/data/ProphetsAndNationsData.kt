@@ -229,7 +229,7 @@ object ProphetsAndNationsData {
             ),
             sourceRef = "صحيح البخاري (3443) • صحيح مسلم (523)"
         )
-    )
+    ) + LibrarySeerahProphetsExpansion.extraProphetStories
 
     // ==================== 2. قصص الأقوام والقرآن والسنة ====================
     val nationStories: List<QuranNationStory> = listOf(
@@ -324,5 +324,5 @@ object ProphetsAndNationsData {
             ),
             sourceRef = "سورة لقمان (12–19) • تفسير السعدي"
         )
-    )
+    ) + LibrarySeerahProphetsExpansion.extraNationStories
 }

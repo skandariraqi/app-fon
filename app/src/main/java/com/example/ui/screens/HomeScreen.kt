@@ -1,9 +1,13 @@
 package com.example.ui.screens
 
 import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -37,13 +41,18 @@ import com.example.data.NamesOfAllahData
 import com.example.service.AsrMadhab
 import com.example.service.PrayerCalculationMethod
 import com.example.service.PrayerTimeCalculator
+import com.example.service.SadafRemoteConfigStore
 import com.example.service.UserPreferencesRepository
 import com.example.ui.components.MainDestination
 import com.example.ui.theme.AmiriFontFamily
+import com.example.ui.theme.IslamicGoldDark
 import com.example.ui.theme.IslamicGoldLight
 import com.example.ui.theme.IslamicGoldPrimary
 import com.example.ui.theme.IslamicGreenLight
 import com.example.ui.theme.IslamicGreenPrimary
+import com.example.ui.theme.SadafErrorContainer
+import com.example.ui.theme.SadafOnErrorContainer
+import com.example.ui.theme.SadafTheme
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -62,12 +71,24 @@ fun HomeScreen(
     onOpenHifzStudio: () -> Unit = {},
     onOpenZakatSeasons: () -> Unit = {},
     onOpenSpiritualWird: () -> Unit = {},
+    onOpenSupportSadaf: () -> Unit = {},
+    onOpenWorshipTracker: () -> Unit = {},
+    onOpenKhatmahCircles: () -> Unit = {},
+    onOpenLearningPaths: () -> Unit = {},
+    onOpenHajjMiras: () -> Unit = {},
     onOpenSurah: (Int) -> Unit,
     onOpenPage: (Int) -> Unit = { page -> onOpenSurah(com.example.data.QuranData.getSurahForPage(page).id) },
     onOpenAdhkarCategory: (AdhkarCategory) -> Unit
 ) {
     val context = LocalContext.current
     val settings by userPrefs.settings.collectAsState()
+    val remoteConfig by SadafRemoteConfigStore.appConfig.collectAsState()
+    val supportConfig by SadafRemoteConfigStore.supportConfig.collectAsState()
+    val isCurrentlyDark = when (settings.themeMode) {
+        "dark" -> true
+        "light" -> false
+        else -> isSystemInDarkTheme()
+    }
 
     val selectedCity = remember(
         settings.selectedCityId,
@@ -87,8 +108,9 @@ fun HomeScreen(
         )
     }
 
+    val remoteDawahCards by SadafRemoteConfigStore.remoteDawahCards.collectAsState()
     val todayHadith = remember { HadithData.nawawiHadiths.first() }
-    val todayCard = remember { DawahCardsData.cards.first() }
+    val todayCard = remember(remoteDawahCards) { remoteDawahCards.firstOrNull() ?: DawahCardsData.cards.first() }
     val todayName = remember {
         val dayOfYear = Calendar.getInstance().get(Calendar.DAY_OF_YEAR)
         NamesOfAllahData.names[(dayOfYear - 1) % NamesOfAllahData.names.size]
@@ -168,7 +190,33 @@ fun HomeScreen(
                         }
                     }
 
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+
+                    IconButton(
+                        onClick = {
+                            val nextMode = if (isCurrentlyDark) "light" else "dark"
+                            userPrefs.setThemeMode(nextMode)
+                            Toast.makeText(
+                                context,
+                                if (nextMode == "dark") "تم تفعيل الوضع المسائي الليلي 🌙" else "تم تفعيل الوضع الصباحي الفاتح ☀️",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        },
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(IslamicGoldLight)
+                            .testTag("home_theme_toggle_btn")
+                    ) {
+                        Icon(
+                            imageVector = if (isCurrentlyDark) Icons.Filled.LightMode else Icons.Filled.DarkMode,
+                            contentDescription = if (isCurrentlyDark) "التبديل إلى الوضع الفاتح" else "التبديل إلى الوضع الداكن",
+                            tint = IslamicGoldDark,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.width(6.dp))
 
                     IconButton(
                         onClick = { onNavigateDestination(MainDestination.SETTINGS) },
@@ -184,6 +232,160 @@ fun HomeScreen(
                             tint = IslamicGreenPrimary,
                             modifier = Modifier.size(20.dp)
                         )
+                    }
+                }
+            }
+        }
+
+        // Optional Remote Daily Wisdom Message managed via Sadaf Admin Console
+        if (remoteConfig.dailyWisdomMessage.isNotBlank()) {
+            item {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("home_daily_wisdom_banner"),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = IslamicGoldLight),
+                    border = BorderStroke(1.dp, IslamicGoldPrimary.copy(alpha = 0.45f))
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Filled.AutoAwesome,
+                            contentDescription = null,
+                            tint = IslamicGoldDark,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "إشراقة اليوم من سَدْف",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = IslamicGoldDark
+                            )
+                            Text(
+                                text = remoteConfig.dailyWisdomMessage,
+                                fontSize = 13.sp,
+                                lineHeight = 20.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Optional Remote Announcement & Maintenance Banners managed via Sadaf Admin Console
+        if (remoteConfig.maintenanceNotice.isNotBlank()) {
+            item {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("home_maintenance_notice_banner"),
+                    shape = RoundedCornerShape(14.dp),
+                    color = SadafErrorContainer,
+                    border = BorderStroke(1.dp, SadafOnErrorContainer.copy(alpha = 0.35f))
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Filled.Info,
+                            contentDescription = null,
+                            tint = SadafOnErrorContainer,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = remoteConfig.maintenanceNotice,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = SadafOnErrorContainer,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+        }
+
+        if (remoteConfig.announcementActive && remoteConfig.announcementTitle.isNotBlank()) {
+            item {
+                val safeLink = remoteConfig.announcementLinkUrl.trim()
+                    .takeIf { it.startsWith("https://", ignoreCase = true) }
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(
+                            if (safeLink != null) {
+                                Modifier.clickable {
+                                    runCatching {
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(safeLink)))
+                                    }
+                                }
+                            } else Modifier
+                        )
+                        .testTag("home_remote_announcement_card"),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = IslamicGoldLight),
+                    border = BorderStroke(1.dp, IslamicGoldPrimary.copy(alpha = 0.55f))
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = IslamicGoldPrimary
+                            ) {
+                                Text(
+                                    text = remoteConfig.announcementBadge.ifBlank { "إعلان سَدْف" },
+                                    color = Color.White,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                )
+                            }
+                            Text(
+                                text = remoteConfig.announcementTitle,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 14.sp,
+                                color = IslamicGoldDark,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (safeLink != null) {
+                                Icon(
+                                    Icons.Filled.OpenInNew,
+                                    contentDescription = "فتح الرابط",
+                                    tint = IslamicGoldDark,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                        if (remoteConfig.announcementBody.isNotBlank()) {
+                            Text(
+                                text = remoteConfig.announcementBody,
+                                fontSize = 12.5.sp,
+                                lineHeight = 19.sp,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
                     }
                 }
             }
@@ -273,11 +475,11 @@ fun HomeScreen(
                                     .height(40.dp)
                                     .testTag("hero_nearest_mosque_btn")
                             ) {
-                                Icon(Icons.Filled.Mosque, contentDescription = null, tint = IslamicGreenPrimary, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Filled.Mosque, contentDescription = null, tint = Color(0xFF065F46), modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
                                     text = "أقرب مسجد",
-                                    color = IslamicGreenPrimary,
+                                    color = Color(0xFF065F46),
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 12.sp,
                                     maxLines = 1,
@@ -296,11 +498,11 @@ fun HomeScreen(
                                     .weight(1f)
                                     .height(40.dp)
                             ) {
-                                Icon(Icons.Filled.AccessTime, contentDescription = null, tint = IslamicGreenPrimary, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Filled.AccessTime, contentDescription = null, tint = Color(0xFF065F46), modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
                                     text = "أوقات الصلاة",
-                                    color = IslamicGreenPrimary,
+                                    color = Color(0xFF065F46),
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 12.sp,
                                     maxLines = 1,
@@ -362,6 +564,14 @@ fun HomeScreen(
                     }
                 }
             }
+        }
+
+        // Automatic Friday Sunnah Checklist OR Daily Forgotten Sunnah Card
+        item {
+            com.example.ui.components.FridayAndSunnahHomeCard(
+                onOpenSurahKahf = { onOpenSurah(18) },
+                onOpenTasbeeh = { onNavigateDestination(MainDestination.TASBEEH) }
+            )
         }
 
         // Resume Quran Reading & Khatmah Progress Card
@@ -639,14 +849,16 @@ fun HomeScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    QuickActionCard(
-                        title = "مصمم البطاقات",
-                        subtitle = "كروت دعوية",
-                        icon = Icons.Filled.DesignServices,
-                        color = Color(0xFF9333EA),
-                        modifier = Modifier.weight(1f),
-                        onClick = onOpenCardCreator
-                    )
+                    if (remoteConfig.enableCardStudio) {
+                        QuickActionCard(
+                            title = "مصمم البطاقات",
+                            subtitle = "كروت دعوية",
+                            icon = Icons.Filled.DesignServices,
+                            color = Color(0xFF9333EA),
+                            modifier = Modifier.weight(1f),
+                            onClick = onOpenCardCreator
+                        )
+                    }
                     QuickActionCard(
                         title = "الإعدادات",
                         subtitle = "السحابة والتنبيهات",
@@ -673,7 +885,7 @@ fun HomeScreen(
                     )
                     QuickActionCard(
                         title = "دفتر التدبر",
-                        subtitle = "خواطر وبطاقات",
+                        subtitle = "خواطر وPDF",
                         icon = Icons.Filled.EditNote,
                         color = Color(0xFFB45309),
                         modifier = Modifier
@@ -688,25 +900,83 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     QuickActionCard(
-                        title = "استوديو التحفيظ",
-                        subtitle = "تكرار ومراجعة ذكية",
-                        icon = Icons.Filled.Psychology,
-                        color = Color(0xFF047857),
+                        title = "متابع العبادات",
+                        subtitle = "الصلوات والصيام",
+                        icon = Icons.Filled.FactCheck,
+                        color = Color(0xFF0F5132),
                         modifier = Modifier
                             .weight(1f)
-                            .testTag("home_hifz_studio_card"),
-                        onClick = onOpenHifzStudio
+                            .testTag("home_worship_tracker_card"),
+                        onClick = onOpenWorshipTracker
                     )
                     QuickActionCard(
-                        title = "الزكاة ومواسم الطاعات",
-                        subtitle = "حاسبة وهجري",
-                        icon = Icons.Filled.Calculate,
-                        color = Color(0xFF9A5B0B),
+                        title = "الختمة الجماعية",
+                        subtitle = "مع العائلة والأصدقاء",
+                        icon = Icons.Filled.Groups,
+                        color = Color(0xFF0D9488),
                         modifier = Modifier
                             .weight(1f)
-                            .testTag("home_zakat_seasons_card"),
-                        onClick = onOpenZakatSeasons
+                            .testTag("home_khatmah_circles_card"),
+                        onClick = onOpenKhatmahCircles
                     )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    QuickActionCard(
+                        title = "المسارات التعليمية",
+                        subtitle = "دروس وشهادات",
+                        icon = Icons.Filled.School,
+                        color = Color(0xFF1D4ED8),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("home_learning_paths_card"),
+                        onClick = onOpenLearningPaths
+                    )
+                    QuickActionCard(
+                        title = "الحج والميراث",
+                        subtitle = "طواف وحاسبة فرائض",
+                        icon = Icons.Filled.Balance,
+                        color = Color(0xFFB47F28),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("home_hajj_miras_card"),
+                        onClick = onOpenHajjMiras
+                    )
+                }
+
+                if (remoteConfig.enableHifzStudio || remoteConfig.enableZakatSeasons) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        if (remoteConfig.enableHifzStudio) {
+                            QuickActionCard(
+                                title = "استوديو التحفيظ",
+                                subtitle = "تكرار ومراجعة ذكية",
+                                icon = Icons.Filled.Psychology,
+                                color = Color(0xFF047857),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("home_hifz_studio_card"),
+                                onClick = onOpenHifzStudio
+                            )
+                        }
+                        if (remoteConfig.enableZakatSeasons) {
+                            QuickActionCard(
+                                title = "الزكاة ومواسم الطاعات",
+                                subtitle = "حاسبة وهجري",
+                                icon = Icons.Filled.Calculate,
+                                color = Color(0xFF9A5B0B),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("home_zakat_seasons_card"),
+                                onClick = onOpenZakatSeasons
+                            )
+                        }
+                    }
                 }
 
                 QuickActionCard(
@@ -849,12 +1119,72 @@ fun HomeScreen(
             }
         }
 
+        // Voluntary Support & Sadaqah Jariyah Card (can be toggled remotely via Admin Console)
+        if (supportConfig.enabled && remoteConfig.enableSupportPage) {
+            item {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onOpenSupportSadaf)
+                        .testTag("home_support_sadaf_card"),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, IslamicGoldPrimary.copy(alpha = 0.45f))
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = IslamicGoldLight,
+                            modifier = Modifier.size(44.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    Icons.Filled.VolunteerActivism,
+                                    contentDescription = "دعم تطبيق سَدْف",
+                                    tint = IslamicGoldDark,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "ادعم استمرارية سَدْف",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.5.sp,
+                                color = IslamicGreenPrimary
+                            )
+                            Text(
+                                text = "تطبيق مجاني وخالٍ من الإعلانات • ساهم في الخوادم والتطوير",
+                                fontSize = 11.5.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        FilledTonalButton(
+                            onClick = onOpenSupportSadaf,
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Text("ساهم", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+
         // Dawah Card of the Day
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = IslamicGreenPrimary)
+                colors = CardDefaults.cardColors(containerColor = SadafTheme.colors.heroGradientStart)
             ) {
                 Column(
                     modifier = Modifier

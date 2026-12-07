@@ -20,23 +20,55 @@ data class Reciter(
     val id: String,
     val name: String,
     val description: String,
-    val baseUrl: String
+    val baseUrl: String,
+    val everyAyahFolder: String? = null
 ) {
+    val supportsAyahSync: Boolean
+        get() = !everyAyahFolder.isNullOrBlank()
+
     fun getSurahAudioUrl(surahId: Int): String {
         val formattedId = String.format(java.util.Locale.US, "%03d", surahId)
         return "$baseUrl$formattedId.mp3"
+    }
+
+    fun getAyahAudioUrl(surahId: Int, ayahNumber: Int): String? {
+        val folder = everyAyahFolder?.takeIf { it.isNotBlank() } ?: return null
+        val s3 = String.format(java.util.Locale.US, "%03d", surahId.coerceIn(1, 114))
+        val a3 = String.format(java.util.Locale.US, "%03d", ayahNumber.coerceAtLeast(1))
+        return "https://everyayah.com/data/$folder/$s3$a3.mp3"
     }
 }
 
 object QuranData {
     val reciters = listOf(
-        Reciter("basit", "عبد الباسط عبد الصمد", "المصحف المرتل والمجود - أسطورة التلاوة", "https://server7.mp3quran.net/basit/"),
-        Reciter("minsh", "محمد صديق المنشاوي", "المصحف المرتل - صوت الخشوع والسكينة", "https://server10.mp3quran.net/minsh/"),
-        Reciter("husr", "محمود خليل الحصري", "شيخ عموم المقارئ المصرية - إتقان تام للأحكام", "https://server13.mp3quran.net/husr/"),
+        Reciter("basit", "عبد الباسط عبد الصمد", "المصحف المرتل والمجود - أسطورة التلاوة", "https://server7.mp3quran.net/basit/", "Abdul_Basit_Murattal_192kbps"),
+        Reciter("afs", "مشاري راشد العفاسي", "رواية حفص عن عاصم - صوت عذب ونقي", "https://server8.mp3quran.net/afs/", "Alafasy_128kbps"),
+        Reciter("husr", "محمود خليل الحصري", "شيخ عموم المقارئ المصرية - إتقان تام للأحكام", "https://server13.mp3quran.net/husr/", "Husary_128kbps"),
+        Reciter("minsh", "محمد صديق المنشاوي", "المصحف المرتل - صوت الخشوع والسكينة", "https://server10.mp3quran.net/minsh/", "Minshawy_Murattal_128kbps"),
+        Reciter("maher", "ماهر المعيقلي", "إمام المسجد الحرام - تلاوة خاشعة ونقية", "https://server12.mp3quran.net/maher/", "MaherAlMuaiqly128kbps"),
+        Reciter("sds", "عبد الرحمن السديس", "إمام وخطيب المسجد الحرام بمكة المكرمة", "https://server11.mp3quran.net/sds/", "Abdurrahmaan_As-Sudais_192kbps"),
+        Reciter("shur", "سعود الشريم", "إمام الحرم المكي الشريف وقراءة حدر عذبة", "https://server7.mp3quran.net/shur/", "Saood_ash-Shuraym_128kbps"),
+        Reciter("yasser", "ياسر الدوسري", "إمام الحرم المكي الشريف - صوت شجي ونداوة", "https://server11.mp3quran.net/yasser/", "Yasser_Ad-Dussary_128kbps"),
+        Reciter("qtm", "ناصر القطامي", "تلاوة هادئة وخشوع يأسر القلوب", "https://server6.mp3quran.net/qtm/", "Nasser_Alqatami_128kbps"),
+        Reciter("s_gmd", "سعد الغامدي", "تلاوة هادئة وجميلة ومؤثرة جداً", "https://server7.mp3quran.net/s_gmd/", "Ghamadi_40kbps"),
+        Reciter("ajm", "أحمد بن علي العجمي", "تلاوة شجية مؤثرة ومحبوبة في العالم الإسلامي", "https://server10.mp3quran.net/ajm/", "Ahmed_ibn_Ali_al-Ajamy_128kbps_ketaballah.net"),
+        Reciter("jbr", "علي جابر", "إمام الحرم المكي الراحل - تلاوة تهز القلوب", "https://server11.mp3quran.net/jbr/", "Ali_Jaber_64kbps"),
+        Reciter("ayyub", "محمد أيوب", "إمام المسجد النبوي الشريف بالمدينة المنورة", "https://server8.mp3quran.net/ayyub/", "Muhammad_Ayyoub_128kbps"),
+        Reciter("hthfi", "علي الحذيفي", "إمام وخطيب المسجد النبوي الشريف", "https://server9.mp3quran.net/hthfi/", "Hudhaify_128kbps"),
+        Reciter("jhn", "عبد الله عواد الجهني", "إمام المسجد الحرام - قراءة سلسة ومتقنة", "https://server13.mp3quran.net/jhn/", "Abdullaah_3awwaad_Al-Juhaynee_128kbps"),
+        Reciter("bsfr", "عبد الله بصفر", "أداء متقن ورزين لأحكام التلاوة", "https://server6.mp3quran.net/bsfr/", "Abdullah_Basfar_192kbps"),
+        Reciter("jbrl", "محمد جبريل", "تلاوة تراويح مصرية مشهورة", "https://server8.mp3quran.net/jbrl/", "Muhammad_Jibreel_128kbps"),
+        Reciter("shatri", "شيخ أبو بكر الشاطري", "تلاوة متقنة شجية ومحبوبة", "https://server11.mp3quran.net/shatri/", "Abu_Bakr_Ash-Shaatree_128kbps"),
+        Reciter("banna", "محمود علي البنا", "تلاوة ندية محكمة من الرعيل الذهبي", "https://server8.mp3quran.net/banna/", "mahmoud_ali_al_banna_32kbps"),
+        Reciter("hani", "هاني الرفاعي", "قراءة باكية مؤثرة تلامس الوجدان", "https://server8.mp3quran.net/hani/", "Hani_Rifai_192kbps"),
+        Reciter("qasm", "عبد المحسن القاسم", "إمام وخطيب المسجد النبوي الشريف", "https://server8.mp3quran.net/qasm/", "Muhsin_Al_Qasim_192kbps"),
+        Reciter("akhdr", "إبراهيم الأخضر", "شيخ قراء المسجد النبوي الشريف", "https://server6.mp3quran.net/akhdr/", "Ibrahim_Akhdar_32kbps"),
+        Reciter("matrood", "عبد الله المطرود", "صوت كلاسيكي محبوب في الخليج والعالم", "https://server8.mp3quran.net/matrood/", "Abdullah_Matroud_128kbps"),
+        Reciter("naena", "أحمد نعينع", "قارئ المقرئ الطبيب - تلاوة رفيعة المستوى", "https://server11.mp3quran.net/naena/", "Ahmed_Neana_128kbps"),
+        Reciter("mhsne", "محمد المحيسني", "تلاوة مكة المكرمة الباكية المؤثرة", "https://server11.mp3quran.net/mhsne/", "Mohammad_al_Tablaway_128kbps"),
         Reciter("mustafa", "مصطفى إسماعيل", "عملاق التلاوة والمقامات القرآنية", "https://server8.mp3quran.net/mustafa/"),
-        Reciter("banna", "محمود علي البنا", "تلاوة ندية محكمة من الرعيل الذهبي", "https://server8.mp3quran.net/banna/"),
         Reciter("refat", "محمد رفعت", "قيثارة السماء والصوت الملائكي الخالد", "https://server14.mp3quran.net/refat/"),
-        Reciter("tblawi", "محمد محمود الطبلاوي", "صوت متميز ونبرة شجية أصيلة", "https://server12.mp3quran.net/tblawi/"),
+        Reciter("tblawi", "محمد محمود الطبلاوي", "صوت متميز ونبرة شجية أصيلة", "https://server12.mp3quran.net/tblawi/", "Mohammad_al_Tablaway_128kbps"),
         Reciter("galwash", "راغب مصطفى غلوش", "صوت عريض وقراءة خاشعة محبوبة", "https://server16.mp3quran.net/galwash/"),
         Reciter("shahat", "الشحات محمد أنور", "نغم قرآني فريد وأداء باهر", "https://server11.mp3quran.net/shahat/"),
         Reciter("m_shahat", "محمود الشحات أنور", "تلاوات قرآنية متميزة بصوت ندي", "https://server11.mp3quran.net/m_shahat/"),
@@ -45,39 +77,20 @@ object QuranData {
         Reciter("bahtimi", "كامل يوسف البهتيمي", "صوت رخيم وأداء متقن مؤثر", "https://server14.mp3quran.net/bahtimi/"),
         Reciter("fashni", "طه الفشني", "سلطان التلاوة والابتهالات الدينية", "https://server14.mp3quran.net/fashni/"),
         Reciter("hamdoon", "صديق أحمد حمدون", "تلاوة سودانية هادئة برواية الدوري", "https://server14.mp3quran.net/hamdoon/"),
-        Reciter("sds", "عبد الرحمن السديس", "إمام وخطيب المسجد الحرام بمكة المكرمة", "https://server11.mp3quran.net/sds/"),
-        Reciter("shur", "سعود الشريم", "إمام الحرم المكي الشريف وقراءة حدر عذبة", "https://server7.mp3quran.net/shur/"),
-        Reciter("maher", "ماهر المعيقلي", "إمام المسجد الحرام - تلاوة خاشعة ونقية", "https://server12.mp3quran.net/maher/"),
-        Reciter("yasser", "ياسر الدوسري", "إمام الحرم المكي الشريف - صوت شجي ونداوة", "https://server11.mp3quran.net/yasser/"),
-        Reciter("qtm", "ناصر القطامي", "تلاوة هادئة وخشوع يأسر القلوب", "https://server6.mp3quran.net/qtm/"),
-        Reciter("afs", "مشاري راشد العفاسي", "رواية حفص عن عاصم - صوت عذب ونقي", "https://server8.mp3quran.net/afs/"),
-        Reciter("s_gmd", "سعد الغامدي", "تلاوة هادئة وجميلة ومؤثرة جداً", "https://server7.mp3quran.net/s_gmd/"),
-        Reciter("jbr", "علي جابر", "إمام الحرم المكي الراحل - تلاوة تهز القلوب", "https://server11.mp3quran.net/jbr/"),
-        Reciter("ayyub", "محمد أيوب", "إمام المسجد النبوي الشريف بالمدينة المنورة", "https://server8.mp3quran.net/ayyub/"),
         Reciter("balilah", "بندر بليلة", "إمام وخطيب المسجد الحرام بمكة المكرمة", "https://server6.mp3quran.net/balilah/"),
-        Reciter("jhn", "عبد الله عواد الجهني", "إمام المسجد الحرام - قراءة سلسة ومتقنة", "https://server13.mp3quran.net/jhn/"),
-        Reciter("ajm", "أحمد بن علي العجمي", "تلاوة شجية مؤثرة ومحبوبة في العالم الإسلامي", "https://server10.mp3quran.net/ajm/"),
-        Reciter("frs_a", "فارس عباد", "تلاوة يمنية خاشعة محبوبة", "https://server8.mp3quran.net/frs_a/"),
+        Reciter("frs_a", "فارس عباد", "تلاوة يمنية خاشعة محبوبة", "https://server8.mp3quran.net/frs_a/", "Fares_Abbad_64kbps"),
         Reciter("jleel", "خالد الجليل", "تلاوة بكاء وخشوع وتأثر بآيات القرآن", "https://server10.mp3quran.net/jleel/"),
         Reciter("abkr", "إدريس أبكر", "قراءة ندية خاشعة ومؤثرة", "https://server6.mp3quran.net/abkr/"),
         Reciter("lhdan", "محمد اللحيدان", "قراءة خاشعة بنبرات مؤثرة", "https://server8.mp3quran.net/lhdan/"),
-        Reciter("bsfr", "عبد الله بصفر", "أداء متقن ورزين لأحكام التلاوة", "https://server6.mp3quran.net/bsfr/"),
-        Reciter("jbrl", "محمد جبريل", "تلاوة تراويح مصرية مشهورة", "https://server8.mp3quran.net/jbrl/"),
-        Reciter("khatr", "صلاح بو خاطر", "صوت هادئ رخيم يشبه قراءة الحرم", "https://server8.mp3quran.net/khatr/"),
+        Reciter("khatr", "صلاح بو خاطر", "صوت هادئ رخيم يشبه قراءة الحرم", "https://server8.mp3quran.net/khatr/", "Salaah_AbdulRahman_Bukhatir_128kbps"),
         Reciter("nabil", "نبيل الرفاعي", "تلاوة حجازية عذبة وجميلة", "https://server6.mp3quran.net/nabil/"),
-        Reciter("hani", "هاني الرفاعي", "قراءة باكية مؤثرة تلامس الوجدان", "https://server8.mp3quran.net/hani/"),
         Reciter("saigh", "توفيق الصايغ", "تلاوة مميزة ونبرة صوتية فريدة", "https://server12.mp3quran.net/saigh/"),
         Reciter("klb", "عادل الكلباني", "إمام الحرم المكي السابق - صوت جهوري", "https://server12.mp3quran.net/klb/"),
-        Reciter("qasm", "عبد المحسن القاسم", "إمام وخطيب المسجد النبوي الشريف", "https://server8.mp3quran.net/qasm/"),
-        Reciter("bdeir", "صلاح البدير", "إمام وخطيب المسجد النبوي الشريف", "https://server6.mp3quran.net/bdeir/"),
-        Reciter("hthfi", "علي الحذيفي", "إمام وخطيب المسجد النبوي الشريف", "https://server9.mp3quran.net/hthfi/"),
-        Reciter("akhdr", "إبراهيم الأخضر", "شيخ قراء المسجد النبوي الشريف", "https://server6.mp3quran.net/akhdr/"),
+        Reciter("bdeir", "صلاح البدير", "إمام وخطيب المسجد النبوي الشريف", "https://server6.mp3quran.net/bdeir/", "Salah_Al_Budair_128kbps"),
         Reciter("khayat", "عبد الله خياط", "إمام الحرم المكي الراحل وأحد أعلام التلاوة", "https://server12.mp3quran.net/khayat/"),
         Reciter("zaki", "زكي داغستاني", "صوت مكي حجازي أصيل لا ينسى", "https://server14.mp3quran.net/zaki/"),
         Reciter("arkani", "عبد الولي الأركاني", "تلاوة سريعة خاشعة ومميزة", "https://server6.mp3quran.net/arkani/"),
-        Reciter("shatri", "شيخ أبو بكر الشاطري", "تلاوة متقنة شجية ومحبوبة", "https://server11.mp3quran.net/shatri/"),
-        Reciter("tnjy", "خليفة الطنيجي", "تلاوة إماراتية هادئة ومتقنة", "https://server12.mp3quran.net/tnjy/"),
-        Reciter("naena", "أحمد نعينع", "قارئ المقرئ الطبيب - تلاوة رفيعة المستوى", "https://server11.mp3quran.net/naena/"),
+        Reciter("tnjy", "خليفة الطنيجي", "تلاوة إماراتية هادئة ومتقنة", "https://server12.mp3quran.net/tnjy/", "khalefa_al_tunaiji_64kbps"),
         Reciter("maroof", "عبد الفتاح معروف", "تلاوة عراقية خاشعة بالمقامات الأصيلة", "https://server14.mp3quran.net/maroof/"),
         Reciter("khalil", "الحافظ خليل إسماعيل", "شيخ قراء العراق وأسطورة المقام العراقي", "https://server14.mp3quran.net/khalil/"),
         Reciter("khateeb", "عبد القادر الخطيب", "إمام جامع الإمام أبي حنيفة النعمان ببغداد", "https://server14.mp3quran.net/khateeb/"),
@@ -89,7 +102,6 @@ object QuranData {
         Reciter("soufi", "عبد الرشيد صوفي", "تلاوات بالقراءات العشر المتواترة", "https://server10.mp3quran.net/soufi/"),
         Reciter("qaz", "عمر القزابري", "إمام مسجد الحسن الثاني بالدار البيضاء - ورش", "https://server10.mp3quran.net/qaz/"),
         Reciter("kouchi", "العيون الكوشي", "رواية ورش عن نافع - نبرة مغربية أصيلة", "https://server11.mp3quran.net/kouchi/"),
-        Reciter("mhsne", "محمد المحيسني", "تلاوة مكة المكرمة الباكية المؤثرة", "https://server11.mp3quran.net/mhsne/"),
         Reciter("hazza", "هزاع البلوشي", "تلاوة عمانية هادئة وعذبة تريح الأعصاب", "https://server14.mp3quran.net/hazza/"),
         Reciter("islam", "إسلام صبحي", "صوت هادئ خاشع يحظى بانتشار واسع", "https://server14.mp3quran.net/islam/"),
         Reciter("yemeni", "وديع اليمني", "صوت يماني رخيم وخشوع قلبي مميز", "https://server14.mp3quran.net/yemeni/"),
@@ -103,8 +115,7 @@ object QuranData {
         Reciter("tariq", "طارق محمد", "تلاوة هادئة وجميلة", "https://server14.mp3quran.net/tariq/"),
         Reciter("azzawi", "مصطفى رعد العزاوي", "تلاوة عراقية بالمقام العراقي الأصيل", "https://server14.mp3quran.net/azzawi/"),
         Reciter("hassan", "نعمة الحسان", "صوت عراقي شجي بنبرة حزينة خاشعة", "https://server14.mp3quran.net/hassan/"),
-        Reciter("yassin", "سهل ياسين", "تلاوة متقنة برواية حفص عن عاصم", "https://server14.mp3quran.net/yassin/"),
-        Reciter("matrood", "عبد الله المطرود", "صوت كلاسيكي محبوب في الخليج والعالم", "https://server8.mp3quran.net/matrood/"),
+        Reciter("yassin", "سهل ياسين", "تلاوة متقنة برواية حفص عن عاصم", "https://server14.mp3quran.net/yassin/", "Sahl_Yassin_128kbps"),
         Reciter("m_refai", "محمود الرفاعي", "تلاوة كويتية متقنة للأحكام", "https://server14.mp3quran.net/m_refai/"),
         Reciter("kamel", "عبد الله كامل", "تلاوة مصرية كفيفة خاشعة وباكية", "https://server16.mp3quran.net/kamel/"),
         Reciter("barrak", "محمد البراك", "صوت شجي وقراءة تراويح مميزة", "https://server13.mp3quran.net/barrak/"),
@@ -482,6 +493,23 @@ object QuranData {
 
     fun getSurahForPage(pageNumber: Int): Surah {
         return getPageData(pageNumber).surahs.firstOrNull()?.surah ?: surahs.first()
+    }
+
+    /**
+     * Estimates the exact Medina Mushaf page (1..604) containing [ayahNumber] within [surahId],
+     * interpolated cleanly between this surah's start page and the next surah's start page.
+     */
+    fun getApproxPageForAyah(surahId: Int, ayahNumber: Int): Int {
+        val idx = surahs.indexOfFirst { it.id == surahId }
+        if (idx < 0) return 1
+        val surah = surahs[idx]
+        val startPage = surah.page
+        val nextStartPage = if (idx < surahs.lastIndex) surahs[idx + 1].page else 604
+        val spanPages = (nextStartPage - startPage).coerceAtLeast(0)
+        if (spanPages == 0 || surah.ayahCount <= 1) return startPage
+        val clampedAyah = ayahNumber.coerceIn(1, surah.ayahCount)
+        val ratio = (clampedAyah - 1).toDouble() / (surah.ayahCount - 1).toDouble()
+        return (startPage + (ratio * spanPages).toInt()).coerceIn(startPage, nextStartPage)
     }
 }
 

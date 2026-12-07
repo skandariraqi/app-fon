@@ -33,10 +33,15 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.data.*
+import com.example.service.SadafRemoteConfigStore
 import com.example.service.UserPreferencesRepository
+import com.example.ui.theme.IslamicGoldDark
+import com.example.ui.theme.IslamicGoldLight
 import com.example.ui.theme.IslamicGoldPrimary
 import com.example.ui.theme.IslamicGreenLight
 import com.example.ui.theme.IslamicGreenPrimary
+import com.example.ui.theme.SadafErrorContainer
+import com.example.ui.theme.SadafOnErrorContainer
 import kotlinx.coroutines.delay
 
 private enum class QuizPhase { LOBBY, PLAYING, RESULT }
@@ -90,8 +95,13 @@ fun IslamicQuizGameDialog(
     var selectedScience by remember { mutableStateOf("اختبار شامل") }
     var selectedDifficulty by remember { mutableStateOf("الكل") }
 
-    val matchingPool = remember(selectedScience, selectedDifficulty) {
-        SeerahAndTazkiyahData.quizQuestions.filter { q ->
+    val remoteQuizQuestions by SadafRemoteConfigStore.remoteQuizQuestions.collectAsState()
+    val fullQuizBank = remember(remoteQuizQuestions) {
+        SeerahAndTazkiyahData.quizQuestions + remoteQuizQuestions
+    }
+
+    val matchingPool = remember(selectedScience, selectedDifficulty, fullQuizBank) {
+        fullQuizBank.filter { q ->
             val matchSci = selectedScience == "اختبار شامل" || q.science == selectedScience
             val matchDiff = selectedDifficulty == "الكل" || q.difficulty == selectedDifficulty
             matchSci && matchDiff
@@ -143,7 +153,7 @@ fun IslamicQuizGameDialog(
     }
 
     fun startNewRound() {
-        val basePool = matchingPool.ifEmpty { SeerahAndTazkiyahData.quizQuestions }.shuffled()
+        val basePool = matchingPool.ifEmpty { fullQuizBank }.shuffled()
         val takeCount = selectedMode.maxQuestions.coerceAtMost(basePool.size)
         sessionQuestions = basePool.take(takeCount)
         reserveQuestions = basePool.drop(takeCount)
@@ -250,7 +260,7 @@ fun IslamicQuizGameDialog(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = "${SeerahAndTazkiyahData.quizQuestions.size} سؤالاً مؤصلاً بالدليل الشرعي",
+                                    text = "${fullQuizBank.size} سؤالاً مؤصلاً بالدليل الشرعي",
                                     color = Color(0xFFD1FAE5),
                                     fontSize = 11.sp,
                                     maxLines = 1,
@@ -306,6 +316,7 @@ fun IslamicQuizGameDialog(
                                 selectedDifficulty = selectedDifficulty,
                                 onSelectDifficulty = { selectedDifficulty = it },
                                 availableCount = matchingPool.size,
+                                fullQuizBank = fullQuizBank,
                                 onStartGame = { startNewRound() }
                             )
                         }
@@ -604,7 +615,7 @@ fun IslamicQuizGameDialog(
                                                 // Timeout Notice
                                                 AnimatedVisibility(visible = timedOut) {
                                                     Surface(
-                                                        color = Color(0xFFFEE2E2),
+                                                        color = SadafErrorContainer,
                                                         shape = RoundedCornerShape(10.dp),
                                                         modifier = Modifier
                                                             .fillMaxWidth()
@@ -614,7 +625,7 @@ fun IslamicQuizGameDialog(
                                                             text = "⏰ انتهى الوقت! تم كشف الإجابة الصحيحة والدليل للتعلم.",
                                                             fontSize = 12.5.sp,
                                                             fontWeight = FontWeight.Bold,
-                                                            color = Color(0xFF991B1B),
+                                                            color = SadafOnErrorContainer,
                                                             modifier = Modifier.padding(10.dp)
                                                         )
                                                     }
@@ -626,7 +637,7 @@ fun IslamicQuizGameDialog(
                                                     enter = fadeIn(tween(260)) + expandVertically(tween(280))
                                                 ) {
                                                     Surface(
-                                                        color = Color(0xFFFEF3C7),
+                                                        color = IslamicGoldLight,
                                                         shape = RoundedCornerShape(14.dp),
                                                         border = BorderStroke(1.dp, IslamicGoldPrimary.copy(alpha = 0.45f)),
                                                         modifier = Modifier
@@ -797,6 +808,7 @@ private fun QuizLobbyContent(
     selectedDifficulty: String,
     onSelectDifficulty: (String) -> Unit,
     availableCount: Int,
+    fullQuizBank: List<LibraryQuizQuestion>,
     onStartGame: () -> Unit
 ) {
     val rank = QuizGameEngine.resolveRank(totalXp)
@@ -925,8 +937,8 @@ private fun QuizLobbyContent(
         Spacer(modifier = Modifier.height(6.dp))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             items(allSciences) { sci ->
-                val count = if (sci == "اختبار شامل") SeerahAndTazkiyahData.quizQuestions.size
-                else SeerahAndTazkiyahData.quizQuestions.count { it.science == sci }
+                val count = if (sci == "اختبار شامل") fullQuizBank.size
+                else fullQuizBank.count { it.science == sci }
                 FilterChip(
                     selected = selectedScience == sci,
                     onClick = { onSelectScience(sci) },
@@ -1000,7 +1012,7 @@ private fun LifelineChip(
             .height(42.dp)
             .clickable(enabled = enabled, onClick = onClick),
         shape = RoundedCornerShape(12.dp),
-        color = if (enabled) Color(0xFFFEF3C7) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+        color = if (enabled) IslamicGoldLight else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
         border = BorderStroke(1.dp, if (enabled) IslamicGoldPrimary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
     ) {
         Row(
@@ -1011,7 +1023,7 @@ private fun LifelineChip(
             Icon(
                 imageVector = icon,
                 contentDescription = label,
-                tint = if (enabled) Color(0xFFB45309) else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                tint = if (enabled) IslamicGoldPrimary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
                 modifier = Modifier.size(16.dp)
             )
             Spacer(modifier = Modifier.width(4.dp))
@@ -1019,7 +1031,7 @@ private fun LifelineChip(
                 text = label,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
-                color = if (enabled) Color(0xFF92400E) else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+                color = if (enabled) IslamicGoldDark else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
             )
         }
     }
