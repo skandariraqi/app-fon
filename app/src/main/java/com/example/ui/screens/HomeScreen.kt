@@ -42,6 +42,8 @@ import com.example.service.AsrMadhab
 import com.example.service.PrayerCalculationMethod
 import com.example.service.PrayerTimeCalculator
 import com.example.service.SadafRemoteConfigStore
+import com.example.service.SadafUpdateChecker
+import com.example.service.SadafUpdateState
 import com.example.service.UserPreferencesRepository
 import com.example.ui.components.MainDestination
 import com.example.ui.theme.AmiriFontFamily
@@ -85,6 +87,8 @@ fun HomeScreen(
     val remoteConfig by SadafRemoteConfigStore.appConfig.collectAsState()
     val supportConfig by SadafRemoteConfigStore.supportConfig.collectAsState()
     val socialChannels by SadafRemoteConfigStore.socialChannels.collectAsState()
+    val updateState by SadafUpdateChecker.updateState.collectAsState()
+    val updateBannerDismissed by SadafUpdateChecker.bannerDismissed.collectAsState()
     val isCurrentlyDark = when (settings.themeMode) {
         "dark" -> true
         "light" -> false
@@ -233,6 +237,117 @@ fun HomeScreen(
                             tint = IslamicGreenPrimary,
                             modifier = Modifier.size(20.dp)
                         )
+                    }
+                }
+            }
+        }
+
+        // In-App Update Alert Banner (auto-appears when a newer build or Admin-recommended version is available)
+        val availableUpdate = (updateState as? SadafUpdateState.UpdateAvailable)?.info
+        if (availableUpdate != null && !updateBannerDismissed) {
+            item {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("home_update_available_banner"),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = IslamicGreenLight),
+                    border = BorderStroke(1.2.dp, IslamicGreenPrimary.copy(alpha = 0.45f))
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = IslamicGreenPrimary,
+                                modifier = Modifier.size(40.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        Icons.Filled.SystemUpdate,
+                                        contentDescription = "تحديث متاح",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(21.dp)
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = "تحديث جديد متاح لسَدْف",
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 14.5.sp,
+                                        color = IslamicGreenPrimary
+                                    )
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = IslamicGoldPrimary
+                                    ) {
+                                        Text(
+                                            text = availableUpdate.latestVersionLabel,
+                                            color = Color.White,
+                                            fontSize = 10.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = availableUpdate.releaseNotes,
+                                    fontSize = 12.sp,
+                                    lineHeight = 18.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Button(
+                                onClick = {
+                                    SadafUpdateChecker.openUpdateDownload(context, availableUpdate.downloadUrl)
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = IslamicGreenPrimary),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("home_update_now_btn")
+                            ) {
+                                Icon(
+                                    Icons.Filled.Download,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("تحديث الآن", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            }
+                            OutlinedButton(
+                                onClick = { SadafUpdateChecker.dismissBanner() },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("home_update_dismiss_btn")
+                            ) {
+                                Text("لاحقاً", fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp)
+                            }
+                        }
                     }
                 }
             }

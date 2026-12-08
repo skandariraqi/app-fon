@@ -86,6 +86,7 @@ fun LiveOsmMosqueMap(
     defaultZoom: Int = 15,
     searchCenterLat: Double = userLat,
     searchCenterLon: Double = userLon,
+    centerOnSelectedTrigger: Int = 0,
     onSearchThisArea: ((Double, Double) -> Unit)? = null,
     onSelectMosque: (NearbyMosque) -> Unit,
     modifier: Modifier = Modifier
@@ -98,16 +99,20 @@ fun LiveOsmMosqueMap(
     var zoom by remember { mutableIntStateOf(defaultZoom.coerceIn(12, 18)) }
     var centerLat by remember(searchCenterLat, searchCenterLon) { mutableDoubleStateOf(searchCenterLat) }
     var centerLon by remember(searchCenterLat, searchCenterLon) { mutableDoubleStateOf(searchCenterLon) }
+    var hasUserDragged by remember(searchCenterLat, searchCenterLon) { mutableStateOf(false) }
 
     LaunchedEffect(defaultZoom) {
         zoom = defaultZoom.coerceIn(12, 18)
     }
 
-    // Center smoothly on a mosque when the user taps it from the list below
-    LaunchedEffect(selectedMosque?.id) {
-        selectedMosque?.let { m ->
-            centerLat = m.latitude
-            centerLon = m.longitude
+    // Center smoothly on a mosque only when the user explicitly taps it
+    LaunchedEffect(centerOnSelectedTrigger) {
+        if (centerOnSelectedTrigger > 0) {
+            selectedMosque?.let { m ->
+                centerLat = m.latitude
+                centerLon = m.longitude
+                hasUserDragged = false
+            }
         }
     }
 
@@ -119,7 +124,7 @@ fun LiveOsmMosqueMap(
             searchCenterLon
         )
     }
-    val showSearchThisAreaButton = onSearchThisArea != null && pannedDistanceFromSearch >= 220.0
+    val showSearchThisAreaButton = onSearchThisArea != null && hasUserDragged && pannedDistanceFromSearch >= 220.0
 
     val centerTileX = OsmMapProjection.lonToTileX(centerLon, zoom)
     val centerTileY = OsmMapProjection.latToTileY(centerLat, zoom)
@@ -134,6 +139,7 @@ fun LiveOsmMosqueMap(
             .pointerInput(zoom) {
                 detectDragGestures { change, dragAmount ->
                     change.consume()
+                    hasUserDragged = true
                     val currentTx = OsmMapProjection.lonToTileX(centerLon, zoom)
                     val currentTy = OsmMapProjection.latToTileY(centerLat, zoom)
                     val newTx = currentTx - (dragAmount.x / tileSizePx)
@@ -283,7 +289,10 @@ fun LiveOsmMosqueMap(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .padding(top = 10.dp)
-                    .clickable { onSearchThisArea(centerLat, centerLon) }
+                    .clickable {
+                        hasUserDragged = false
+                        onSearchThisArea(centerLat, centerLon)
+                    }
                     .testTag("map_search_this_area_btn")
             ) {
                 Row(
@@ -363,6 +372,7 @@ fun LiveOsmMosqueMap(
                 onClick = {
                     centerLat = userLat
                     centerLon = userLon
+                    hasUserDragged = false
                 }
             )
         }

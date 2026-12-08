@@ -253,6 +253,10 @@ object SadafRemoteConfigStore {
 
     fun loadCachedSocialChannels(context: Context) {
         val prefs = context.getSharedPreferences(SOCIAL_PREFS_NAME, Context.MODE_PRIVATE)
+        if (!prefs.contains("has_saved_channels")) {
+            _socialChannels.value = SadafSocialChannelsConfig()
+            return
+        }
         val cached = SadafSocialChannelsConfig(
             telegramUrl = prefs.getString("telegramUrl", "").orEmpty(),
             whatsappUrl = prefs.getString("whatsappUrl", "").orEmpty(),
@@ -271,6 +275,7 @@ object SadafRemoteConfigStore {
         _socialChannels.value = config
         context.getSharedPreferences(SOCIAL_PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
+            .putBoolean("has_saved_channels", true)
             .putString("telegramUrl", config.telegramUrl)
             .putString("whatsappUrl", config.whatsappUrl)
             .putString("facebookUrl", config.facebookUrl)
@@ -330,7 +335,8 @@ class SadafAdminRepository(
     constructor(context: Context) : this(
         FirebaseFirestore.getInstance(
             SadafCloudRepository.resolveFirestoreDatabaseId(context.applicationContext)
-        )
+        ),
+        safeFirebaseAuthOrNull(context.applicationContext) ?: Firebase.auth
     )
 
     private fun requireAdminUser(): FirebaseUser {
@@ -414,10 +420,21 @@ class SadafAdminRepository(
                 .snapshots()
                 .map { snapshot ->
                     if (snapshot.exists()) {
-                        snapshot.toObject(
-                            SadafSocialChannelsConfig::class.java,
-                            DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-                        ) ?: SadafSocialChannelsConfig()
+                        val parsed = SadafSocialChannelsConfig(
+                            telegramUrl = snapshot.getString("telegramUrl").orEmpty(),
+                            whatsappUrl = snapshot.getString("whatsappUrl").orEmpty(),
+                            facebookUrl = snapshot.getString("facebookUrl").orEmpty(),
+                            instagramUrl = snapshot.getString("instagramUrl").orEmpty(),
+                            youtubeUrl = snapshot.getString("youtubeUrl").orEmpty(),
+                            tiktokUrl = snapshot.getString("tiktokUrl").orEmpty(),
+                            xUrl = snapshot.getString("xUrl").orEmpty(),
+                            customLabel = snapshot.getString("customLabel").orEmpty(),
+                            customUrl = snapshot.getString("customUrl").orEmpty(),
+                            updatedBy = snapshot.getString("updatedBy").orEmpty(),
+                            updatedAt = snapshot.getTimestamp("updatedAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        )
+                        SadafRemoteConfigStore.updateSocialChannels(parsed)
+                        parsed
                     } else {
                         SadafRemoteConfigStore.socialChannels.value
                     }
@@ -1073,17 +1090,35 @@ class SadafAdminRepository(
         }
 
         /**
-         * Strictly validates that an external payment/support link uses HTTPS and contains no whitespace
-         * or dangerous URI schemes (javascript:, data:, intent:, file:).
+         * Strictly validates and normalizes external links to safe HTTPS URLs.
+         * Strips invisible RTL/LTR markers and whitespace, upgrades http:// or bare domains (e.g. t.me/channel)
+         * to https://, and rejects dangerous URI schemes (javascript:, data:, intent:, file:, content:).
          */
         fun sanitizeHttpsUrl(raw: String?): String? {
-            val trimmed = raw?.trim().orEmpty()
-            if (trimmed.isBlank() || trimmed.length > 300) return null
-            if (!trimmed.startsWith("https://", ignoreCase = true)) return null
-            if (trimmed.any { it.isWhitespace() }) return null
-            val hostPart = trimmed.substringAfter("://").substringBefore("/").substringBefore("?")
-            if (hostPart.isBlank() || !hostPart.contains('.')) return null
-            return "https://" + trimmed.substring(8)
+            val cleaned = raw
+                ?.replace(Regex("[\\u200B-\\u200F\\u202A-\\u202E\\uFEFF]"), "")
+                ?.trim()
+                .orEmpty()
+            if (cleaned.isBlank() || cleaned.length > 300) return null
+            if (cleaned.any { it.isWhitespace() }) return null
+
+            val lower = cleaned.lowercase()
+            val blockedSchemes = listOf("javascript:", "data:", "file:", "intent:", "content:", "vbscript:")
+            if (blockedSchemes.any { lower.startsWith(it) }) return null
+
+            val normalized = when {
+                lower.startsWith("https://") -> "https://" + cleaned.substring(8)
+                lower.startsWith("http://") -> "https://" + cleaned.substring(7)
+                cleaned.contains("://") -> return null
+                else -> "https://$cleaned"
+            }
+
+            if (normalized.length > 300) return null
+            val hostPart = normalized.substringAfter("://").substringBefore("/").substringBefore("?").substringBefore("#")
+            if (hostPart.isBlank() || !hostPart.contains('.') || hostPart.startsWith('.') || hostPart.endsWith('.')) {
+                return null
+            }
+            return normalized
         }
     }
 }

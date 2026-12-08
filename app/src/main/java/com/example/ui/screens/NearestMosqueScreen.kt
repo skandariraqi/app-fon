@@ -61,6 +61,7 @@ import com.example.ui.theme.IslamicGoldLight
 import com.example.ui.theme.IslamicGoldPrimary
 import com.example.ui.theme.IslamicGreenLight
 import com.example.ui.theme.IslamicGreenPrimary
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.cos
 import kotlin.math.sin
@@ -109,29 +110,72 @@ fun NearestMosqueScreen(
     var placeResults by remember { mutableStateOf<List<MapPlaceResult>>(emptyList()) }
     var isSearchingPlace by remember { mutableStateOf(false) }
     var placeSearchMessage by remember { mutableStateOf<String?>(null) }
+    var centerOnSelectedTrigger by remember { mutableIntStateOf(0) }
+
+    // Concurrency & race-condition guards so older slow requests never overwrite newer results
+    var activeFetchJob by remember { mutableStateOf<Job?>(null) }
+    var activeLocationJob by remember { mutableStateOf<Job?>(null) }
+    var fetchRequestToken by remember { mutableIntStateOf(0) }
+    var lastLoadedCenterLat by remember { mutableStateOf<Double?>(null) }
+    var lastLoadedCenterLon by remember { mutableStateOf<Double?>(null) }
 
     fun fetchMosquesForCoords(lat: Double, lon: Double, radius: Int) {
-        coroutineScope.launch {
+        activeFetchJob?.cancel()
+        val requestToken = ++fetchRequestToken
+        val isSameArea = lastLoadedCenterLat != null && lastLoadedCenterLon != null &&
+            LocationHelper.calculateDistanceMeters(
+                lastLoadedCenterLat!!,
+                lastLoadedCenterLon!!,
+                lat,
+                lon
+            ) <= 2500.0
+
+        // Show cached real mosques immediately if we don't have mosques for this area yet
+        if (!isSameArea || mosques.isEmpty()) {
+            val cached = LocationHelper.loadCachedMosquesForArea(context, lat, lon, radius)
+            if (cached.isNotEmpty()) {
+                mosques = cached
+                selectedMosque = cached.firstOrNull()
+            }
+        }
+
+        activeFetchJob = coroutineScope.launch {
             isFetchingMosques = true
             fetchError = null
             val result = LocationHelper.fetchRealNearbyMosques(
                 centerLat = lat,
                 centerLon = lon,
-                radiusMeters = radius
+                radiusMeters = radius,
+                context = context.applicationContext
             )
+            // Ignore stale results if a newer search started while this request was in flight
+            if (requestToken != fetchRequestToken) return@launch
             isFetchingMosques = false
 
             result.onSuccess { list ->
+                lastLoadedCenterLat = lat
+                lastLoadedCenterLon = lon
                 mosques = list
-                selectedMosque = list.firstOrNull()
+                selectedMosque = list.firstOrNull { it.id == selectedMosque?.id } ?: list.firstOrNull()
                 if (list.isEmpty()) {
                     val kmLabel = radius / 1000
                     fetchError = "لم يتم العثور على مساجد مسجلة ضمن $kmLabel كم في قاعدة الخرائط المفتوحة، جرّب توسيع النطاق إلى 5 أو 10 كم أو افتح خرائط Google."
+                } else {
+                    fetchError = null
                 }
             }.onFailure {
-                mosques = emptyList()
-                selectedMosque = null
-                fetchError = "تعذر جلب قائمة المساجد الحقيقية حالياً (تحقق من الاتصال بالإنترنت)، أو افتح خرائط Google مباشرة."
+                // Never wipe out already-discovered mosques for the same area on a transient failure
+                if (mosques.isNotEmpty() && isSameArea) {
+                    Toast.makeText(
+                        context,
+                        "تعذر تحديث المساجد مؤقتاً؛ يتم عرض آخر نتائج محفوظة.",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                } else {
+                    mosques = emptyList()
+                    selectedMosque = null
+                    fetchError = "تعذر جلب قائمة المساجد الحقيقية حالياً (تحقق من الاتصال بالإنترنت)، أو افتح خرائط Google مباشرة."
+                }
             }
         }
     }
@@ -142,6 +186,7 @@ fun NearestMosqueScreen(
         customSearchAreaLabel = label
         placeResults = emptyList()
         placeSearchMessage = null
+        selectedFilter = "الكل"
         visualMode = MosqueVisualMode.MAP
         fetchMosquesForCoords(lat, lon, searchRadiusMeters)
     }
@@ -170,7 +215,9 @@ fun NearestMosqueScreen(
     }
 
     fun loadLocationAndMosques(showToast: Boolean = false) {
-        coroutineScope.launch {
+        activeLocationJob?.cancel()
+        activeFetchJob?.cancel()
+        activeLocationJob = coroutineScope.launch {
             isLocating = true
             fetchError = null
             searchCenterLat = null
@@ -246,7 +293,7 @@ fun NearestMosqueScreen(
     // Live phone compass state for rotating radar, map heading cone, and selected mosque pointer
     val compassState = rememberCompassState(latitude = userLat, longitude = userLon)
 
-    val filteredMosques = remember(mosques, selectedFilter, searchQuery, selectedSort) {
+    val filteredMosques = remember(mosques, selectedFilter, searchQuery, selectedSort, customSearchAreaLabel) {
         val q = searchQuery.trim()
         val filtered = mosques.filter { mosque ->
             val matchesFilter = when (selectedFilter) {
@@ -540,9 +587,13 @@ fun NearestMosqueScreen(
                                 searchCenterLon = activeLon,
                                 mosques = filteredMosques,
                                 selectedMosque = selectedMosque,
+                                centerOnSelectedTrigger = centerOnSelectedTrigger,
                                 compass = compassState,
                                 defaultZoom = defaultZoomForRadius,
-                                onSelectMosque = { m -> selectedMosque = m },
+                                onSelectMosque = { m ->
+                                    selectedMosque = m
+                                    centerOnSelectedTrigger++
+                                },
                                 onSearchThisArea = { lat, lon ->
                                     searchMosquesAtCustomPoint(lat, lon, "منطقة مختارة على الخريطة")
                                 },
@@ -1046,7 +1097,7 @@ fun NearestMosqueScreen(
             }
 
             // Error / Empty state card
-            if (fetchError != null && !isFetchingMosques) {
+            if (fetchError != null && !isFetchingMosques && mosques.isEmpty()) {
                 item {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
@@ -1074,13 +1125,53 @@ fun NearestMosqueScreen(
                             )
                             Spacer(modifier = Modifier.height(12.dp))
                             Button(
-                                onClick = { loadLocationAndMosques(showToast = false) },
+                                onClick = { fetchMosquesForCoords(activeLat, activeLon, searchRadiusMeters) },
                                 shape = RoundedCornerShape(10.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = IslamicGreenPrimary)
+                                colors = ButtonDefaults.buttonColors(containerColor = IslamicGreenPrimary),
+                                modifier = Modifier.testTag("retry_mosques_fetch_btn")
                             ) {
                                 Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text("إعادة البحث", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Helpful card when mosques exist in area but current filter/search hides them
+            if (mosques.isNotEmpty() && filteredMosques.isEmpty()) {
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = IslamicGoldLight)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "لا توجد مساجد تطابق الفلتر أو عبارة البحث الحالية (يوجد ${mosques.size} مسجد في هذا النطاق).",
+                                fontSize = 12.5.sp,
+                                textAlign = TextAlign.Center,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Button(
+                                onClick = {
+                                    selectedFilter = "الكل"
+                                    searchQuery = ""
+                                    placeResults = emptyList()
+                                    placeSearchMessage = null
+                                },
+                                shape = RoundedCornerShape(10.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = IslamicGreenPrimary),
+                                modifier = Modifier.testTag("reset_mosque_filters_btn")
+                            ) {
+                                Text("إظهار جميع المساجد (${mosques.size})", fontWeight = FontWeight.Bold, fontSize = 12.sp)
                             }
                         }
                     }
@@ -1104,7 +1195,10 @@ fun NearestMosqueScreen(
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { selectedMosque = mosque },
+                        .clickable {
+                            selectedMosque = mosque
+                            centerOnSelectedTrigger++
+                        },
                     shape = RoundedCornerShape(14.dp),
                     colors = CardDefaults.cardColors(
                         containerColor = if (isSelected) IslamicGreenLight.copy(alpha = 0.5f) else MaterialTheme.colorScheme.surface

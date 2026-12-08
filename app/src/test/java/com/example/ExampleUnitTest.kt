@@ -573,11 +573,26 @@ class ExampleUnitTest {
       "https://buymeacoffee.com/sadaf",
       com.example.service.SadafAdminRepository.sanitizeHttpsUrl("HTTPS://buymeacoffee.com/sadaf")
     )
-    assertNull(com.example.service.SadafAdminRepository.sanitizeHttpsUrl("http://insecure.example.com"))
+    assertEquals(
+      "https://insecure.example.com",
+      com.example.service.SadafAdminRepository.sanitizeHttpsUrl("http://insecure.example.com")
+    )
+    assertEquals(
+      "https://t.me/sadaf_channel",
+      com.example.service.SadafAdminRepository.sanitizeHttpsUrl("\u200Ft.me/sadaf_channel")
+    )
     assertNull(com.example.service.SadafAdminRepository.sanitizeHttpsUrl("javascript:alert(1)"))
     assertNull(com.example.service.SadafAdminRepository.sanitizeHttpsUrl("intent://evil#Intent;end"))
     assertNull(com.example.service.SadafAdminRepository.sanitizeHttpsUrl("https://has space.com"))
     assertNull(com.example.service.SadafAdminRepository.sanitizeHttpsUrl(""))
+
+    // 1b. In-App Update Checker SemVer & ISO-8601 timestamp helpers
+    assertTrue(com.example.service.SadafUpdateChecker.compareSemVer("1.2.0", "1.1.0") > 0)
+    assertTrue(com.example.service.SadafUpdateChecker.compareSemVer("v2.0", "1.9.9") > 0)
+    assertEquals(0, com.example.service.SadafUpdateChecker.compareSemVer("1.1.0", "1.1"))
+    assertTrue(com.example.service.SadafUpdateChecker.compareSemVer("1.0.0", "1.1.0") < 0)
+    assertEquals("1.2.3", com.example.service.SadafUpdateChecker.extractSemVerFromText("Sadaf Release v1.2.3"))
+    assertNotNull(com.example.service.SadafUpdateChecker.parseIso8601UtcMillis("2026-12-08T18:30:00Z"))
 
     // 2. SupportMethodEntry safe URL helper & reactive store sorting
     val second = com.example.service.SupportMethodEntry(

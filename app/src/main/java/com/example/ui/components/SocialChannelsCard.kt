@@ -144,6 +144,19 @@ fun OfficialSocialChannelsCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+                if (showAdminSetupWhenEmpty && activeChannels.isNotEmpty() && onOpenAdminSetup != null) {
+                    IconButton(
+                        onClick = onOpenAdminSetup,
+                        modifier = Modifier.testTag("social_channels_admin_edit_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Edit,
+                            contentDescription = "تعديل روابط القنوات",
+                            tint = IslamicGreenPrimary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
             }
 
             if (activeChannels.isNotEmpty()) {

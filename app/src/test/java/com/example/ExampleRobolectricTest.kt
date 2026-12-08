@@ -95,4 +95,70 @@ class ExampleRobolectricTest {
     assertEquals(33.3152, places[0].latitude, 0.0001)
     assertEquals("العليا", places[1].shortName)
   }
+
+  @Test
+  fun `verify photon and nominatim mosque fallback parsers filter by radius and type`() {
+    val baghdadLat = 33.3465
+    val baghdadLon = 44.3310
+
+    val photonJson = """
+      {
+        "features": [
+          {
+            "geometry": { "coordinates": [44.3330, 33.3475] },
+            "properties": {
+              "osm_id": 1001,
+              "osm_type": "N",
+              "osm_value": "place_of_worship",
+              "name": "جامع الحرية الكبير",
+              "district": "الحرية الثانية",
+              "city": "بغداد"
+            }
+          },
+          {
+            "geometry": { "coordinates": [44.3350, 33.3480] },
+            "properties": {
+              "osm_id": 1002,
+              "osm_type": "W",
+              "osm_value": "restaurant",
+              "name": "مطعم بغداد"
+            }
+          },
+          {
+            "geometry": { "coordinates": [44.6000, 33.6000] },
+            "properties": {
+              "osm_id": 1003,
+              "osm_type": "N",
+              "osm_value": "place_of_worship",
+              "name": "مسجد بعيد خارج النطاق"
+            }
+          }
+        ]
+      }
+    """.trimIndent()
+
+    val photonMosques = com.example.service.LocationHelper.parsePhotonMosquesJson(
+      photonJson, baghdadLat, baghdadLon, 3000
+    )
+    assertEquals(1, photonMosques.size)
+    assertEquals("جامع الحرية الكبير", photonMosques.first().name)
+    assertTrue(photonMosques.first().neighborhood.contains("الحرية الثانية"))
+
+    val nominatimJson = """
+      [
+        {
+          "osm_id": 2001,
+          "lat": "33.3470",
+          "lon": "44.3325",
+          "name": "مسجد النور",
+          "display_name": "مسجد النور، الحرية، بغداد، العراق"
+        }
+      ]
+    """.trimIndent()
+    val nominatimMosques = com.example.service.LocationHelper.parseNominatimMosquesJson(
+      nominatimJson, baghdadLat, baghdadLon, 3000
+    )
+    assertEquals(1, nominatimMosques.size)
+    assertEquals("مسجد النور", nominatimMosques.first().name)
+  }
 }

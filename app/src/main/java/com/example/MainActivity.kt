@@ -47,6 +47,7 @@ import com.example.service.PrayerReminderScheduler
 import com.example.service.QuranAudioController
 import com.example.service.SadafAdminRepository
 import com.example.service.SadafRemoteConfigStore
+import com.example.service.SadafUpdateChecker
 import com.example.service.UserPreferencesRepository
 import com.example.service.attemptAutoSignIn
 import com.example.service.safeAuthStateFlow
@@ -171,6 +172,7 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
                 launch {
                     adminRepo.observeAppConfig().collect { config ->
                         SadafRemoteConfigStore.updateAppConfig(config)
+                        SadafUpdateChecker.evaluateAdminConfigUpdate(config)
                     }
                 }
                 launch {
@@ -264,6 +266,10 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
                 SadafPrayerWidgetProvider.updateAllWidgets(context)
                 PrayerReminderScheduler.scheduleNext(context)
             }
+        }
+        // Silently check GitHub Releases & Remote Config for newer app versions in background
+        launch {
+            SadafUpdateChecker.checkForUpdates(context.applicationContext, userInitiated = false)
         }
     }
 

@@ -56,16 +56,39 @@ fun AdminSocialPublisherTab(
     // 0 = Official Channels Links Manager, 1 = Quick Social Publisher Studio
     var activeSubMode by remember { mutableIntStateOf(0) }
 
-    // Editable Social Channels State
-    var telegramUrl by remember(liveSocialChannels) { mutableStateOf(liveSocialChannels.telegramUrl) }
-    var whatsappUrl by remember(liveSocialChannels) { mutableStateOf(liveSocialChannels.whatsappUrl) }
-    var facebookUrl by remember(liveSocialChannels) { mutableStateOf(liveSocialChannels.facebookUrl) }
-    var instagramUrl by remember(liveSocialChannels) { mutableStateOf(liveSocialChannels.instagramUrl) }
-    var youtubeUrl by remember(liveSocialChannels) { mutableStateOf(liveSocialChannels.youtubeUrl) }
-    var tiktokUrl by remember(liveSocialChannels) { mutableStateOf(liveSocialChannels.tiktokUrl) }
-    var xUrl by remember(liveSocialChannels) { mutableStateOf(liveSocialChannels.xUrl) }
-    var customLabel by remember(liveSocialChannels) { mutableStateOf(liveSocialChannels.customLabel) }
-    var customUrl by remember(liveSocialChannels) { mutableStateOf(liveSocialChannels.customUrl) }
+    // Editable Social Channels State (keyed on content fields so server timestamp ticks don't reset typing)
+    val channelsContentKey = remember(
+        liveSocialChannels.telegramUrl,
+        liveSocialChannels.whatsappUrl,
+        liveSocialChannels.facebookUrl,
+        liveSocialChannels.instagramUrl,
+        liveSocialChannels.youtubeUrl,
+        liveSocialChannels.tiktokUrl,
+        liveSocialChannels.xUrl,
+        liveSocialChannels.customLabel,
+        liveSocialChannels.customUrl
+    ) {
+        listOf(
+            liveSocialChannels.telegramUrl,
+            liveSocialChannels.whatsappUrl,
+            liveSocialChannels.facebookUrl,
+            liveSocialChannels.instagramUrl,
+            liveSocialChannels.youtubeUrl,
+            liveSocialChannels.tiktokUrl,
+            liveSocialChannels.xUrl,
+            liveSocialChannels.customLabel,
+            liveSocialChannels.customUrl
+        )
+    }
+    var telegramUrl by remember(channelsContentKey) { mutableStateOf(liveSocialChannels.telegramUrl) }
+    var whatsappUrl by remember(channelsContentKey) { mutableStateOf(liveSocialChannels.whatsappUrl) }
+    var facebookUrl by remember(channelsContentKey) { mutableStateOf(liveSocialChannels.facebookUrl) }
+    var instagramUrl by remember(channelsContentKey) { mutableStateOf(liveSocialChannels.instagramUrl) }
+    var youtubeUrl by remember(channelsContentKey) { mutableStateOf(liveSocialChannels.youtubeUrl) }
+    var tiktokUrl by remember(channelsContentKey) { mutableStateOf(liveSocialChannels.tiktokUrl) }
+    var xUrl by remember(channelsContentKey) { mutableStateOf(liveSocialChannels.xUrl) }
+    var customLabel by remember(channelsContentKey) { mutableStateOf(liveSocialChannels.customLabel) }
+    var customUrl by remember(channelsContentKey) { mutableStateOf(liveSocialChannels.customUrl) }
 
     val draftChannelsConfig = remember(
         telegramUrl, whatsappUrl, facebookUrl, instagramUrl,
@@ -265,6 +288,12 @@ fun AdminSocialPublisherTab(
                             fontWeight = FontWeight.Bold,
                             fontSize = 13.5.sp,
                             color = IslamicGreenPrimary
+                        )
+                        Text(
+                            text = "تُقبل الروابط مع https:// أو بدونها (مثل: t.me/channel) وسيتم تأمينها وتفعيلها تلقائياً.",
+                            fontSize = 11.5.sp,
+                            lineHeight = 16.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
 
                         ChannelUrlInputField(

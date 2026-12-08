@@ -13,7 +13,9 @@ import android.net.Uri
 import android.os.Build
 import android.os.CancellationSignal
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -86,17 +88,35 @@ data class MapPlaceResult(
 
 object LocationHelper {
 
+    private const val USER_AGENT = "SadafIslamicApp/1.1 (https://skandariraqi.github.io/app-fon/)"
+    private const val MOSQUE_CACHE_PREFS = "sadaf_nearby_mosques_cache"
+    private const val MOSQUE_CACHE_TTL_MS = 24L * 60L * 60L * 1000L // 24 hours
+
     private val httpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
-            .connectTimeout(12, TimeUnit.SECONDS)
-            .readTimeout(18, TimeUnit.SECONDS)
+            .connectTimeout(8, TimeUnit.SECONDS)
+            .readTimeout(14, TimeUnit.SECONDS)
+            .writeTimeout(8, TimeUnit.SECONDS)
             .build()
     }
 
     private val overpassMirrors = listOf(
         "https://overpass-api.de/api/interpreter",
+        "https://overpass.private.coffee/api/interpreter",
+        "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
         "https://overpass.kumi.systems/api/interpreter"
     )
+
+    private data class CachedMosqueArea(
+        val lat: Double,
+        val lon: Double,
+        val radiusMeters: Int,
+        val timestampMs: Long,
+        val mosques: List<NearbyMosque>
+    )
+
+    @Volatile
+    private var lastMemoryMosqueCache: CachedMosqueArea? = null
 
     fun hasLocationPermission(context: Context): Boolean {
         val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
@@ -316,52 +336,421 @@ object LocationHelper {
     }
 
     /**
-     * Fetches real nearby mosques around the given coordinates using OpenStreetMap Overpass API.
+     * Loads previously discovered real mosques for a nearby area (within ~2.5 km) so the UI
+     * can display them immediately or survive transient network/rate-limit blips.
+     */
+    fun loadCachedMosquesForArea(
+        context: Context?,
+        centerLat: Double,
+        centerLon: Double,
+        radiusMeters: Int
+    ): List<NearbyMosque> {
+        val now = System.currentTimeMillis()
+        lastMemoryMosqueCache?.let { mem ->
+            if (now - mem.timestampMs <= MOSQUE_CACHE_TTL_MS &&
+                calculateDistanceMeters(centerLat, centerLon, mem.lat, mem.lon) <= 2500.0 &&
+                mem.mosques.isNotEmpty()
+            ) {
+                val within = recomputeDistancesAndFilter(mem.mosques, centerLat, centerLon, radiusMeters)
+                if (within.isNotEmpty()) return within
+            }
+        }
+        val appCtx = context?.applicationContext ?: return emptyList()
+        return try {
+            val prefs = appCtx.getSharedPreferences(MOSQUE_CACHE_PREFS, Context.MODE_PRIVATE)
+            val savedTime = prefs.getLong("ts", 0L)
+            if (savedTime == 0L || now - savedTime > MOSQUE_CACHE_TTL_MS) return emptyList()
+            val savedLat = java.lang.Double.longBitsToDouble(prefs.getLong("lat", 0L))
+            val savedLon = java.lang.Double.longBitsToDouble(prefs.getLong("lon", 0L))
+            if (calculateDistanceMeters(centerLat, centerLon, savedLat, savedLon) > 2500.0) return emptyList()
+            val rawJson = prefs.getString("items", "").orEmpty()
+            if (rawJson.isBlank()) return emptyList()
+            val arr = JSONArray(rawJson)
+            val parsed = mutableListOf<NearbyMosque>()
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                parsed.add(
+                    NearbyMosque(
+                        id = o.optString("id"),
+                        name = o.optString("name", "مسجد"),
+                        neighborhood = o.optString("neighborhood", "مسجد موثق على الخريطة"),
+                        latitude = o.optDouble("lat"),
+                        longitude = o.optDouble("lon"),
+                        distanceMeters = o.optDouble("dist", 0.0),
+                        walkingMinutes = o.optInt("walk", 1),
+                        bearingDegrees = o.optDouble("bearing", 0.0).toFloat(),
+                        hasWomenPrayerArea = o.optBoolean("women", false),
+                        hasWuduAndToilets = o.optBoolean("toilets", false),
+                        hasParking = o.optBoolean("parking", false),
+                        isWheelchairAccessible = o.optBoolean("wheelchair", false),
+                        address = o.optString("address", "")
+                    )
+                )
+            }
+            recomputeDistancesAndFilter(parsed, centerLat, centerLon, radiusMeters)
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun saveCachedMosquesForArea(
+        context: Context?,
+        centerLat: Double,
+        centerLon: Double,
+        radiusMeters: Int,
+        mosques: List<NearbyMosque>
+    ) {
+        if (mosques.isEmpty()) return
+        val now = System.currentTimeMillis()
+        lastMemoryMosqueCache = CachedMosqueArea(centerLat, centerLon, radiusMeters, now, mosques)
+        val appCtx = context?.applicationContext ?: return
+        try {
+            val arr = JSONArray()
+            mosques.take(120).forEach { m ->
+                arr.put(
+                    JSONObject().apply {
+                        put("id", m.id)
+                        put("name", m.name)
+                        put("neighborhood", m.neighborhood)
+                        put("lat", m.latitude)
+                        put("lon", m.longitude)
+                        put("dist", m.distanceMeters)
+                        put("walk", m.walkingMinutes)
+                        put("bearing", m.bearingDegrees.toDouble())
+                        put("women", m.hasWomenPrayerArea)
+                        put("toilets", m.hasWuduAndToilets)
+                        put("parking", m.hasParking)
+                        put("wheelchair", m.isWheelchairAccessible)
+                        put("address", m.address)
+                    }
+                )
+            }
+            appCtx.getSharedPreferences(MOSQUE_CACHE_PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putLong("ts", now)
+                .putLong("lat", java.lang.Double.doubleToRawLongBits(centerLat))
+                .putLong("lon", java.lang.Double.doubleToRawLongBits(centerLon))
+                .putString("items", arr.toString())
+                .apply()
+        } catch (_: Exception) {
+            // Non-critical cache write failure
+        }
+    }
+
+    private fun recomputeDistancesAndFilter(
+        mosques: List<NearbyMosque>,
+        centerLat: Double,
+        centerLon: Double,
+        radiusMeters: Int
+    ): List<NearbyMosque> {
+        val maxDist = radiusMeters.toDouble() * 1.15
+        return mosques.mapNotNull { m ->
+            val dist = calculateDistanceMeters(centerLat, centerLon, m.latitude, m.longitude)
+            if (dist > maxDist) return@mapNotNull null
+            m.copy(
+                distanceMeters = dist,
+                walkingMinutes = calculateWalkingMinutes(dist),
+                bearingDegrees = calculateBearing(centerLat, centerLon, m.latitude, m.longitude),
+                address = "${m.neighborhood} • يبعد ${formatDistance(dist)}"
+            )
+        }.sortedBy { it.distanceMeters }
+    }
+
+    /**
+     * Fetches real nearby mosques around the given coordinates with a resilient multi-source chain:
+     * 1) OpenStreetMap Overpass API across 4 mirrors (covering both place_of_worship+muslim & building=mosque)
+     * 2) Komoot Photon OpenStreetMap API (fast & rarely rate-limited)
+     * 3) OpenStreetMap Nominatim bounded search (Arabic + English mosque queries)
+     * 4) Local verified cache for the same area if all live services are temporarily unavailable.
      */
     suspend fun fetchRealNearbyMosques(
         centerLat: Double,
         centerLon: Double,
-        radiusMeters: Int = 3000
+        radiusMeters: Int = 3000,
+        context: Context? = null
     ): Result<List<NearbyMosque>> = withContext(Dispatchers.IO) {
         val latStr = String.format(Locale.US, "%.6f", centerLat)
         val lonStr = String.format(Locale.US, "%.6f", centerLon)
+        // Fast unified nwr query covering both religion=muslim places of worship and building=mosque
         val query = """
-            [out:json][timeout:15];
+            [out:json][timeout:14];
             (
-              node["amenity"="place_of_worship"]["religion"="muslim"](around:$radiusMeters,$latStr,$lonStr);
-              way["amenity"="place_of_worship"]["religion"="muslim"](around:$radiusMeters,$latStr,$lonStr);
-              relation["amenity"="place_of_worship"]["religion"="muslim"](around:$radiusMeters,$latStr,$lonStr);
+              nwr["amenity"="place_of_worship"]["religion"="muslim"](around:$radiusMeters,$latStr,$lonStr);
+              nwr["building"="mosque"](around:$radiusMeters,$latStr,$lonStr);
             );
-            out center tags;
+            out center tags 120;
         """.trimIndent()
 
         var lastError: Exception? = null
+        var overpassRespondedEmpty = false
+
+        // Source 1: Overpass API mirrors
         for (endpoint in overpassMirrors) {
+            ensureActive()
             try {
                 val requestBody = FormBody.Builder()
                     .add("data", query)
                     .build()
                 val request = Request.Builder()
                     .url(endpoint)
-                    .header("User-Agent", "ZadAlMuslimAndroid/1.0")
+                    .header("User-Agent", USER_AGENT)
+                    .header("Accept", "application/json")
                     .post(requestBody)
                     .build()
 
                 httpClient.newCall(request).execute().use { response ->
                     if (response.isSuccessful) {
                         val bodyStr = response.body?.string().orEmpty()
-                        if (bodyStr.isNotBlank()) {
+                        if (bodyStr.isNotBlank() && bodyStr.trimStart().startsWith("{")) {
                             val parsed = parseOverpassMosquesJson(bodyStr, centerLat, centerLon)
-                            return@withContext Result.success(parsed)
+                            if (parsed.isNotEmpty()) {
+                                saveCachedMosquesForArea(context, centerLat, centerLon, radiusMeters, parsed)
+                                return@withContext Result.success(parsed)
+                            }
+                            overpassRespondedEmpty = true
                         }
+                    } else {
+                        lastError = Exception("Overpass HTTP ${response.code}")
                     }
-                    lastError = Exception("HTTP ${response.code}")
                 }
+                // If an Overpass mirror responded cleanly with 0 mosques, stop retrying other Overpass mirrors
+                // and try Photon/Nominatim for differently-tagged Arabic mosques.
+                if (overpassRespondedEmpty) break
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 lastError = e
             }
         }
+
+        // Source 2: Komoot Photon OpenStreetMap Search fallback (fast, real OSM POIs)
+        ensureActive()
+        val photonResults = fetchMosquesFromPhoton(centerLat, centerLon, radiusMeters)
+        if (photonResults.isNotEmpty()) {
+            saveCachedMosquesForArea(context, centerLat, centerLon, radiusMeters, photonResults)
+            return@withContext Result.success(photonResults)
+        }
+
+        // Source 3: OpenStreetMap Nominatim bounded area fallback
+        ensureActive()
+        val nominatimResults = fetchMosquesFromNominatim(centerLat, centerLon, radiusMeters)
+        if (nominatimResults.isNotEmpty()) {
+            saveCachedMosquesForArea(context, centerLat, centerLon, radiusMeters, nominatimResults)
+            return@withContext Result.success(nominatimResults)
+        }
+
+        // Source 4: Previously cached real mosques for this exact area (if available)
+        val cachedFallback = loadCachedMosquesForArea(context, centerLat, centerLon, radiusMeters)
+        if (cachedFallback.isNotEmpty()) {
+            return@withContext Result.success(cachedFallback)
+        }
+
+        if (overpassRespondedEmpty) {
+            return@withContext Result.success(emptyList())
+        }
+
         Result.failure(lastError ?: Exception("تعذر الاتصال بخدمة الخرائط"))
+    }
+
+    private suspend fun fetchMosquesFromPhoton(
+        centerLat: Double,
+        centerLon: Double,
+        radiusMeters: Int
+    ): List<NearbyMosque> {
+        val latStr = String.format(Locale.US, "%.5f", centerLat)
+        val lonStr = String.format(Locale.US, "%.5f", centerLon)
+        val combined = mutableListOf<NearbyMosque>()
+        val queries = listOf("جامع", "مسجد", "mosque")
+
+        for (q in queries) {
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            try {
+                val encoded = URLEncoder.encode(q, "UTF-8")
+                val url = "https://photon.komoot.io/api/?q=$encoded&lat=$latStr&lon=$lonStr&limit=35"
+                val req = Request.Builder()
+                    .url(url)
+                    .header("User-Agent", USER_AGENT)
+                    .header("Accept", "application/json")
+                    .get()
+                    .build()
+                httpClient.newCall(req).execute().use { resp ->
+                    if (resp.isSuccessful) {
+                        val body = resp.body?.string().orEmpty()
+                        if (body.isNotBlank()) {
+                            combined.addAll(parsePhotonMosquesJson(body, centerLat, centerLon, radiusMeters))
+                        }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // try next query
+            }
+            if (combined.size >= 25) break
+        }
+        return deduplicateAndSortMosques(combined)
+    }
+
+    fun parsePhotonMosquesJson(
+        jsonBody: String,
+        centerLat: Double,
+        centerLon: Double,
+        radiusMeters: Int
+    ): List<NearbyMosque> {
+        if (jsonBody.isBlank()) return emptyList()
+        val root = JSONObject(jsonBody)
+        val features = root.optJSONArray("features") ?: return emptyList()
+        val out = mutableListOf<NearbyMosque>()
+        val maxDist = radiusMeters.toDouble()
+
+        for (i in 0 until features.length()) {
+            val feature = features.optJSONObject(i) ?: continue
+            val geometry = feature.optJSONObject("geometry") ?: continue
+            val coords = geometry.optJSONArray("coordinates") ?: continue
+            if (coords.length() < 2) continue
+            val lon = coords.optDouble(0, Double.NaN)
+            val lat = coords.optDouble(1, Double.NaN)
+            if (lat.isNaN() || lon.isNaN()) continue
+
+            val dist = calculateDistanceMeters(centerLat, centerLon, lat, lon)
+            if (dist > maxDist) continue
+
+            val props = feature.optJSONObject("properties") ?: continue
+            val osmValue = props.optString("osm_value").lowercase(Locale.US)
+            val name = props.optString("name").trim()
+            val isMosquePoi = osmValue == "place_of_worship" || osmValue == "mosque" ||
+                name.contains("مسجد") || name.contains("جامع") || name.contains("مصلى") ||
+                name.contains("mosque", ignoreCase = true) || name.contains("masjid", ignoreCase = true)
+            if (!isMosquePoi) continue
+
+            val finalName = name.ifBlank { "مسجد" }
+            val district = props.optString("district").takeIf { it.isNotBlank() }
+                ?: props.optString("locality").takeIf { it.isNotBlank() }
+            val street = props.optString("street").takeIf { it.isNotBlank() }
+            val city = props.optString("city").takeIf { it.isNotBlank() }
+            val neighborhood = listOfNotNull(district, street, city).joinToString(" - ")
+                .ifBlank { "مسجد موثق على الخريطة" }
+
+            val osmId = props.optLong("osm_id", (i + 1).toLong())
+            val osmType = props.optString("osm_type", "p")
+
+            out.add(
+                NearbyMosque(
+                    id = "ph_${osmType}_$osmId",
+                    name = finalName,
+                    neighborhood = neighborhood,
+                    latitude = lat,
+                    longitude = lon,
+                    distanceMeters = dist,
+                    walkingMinutes = calculateWalkingMinutes(dist),
+                    bearingDegrees = calculateBearing(centerLat, centerLon, lat, lon),
+                    address = "$neighborhood • يبعد ${formatDistance(dist)}"
+                )
+            )
+        }
+        return deduplicateAndSortMosques(out)
+    }
+
+    private suspend fun fetchMosquesFromNominatim(
+        centerLat: Double,
+        centerLon: Double,
+        radiusMeters: Int
+    ): List<NearbyMosque> {
+        // Build approximate viewbox around centerLat/centerLon
+        val latDelta = (radiusMeters / 111320.0).coerceAtLeast(0.01)
+        val lonScale = cos(Math.toRadians(centerLat)).coerceAtLeast(0.2)
+        val lonDelta = (radiusMeters / (111320.0 * lonScale)).coerceAtLeast(0.01)
+        val left = String.format(Locale.US, "%.5f", centerLon - lonDelta)
+        val right = String.format(Locale.US, "%.5f", centerLon + lonDelta)
+        val top = String.format(Locale.US, "%.5f", centerLat + latDelta)
+        val bottom = String.format(Locale.US, "%.5f", centerLat - latDelta)
+
+        val combined = mutableListOf<NearbyMosque>()
+        val queries = listOf("مسجد", "جامع", "mosque")
+        for (q in queries) {
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            try {
+                val encoded = URLEncoder.encode(q, "UTF-8")
+                val url = "https://nominatim.openstreetmap.org/search?format=json&q=$encoded&bounded=1&viewbox=$left,$top,$right,$bottom&limit=35&accept-language=ar"
+                val req = Request.Builder()
+                    .url(url)
+                    .header("User-Agent", USER_AGENT)
+                    .header("Accept", "application/json")
+                    .get()
+                    .build()
+                httpClient.newCall(req).execute().use { resp ->
+                    if (resp.isSuccessful) {
+                        val body = resp.body?.string().orEmpty()
+                        if (body.isNotBlank()) {
+                            combined.addAll(parseNominatimMosquesJson(body, centerLat, centerLon, radiusMeters))
+                        }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // try next query
+            }
+            if (combined.size >= 20) break
+        }
+        return deduplicateAndSortMosques(combined)
+    }
+
+    fun parseNominatimMosquesJson(
+        jsonBody: String,
+        centerLat: Double,
+        centerLon: Double,
+        radiusMeters: Int
+    ): List<NearbyMosque> {
+        if (jsonBody.isBlank()) return emptyList()
+        val arr = JSONArray(jsonBody)
+        val out = mutableListOf<NearbyMosque>()
+        val maxDist = radiusMeters.toDouble()
+
+        for (i in 0 until arr.length()) {
+            val obj = arr.optJSONObject(i) ?: continue
+            val lat = obj.optString("lat").toDoubleOrNull() ?: continue
+            val lon = obj.optString("lon").toDoubleOrNull() ?: continue
+            val dist = calculateDistanceMeters(centerLat, centerLon, lat, lon)
+            if (dist > maxDist) continue
+
+            val display = obj.optString("display_name").trim()
+            val shortName = obj.optString("name").trim().ifBlank {
+                display.split("،", ",").firstOrNull()?.trim().orEmpty()
+            }.ifBlank { "مسجد" }
+
+            val parts = display.split("،", ",").map { it.trim() }.filter { it.isNotBlank() }
+            val neighborhood = parts.drop(1).take(2).joinToString(" - ")
+                .ifBlank { "مسجد موثق على الخريطة" }
+
+            val osmId = obj.optLong("osm_id", (i + 1).toLong())
+            out.add(
+                NearbyMosque(
+                    id = "nom_$osmId",
+                    name = shortName,
+                    neighborhood = neighborhood,
+                    latitude = lat,
+                    longitude = lon,
+                    distanceMeters = dist,
+                    walkingMinutes = calculateWalkingMinutes(dist),
+                    bearingDegrees = calculateBearing(centerLat, centerLon, lat, lon),
+                    address = "$neighborhood • يبعد ${formatDistance(dist)}"
+                )
+            )
+        }
+        return deduplicateAndSortMosques(out)
+    }
+
+    private fun deduplicateAndSortMosques(items: List<NearbyMosque>): List<NearbyMosque> {
+        val seen = mutableSetOf<String>()
+        val unique = mutableListOf<NearbyMosque>()
+        for (m in items.sortedBy { it.distanceMeters }) {
+            val key = "${m.name.trim().lowercase(Locale.ROOT)}_${String.format(Locale.US, "%.4f_%.4f", m.latitude, m.longitude)}"
+            if (seen.add(key)) {
+                unique.add(m)
+            }
+        }
+        return unique
     }
 
     /**
@@ -493,26 +882,82 @@ object LocationHelper {
         withContext(Dispatchers.IO) {
             val trimmed = query.trim()
             if (trimmed.length < 2) return@withContext Result.success(emptyList())
+            var lastError: Exception? = null
+            // 1. Primary: OpenStreetMap Nominatim
             try {
                 val encoded = URLEncoder.encode(trimmed, "UTF-8")
                 val url =
                     "https://nominatim.openstreetmap.org/search?format=json&limit=${limit.coerceIn(1, 10)}&accept-language=ar&q=$encoded"
                 val request = Request.Builder()
                     .url(url)
-                    .header("User-Agent", "SadafIslamicAndroid/1.0 (Islamic Companion App)")
+                    .header("User-Agent", USER_AGENT)
                     .get()
                     .build()
 
                 httpClient.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) {
-                        return@withContext Result.failure(Exception("HTTP ${response.code}"))
+                    if (response.isSuccessful) {
+                        val body = response.body?.string().orEmpty()
+                        val parsed = parseNominatimPlacesJson(body)
+                        if (parsed.isNotEmpty()) return@withContext Result.success(parsed)
+                    } else {
+                        lastError = Exception("Nominatim HTTP ${response.code}")
                     }
-                    val body = response.body?.string().orEmpty()
-                    Result.success(parseNominatimPlacesJson(body))
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                Result.failure(e)
+                lastError = e
             }
+
+            // 2. Fallback: Komoot Photon Geocoder
+            try {
+                val encoded = URLEncoder.encode(trimmed, "UTF-8")
+                val url = "https://photon.komoot.io/api/?q=$encoded&limit=${limit.coerceIn(1, 10)}"
+                val request = Request.Builder()
+                    .url(url)
+                    .header("User-Agent", USER_AGENT)
+                    .get()
+                    .build()
+                httpClient.newCall(request).execute().use { response ->
+                    if (response.isSuccessful) {
+                        val body = response.body?.string().orEmpty()
+                        val root = JSONObject(body)
+                        val features = root.optJSONArray("features")
+                        val out = mutableListOf<MapPlaceResult>()
+                        if (features != null) {
+                            for (i in 0 until features.length()) {
+                                val f = features.optJSONObject(i) ?: continue
+                                val coords = f.optJSONObject("geometry")?.optJSONArray("coordinates") ?: continue
+                                if (coords.length() < 2) continue
+                                val lon = coords.optDouble(0, Double.NaN)
+                                val lat = coords.optDouble(1, Double.NaN)
+                                if (lat.isNaN() || lon.isNaN()) continue
+                                val p = f.optJSONObject("properties") ?: continue
+                                val name = p.optString("name").trim()
+                                val city = p.optString("city").trim()
+                                val country = p.optString("country").trim()
+                                val display = listOf(name, city, country).filter { it.isNotBlank() }.joinToString("، ")
+                                if (display.isBlank()) continue
+                                out.add(
+                                    MapPlaceResult(
+                                        displayName = display,
+                                        shortName = name.ifBlank { display },
+                                        latitude = lat,
+                                        longitude = lon
+                                    )
+                                )
+                            }
+                        }
+                        return@withContext Result.success(out)
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (lastError == null) lastError = e
+            }
+
+            Result.failure(lastError ?: Exception("تعذر البحث عن المنطقة"))
         }
 
     fun parseNominatimPlacesJson(jsonBody: String): List<MapPlaceResult> {

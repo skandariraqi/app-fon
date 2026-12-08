@@ -7,6 +7,7 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -37,8 +38,11 @@ import com.example.service.AthanPlayerController
 import com.example.service.LocationHelper
 import com.example.service.PrayerCalculationMethod
 import com.example.service.PrayerTimeCalculator
+import com.example.BuildConfig
 import com.example.service.SadafAdminRepository
 import com.example.service.SadafRemoteConfigStore
+import com.example.service.SadafUpdateChecker
+import com.example.service.SadafUpdateState
 import com.example.service.UserPreferencesRepository
 import com.example.service.safeAuthStateFlow
 import com.example.service.safeFirebaseAuthOrNull
@@ -65,6 +69,7 @@ fun SettingsScreen(
     val settings by userPrefs.settings.collectAsState()
     val supportConfig by SadafRemoteConfigStore.supportConfig.collectAsState()
     val socialChannels by SadafRemoteConfigStore.socialChannels.collectAsState()
+    val updateState by SadafUpdateChecker.updateState.collectAsState()
     val athanController = remember { AthanPlayerController.getInstance() }
     val isAthanPlaying by athanController.isPlaying.collectAsState()
     val activeMuadhin by athanController.currentMuadhin.collectAsState()
@@ -86,6 +91,7 @@ fun SettingsScreen(
     }
 
     var showAboutDialog by remember { mutableStateOf(false) }
+    var showUpdateDialog by remember { mutableStateOf(false) }
     var showPrivacyDialog by remember { mutableStateOf(false) }
     var showDuaDialog by remember { mutableStateOf(false) }
     var showFeedbackDialog by remember { mutableStateOf(false) }
@@ -936,7 +942,7 @@ fun SettingsScreen(
                                     color = IslamicGreenPrimary
                                 )
                                 Text(
-                                    text = "الإصدار 1.0.0 • صدقة جارية لكل مسلم",
+                                    text = "الإصدار ${BuildConfig.VERSION_NAME} • صدقة جارية لكل مسلم",
                                     fontSize = 12.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -955,8 +961,101 @@ fun SettingsScreen(
                         Divider()
                         Spacer(modifier = Modifier.height(12.dp))
 
-                        // Action Buttons: About Us Dialog / Privacy Policy / Share App / Feedback / Dua
+                        // In-App Update Status & Check Button
+                        val isCheckingUpdate = updateState is SadafUpdateState.Checking
+                        val availableUpdateInfo = (updateState as? SadafUpdateState.UpdateAvailable)?.info
+
+                        if (availableUpdateInfo != null) {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = IslamicGoldLight,
+                                border = BorderStroke(1.dp, IslamicGoldPrimary.copy(alpha = 0.55f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.NewReleases,
+                                            contentDescription = null,
+                                            tint = IslamicGoldDark,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                        Text(
+                                            text = "يتوفر تحديث جديد (${availableUpdateInfo.latestVersionLabel})",
+                                            fontWeight = FontWeight.ExtraBold,
+                                            fontSize = 13.5.sp,
+                                            color = IslamicGreenPrimary
+                                        )
+                                    }
+                                    Text(
+                                        text = availableUpdateInfo.releaseNotes,
+                                        fontSize = 12.sp,
+                                        lineHeight = 18.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 3,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Button(
+                                        onClick = {
+                                            SadafUpdateChecker.openUpdateDownload(context, availableUpdateInfo.downloadUrl)
+                                        },
+                                        colors = ButtonDefaults.buttonColors(containerColor = IslamicGreenPrimary),
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 48.dp)
+                                            .testTag("settings_download_update_btn")
+                                    ) {
+                                        Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text("تحميل وتثبيت آخر نسخة الآن", fontWeight = FontWeight.Bold, fontSize = 13.5.sp)
+                                    }
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(10.dp))
+                        }
+
+                        // Action Buttons: Check Updates / About Us Dialog / Website / Privacy / Share / Feedback / Dua
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = {
+                                    showUpdateDialog = true
+                                    scope.launch {
+                                        SadafUpdateChecker.checkForUpdates(
+                                            context = context.applicationContext,
+                                            userInitiated = true
+                                        )
+                                    }
+                                },
+                                enabled = !isCheckingUpdate,
+                                colors = ButtonDefaults.buttonColors(containerColor = IslamicGreenPrimary),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("settings_check_updates_btn"),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                if (isCheckingUpdate) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(18.dp),
+                                        strokeWidth = 2.dp,
+                                        color = Color.White
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text("جارٍ التحقق من وجود تحديثات...", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                } else {
+                                    Icon(Icons.Filled.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text("التحقق من تحديثات التطبيق (تحديث لآخر نسخة)", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                }
+                            }
+
                             FilledTonalButton(
                                 onClick = { showAboutDialog = true },
                                 modifier = Modifier.fillMaxWidth(),
@@ -1066,6 +1165,174 @@ fun SettingsScreen(
 
             item { Spacer(modifier = Modifier.height(28.dp)) }
         }
+    }
+
+    // Dialog 0: In-App Update Check & Download Dialog
+    if (showUpdateDialog) {
+        AlertDialog(
+            onDismissRequest = { showUpdateDialog = false },
+            icon = {
+                Icon(
+                    imageVector = when (updateState) {
+                        is SadafUpdateState.UpdateAvailable -> Icons.Filled.SystemUpdate
+                        is SadafUpdateState.UpToDate -> Icons.Filled.CheckCircle
+                        is SadafUpdateState.Error -> Icons.Filled.CloudOff
+                        else -> Icons.Filled.Sync
+                    },
+                    contentDescription = null,
+                    tint = when (updateState) {
+                        is SadafUpdateState.UpdateAvailable -> IslamicGoldPrimary
+                        is SadafUpdateState.UpToDate -> IslamicGreenPrimary
+                        is SadafUpdateState.Error -> Color(0xFFDC2626)
+                        else -> IslamicGreenPrimary
+                    }
+                )
+            },
+            title = {
+                Text(
+                    text = when (updateState) {
+                        is SadafUpdateState.Checking -> "جارٍ فحص التحديثات..."
+                        is SadafUpdateState.UpdateAvailable -> "تحديث جديد متاح لسَدْف"
+                        is SadafUpdateState.UpToDate -> "تطبيقك على أحدث نسخة"
+                        is SadafUpdateState.Error -> "تعذر التحقق التلقائي"
+                        else -> "تحديثات تطبيق سَدْف"
+                    },
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 17.sp,
+                    color = IslamicGreenPrimary,
+                    textAlign = TextAlign.Center
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "الإصدار المثبّت حالياً: ${BuildConfig.VERSION_NAME}",
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    when (val state = updateState) {
+                        is SadafUpdateState.Checking, SadafUpdateState.Idle -> {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(22.dp),
+                                    strokeWidth = 2.5.dp,
+                                    color = IslamicGreenPrimary
+                                )
+                                Text(
+                                    text = "جارٍ التحقق من أحدث إصدار منشور على الخادم الرسمي...",
+                                    fontSize = 13.sp
+                                )
+                            }
+                        }
+                        is SadafUpdateState.UpdateAvailable -> {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = IslamicGreenLight,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = "النسخة المتوفرة: ${state.info.latestVersionLabel}",
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.sp,
+                                        color = IslamicGreenPrimary
+                                    )
+                                    Text(
+                                        text = "تاريخ النشر: ${state.info.publishedDateFormatted}",
+                                        fontSize = 11.5.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            Text(
+                                text = state.info.releaseNotes,
+                                fontSize = 13.sp,
+                                lineHeight = 20.sp
+                            )
+                            Text(
+                                text = "بعد تحميل ملف APK اضغط عليه للتثبيت مباشرة؛ ستبقى جميع بياناتك وإعداداتك محفوظة دون فقدان.",
+                                fontSize = 11.5.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        is SadafUpdateState.UpToDate -> {
+                            Text(
+                                text = "أنت تستخدم أحدث إصدار من تطبيق سَدْف (${state.currentVersion}). آخر فحص الساعة ${state.checkedAtLabel}.",
+                                fontSize = 13.sp,
+                                lineHeight = 20.sp
+                            )
+                            TextButton(
+                                onClick = {
+                                    SadafUpdateChecker.openUpdateDownload(context, SadafUpdateChecker.DEFAULT_APK_DOWNLOAD_URL)
+                                },
+                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
+                            ) {
+                                Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("إعادة تحميل آخر ملف APK رسمي", fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        is SadafUpdateState.Error -> {
+                            Text(
+                                text = state.message,
+                                fontSize = 13.sp,
+                                lineHeight = 20.sp
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                when (val state = updateState) {
+                    is SadafUpdateState.UpdateAvailable -> {
+                        Button(
+                            onClick = {
+                                showUpdateDialog = false
+                                SadafUpdateChecker.openUpdateDownload(context, state.info.downloadUrl)
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = IslamicGreenPrimary)
+                        ) {
+                            Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(17.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("تحميل التحديث الآن", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    is SadafUpdateState.Error -> {
+                        Button(
+                            onClick = {
+                                showUpdateDialog = false
+                                SadafUpdateChecker.openUpdateDownload(context, SadafUpdateChecker.OFFICIAL_WEBSITE_URL)
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = IslamicGreenPrimary)
+                        ) {
+                            Text("فتح صفحة التحميل الرسمية", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    else -> {
+                        Button(
+                            onClick = { showUpdateDialog = false },
+                            colors = ButtonDefaults.buttonColors(containerColor = IslamicGreenPrimary)
+                        ) {
+                            Text("حسناً")
+                        }
+                    }
+                }
+            },
+            dismissButton = {
+                if (updateState is SadafUpdateState.UpdateAvailable || updateState is SadafUpdateState.Error) {
+                    TextButton(onClick = { showUpdateDialog = false }) {
+                        Text("إغلاق")
+                    }
+                }
+            }
+        )
     }
 
     // Dialog 1: About Us & Sources Methodology
