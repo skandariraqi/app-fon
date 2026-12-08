@@ -833,7 +833,7 @@ private fun AdminOverviewTab(
                         Text("أمان واستدامة إدارة سَدْف", fontWeight = FontWeight.Bold, fontSize = 13.5.sp, color = IslamicGoldDark)
                     }
                     Text(
-                        "• كل تعديل هنا محمي بقواعد Firestore على مستوى الخادم ويصل للمستخدمين لحظياً بدون إعادة إصدار APK.\n• لتفعيل هذه اللوحة والمزامنة السحابية في نسخ GitHub Actions أيضاً، أضف Secret باسم GOOGLE_SERVICES_JSON_BASE64 في إعدادات المستودع.",
+                        "• كل تعديل هنا محمي بقواعد أمان الخادم ويصل للمستخدمين لحظياً دون الحاجة لإصدار نسخة جديدة.\n• يمكنك إدارة الإعلانات والمكتبة والمسابقات وروابط قنواتك الرسمية من هذه اللوحة في أي وقت.",
                         fontSize = 12.sp,
                         lineHeight = 19.sp,
                         color = MaterialTheme.colorScheme.onSurface

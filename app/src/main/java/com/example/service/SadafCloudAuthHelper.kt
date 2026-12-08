@@ -150,12 +150,14 @@ fun onGoogleSignInClicked(
 ) {
     val auth = safeFirebaseAuthOrNull(context)
     if (auth == null) {
-        onAuthError("المزامنة السحابية غير مفعّلة في هذا البناء (ملف google-services.json غير مضمّن في APK؛ أضف GOOGLE_SERVICES_JSON_BASE64 في GitHub Actions أو ثبّت النسخة من AI Studio).")
+        Log.e("SadafAuth", "FirebaseApp is not initialized; google-services.json was not bundled in this build.")
+        onAuthError("المزامنة السحابية غير مفعّلة في هذه النسخة التجريبية؛ يرجى تثبيت النسخة الرسمية المكتملة لتفعيل تسجيل الدخول بحساب Google.")
         return
     }
     val clientId = resolveDefaultWebClientId(context)
     if (clientId.isNullOrBlank()) {
-        onAuthError("إعدادات تسجيل الدخول بجوجل غير مكتملة في هذا البناء (default_web_client_id مفقود).")
+        Log.e("SadafAuth", "default_web_client_id string resource is missing in this build.")
+        onAuthError("تعذر تهيئة تسجيل الدخول بحساب Google في هذا الإصدار؛ يرجى التحديث لأحدث نسخة.")
         return
     }
     val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
