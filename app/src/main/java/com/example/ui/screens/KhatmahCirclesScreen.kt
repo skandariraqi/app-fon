@@ -29,14 +29,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.service.KhatmahCircle
 import com.example.service.KhatmahCirclesRepository
+import com.example.service.safeAuthStateFlow
+import com.example.service.safeFirebaseAuthOrNull
 import com.example.ui.theme.AmiriFontFamily
 import com.example.ui.theme.IslamicGoldDark
 import com.example.ui.theme.IslamicGoldLight
 import com.example.ui.theme.IslamicGoldPrimary
 import com.example.ui.theme.IslamicGreenLight
 import com.example.ui.theme.IslamicGreenPrimary
-import com.google.firebase.Firebase
-import com.google.firebase.auth.auth
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -51,7 +51,8 @@ fun KhatmahCirclesScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val repo = remember { KhatmahCirclesRepository(context) }
-    val user = Firebase.auth.currentUser
+    val user by remember(context) { safeAuthStateFlow(context) }
+        .collectAsState(initial = safeFirebaseAuthOrNull(context)?.currentUser)
     val uid = user?.uid.orEmpty()
     val displayName = user?.displayName?.ifBlank { null }
         ?: user?.email?.substringBefore("@")

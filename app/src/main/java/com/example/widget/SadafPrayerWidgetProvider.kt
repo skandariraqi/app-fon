@@ -20,12 +20,14 @@ data class SadafWidgetSnapshot(
     val nextPrayerName: String,
     val nextPrayerTime: String,
     val countdownText: String,
-    val dailyAyah: String
+    val dailyAyah: String,
+    val wirdSummary: String = ""
 )
 
 /**
  * Android Home Screen Widget for «سَدْف» displaying the active city,
- * next prayer time, live countdown, and rotating daily Quranic Ayah/Dhikr.
+ * next prayer time, live countdown, rotating daily Quranic Ayah/Dhikr,
+ * and live Khatmah + Daily Wird progress summary.
  */
 class SadafPrayerWidgetProvider : AppWidgetProvider() {
 
@@ -48,7 +50,9 @@ class SadafPrayerWidgetProvider : AppWidgetProvider() {
             "﴿رَبَّنَا آتِنَا فِي الدُّنْيَا حَسَنَةً وَفِي الْآخِرَةِ حَسَنَةً وَقِنَا عَذَابَ النَّارِ﴾ [البقرة: 201]",
             "﴿وَقُل رَّبِّ زِدْنِي عِلْمًا﴾ [طه: 114]",
             "﴿إِنَّ مَعَ الْعُسْرِ يُسْرًا﴾ [الشرح: 6]",
-            "﴿حَافِظُوا عَلَى الصَّلَوَاتِ وَالصَّلَاةِ الْوُسْطَىٰ وَقُومُوا لِلَّهِ قَانِتِينَ﴾ [البقرة: 238]"
+            "﴿حَافِظُوا عَلَى الصَّلَوَاتِ وَالصَّلَاةِ الْوُسْطَىٰ وَقُومُوا لِلَّهِ قَانِتِينَ﴾ [البقرة: 238]",
+            "﴿وَمَن يَتَوَكَّلْ عَلَى اللَّهِ فَهُوَ حَسْبُهُ﴾ [الطلاق: 3]",
+            "﴿لَئِن شَكَرْتُمْ لَأَزِيدَنَّكُمْ﴾ [إبراهيم: 7]"
         )
 
         fun dailyAyahForDayOfYear(dayOfYear: Int): String {
@@ -73,13 +77,19 @@ class SadafPrayerWidgetProvider : AppWidgetProvider() {
                 schedule.isha
             ).firstOrNull { it.isNext } ?: schedule.fajr
 
+            val readPages = maxOf(settings.khatmahPagesRead, settings.mushafReadPages.size).coerceIn(0, 604)
+            val khatmahPct = ((readPages.toFloat() / 604f) * 100f).toInt().coerceIn(0, 100)
+            val wirdDone = settings.dailyWirdChecked.size
+            val wirdLine = "الختمة $khatmahPct% • ورد اليوم $wirdDone/7 • تسبيح اليوم ${settings.tasbihDailyCount}"
+
             val dayOfYear = Calendar.getInstance().get(Calendar.DAY_OF_YEAR)
             return SadafWidgetSnapshot(
                 cityName = city.nameArabic,
                 nextPrayerName = schedule.nextPrayerName,
                 nextPrayerTime = nextPrayer.timeFormatted,
                 countdownText = "المتبقي ${schedule.timeRemainingFormatted}",
-                dailyAyah = dailyAyahForDayOfYear(dayOfYear)
+                dailyAyah = dailyAyahForDayOfYear(dayOfYear),
+                wirdSummary = wirdLine
             )
         }
 
@@ -95,6 +105,7 @@ class SadafPrayerWidgetProvider : AppWidgetProvider() {
             views.setTextViewText(R.id.widget_next_prayer_time, snapshot.nextPrayerTime)
             views.setTextViewText(R.id.widget_countdown, snapshot.countdownText)
             views.setTextViewText(R.id.widget_daily_ayah, snapshot.dailyAyah)
+            views.setTextViewText(R.id.widget_wird_summary, snapshot.wirdSummary)
 
             val launchIntent = Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP

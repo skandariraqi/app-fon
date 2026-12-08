@@ -35,7 +35,11 @@ import kotlinx.coroutines.withContext
  */
 fun safeFirebaseAuthOrNull(context: Context): FirebaseAuth? {
     return try {
-        if (FirebaseApp.getApps(context.applicationContext).isEmpty()) null else Firebase.auth
+        val appCtx = context.applicationContext
+        if (FirebaseApp.getApps(appCtx).isEmpty()) {
+            runCatching { FirebaseApp.initializeApp(appCtx) }
+        }
+        if (FirebaseApp.getApps(appCtx).isEmpty()) null else Firebase.auth
     } catch (_: Exception) {
         null
     }
@@ -46,9 +50,15 @@ fun safeFirebaseAuthOrNull(context: Context): FirebaseAuth? {
  * Avoids compile-time `Unresolved reference 'default_web_client_id'` when building in CI without `google-services.json`.
  */
 fun resolveDefaultWebClientId(context: Context): String? {
-    val resId = context.resources.getIdentifier("default_web_client_id", "string", context.packageName)
-    if (resId == 0) return null
-    return runCatching { context.getString(resId) }.getOrNull()?.takeIf { it.isNotBlank() }
+    val pkgCandidates = listOf(context.packageName, "com.example").distinct()
+    for (pkg in pkgCandidates) {
+        val resId = context.resources.getIdentifier("default_web_client_id", "string", pkg)
+        if (resId != 0) {
+            val value = runCatching { context.getString(resId) }.getOrNull()?.takeIf { it.isNotBlank() }
+            if (value != null) return value
+        }
+    }
+    return null
 }
 
 /**
@@ -127,7 +137,8 @@ fun attemptAutoSignIn(
 
 /**
  * Interactive Google Sign-In using GetSignInWithGoogleOption (one credential option per request).
- * Handles GetCredentialCancellationException separately and resets loading state cleanly.
+ * Falls back cleanly to GetGoogleIdOption(filterByAuthorizedAccounts = false) on devices where
+ * the bottom-sheet button flow returns NoCredential/Unsupported.
  */
 fun onGoogleSignInClicked(
     context: Context,
@@ -139,16 +150,16 @@ fun onGoogleSignInClicked(
 ) {
     val auth = safeFirebaseAuthOrNull(context)
     if (auth == null) {
-        onAuthError("المزامنة السحابية غير مفعّلة في هذه النسخة التجريبية")
+        onAuthError("المزامنة السحابية غير مفعّلة في هذا البناء (ملف google-services.json غير مضمّن في APK؛ أضف GOOGLE_SERVICES_JSON_BASE64 في GitHub Actions أو ثبّت النسخة من AI Studio).")
         return
     }
     val clientId = resolveDefaultWebClientId(context)
     if (clientId.isNullOrBlank()) {
-        onAuthError("إعدادات تسجيل الدخول بجوجل غير مكتملة في هذه النسخة")
+        onAuthError("إعدادات تسجيل الدخول بجوجل غير مكتملة في هذا البناء (default_web_client_id مفقود).")
         return
     }
     val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
-    val request = GetCredentialRequest.Builder()
+    val primaryRequest = GetCredentialRequest.Builder()
         .addCredentialOption(signInOption)
         .build()
     scope.launch {
@@ -158,7 +169,22 @@ fun onGoogleSignInClicked(
                 onAuthError("تعذر فتح نافذة تسجيل الدخول")
                 return@launch
             }
-            val cred = credentialManager.getCredential(activity, request).credential
+            val cred = try {
+                credentialManager.getCredential(activity, primaryRequest).credential
+            } catch (cancelEx: GetCredentialCancellationException) {
+                throw cancelEx
+            } catch (primaryErr: Exception) {
+                Log.w("Auth", "Primary GetSignInWithGoogleOption failed (${primaryErr.javaClass.simpleName}), trying GetGoogleIdOption fallback", primaryErr)
+                val fallbackOption = GetGoogleIdOption.Builder()
+                    .setFilterByAuthorizedAccounts(false)
+                    .setServerClientId(clientId)
+                    .build()
+                val fallbackRequest = GetCredentialRequest.Builder()
+                    .addCredentialOption(fallbackOption)
+                    .build()
+                credentialManager.getCredential(activity, fallbackRequest).credential
+            }
+
             if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
                 auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
@@ -171,7 +197,7 @@ fun onGoogleSignInClicked(
             onAuthCancelled()
         } catch (e: Exception) {
             Log.e("Auth", "Google Sign-In failed", e)
-            onAuthError(e.localizedMessage ?: "تعذر تسجيل الدخول بحساب Google")
+            onAuthError("تعذر تسجيل الدخول بحساب Google: ${e.localizedMessage ?: e.javaClass.simpleName}")
         }
     }
 }

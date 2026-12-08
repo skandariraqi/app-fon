@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.QuranSciencesData
@@ -39,17 +40,24 @@ fun QuranSciencesAndUsulTab(
     val context = LocalContext.current
     var subTab by remember { mutableIntStateOf(0) }
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    val subTabRow: @Composable () -> Unit = {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(top = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             FilterChip(
                 selected = subTab == 0,
                 onClick = { subTab = 0 },
-                label = { Text("علوم القرآن والتفسير (${QuranSciencesData.quranSciences.size})") },
+                label = {
+                    Text(
+                        "علوم القرآن (${QuranSciencesData.quranSciences.size})",
+                        fontSize = 12.5.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                },
                 modifier = Modifier
                     .weight(1f)
                     .testTag("quran_sciences_subtab_0")
@@ -57,21 +65,30 @@ fun QuranSciencesAndUsulTab(
             FilterChip(
                 selected = subTab == 1,
                 onClick = { subTab = 1 },
-                label = { Text("أصول الفقه والمقاصد (${QuranSciencesData.usulLessons.size})") },
+                label = {
+                    Text(
+                        "أصول الفقه (${QuranSciencesData.usulLessons.size})",
+                        fontSize = 12.5.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                },
                 modifier = Modifier
                     .weight(1f)
                     .testTag("quran_sciences_subtab_1")
             )
         }
+    }
 
-        if (subTab == 0) {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                item {
+    if (subTab == 0) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            item { subTabRow() }
+            item {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(18.dp),
@@ -249,8 +266,9 @@ fun QuranSciencesAndUsulTab(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                item { subTabRow() }
                 items(QuranSciencesData.usulLessons, key = { it.id }) { lesson ->
                     var isExpanded by remember { mutableStateOf(false) }
                     val saveKey = "usul_${lesson.id}"
@@ -367,7 +385,6 @@ fun QuranSciencesAndUsulTab(
                 item { Spacer(modifier = Modifier.height(24.dp)) }
             }
         }
-    }
 }
 
 // ==================== فتاوى ونوازل معاصرة موثقة ====================

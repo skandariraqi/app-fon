@@ -64,18 +64,22 @@ data class KhatmahCircle(
  */
 class KhatmahCirclesRepository(context: Context) {
     private val appContext = context.applicationContext
-    private val firestore: FirebaseFirestore by lazy {
-        FirebaseFirestore.getInstance(SadafCloudRepository.resolveFirestoreDatabaseId(appContext))
+    private fun getCirclesColOrNull(): com.google.firebase.firestore.CollectionReference? {
+        if (safeFirebaseAuthOrNull(appContext) == null) return null
+        return runCatching {
+            FirebaseFirestore.getInstance(SadafCloudRepository.resolveFirestoreDatabaseId(appContext))
+                .collection("khatmah_circles")
+        }.getOrNull()
     }
-    private val circlesCol get() = firestore.collection("khatmah_circles")
 
     fun observeMyCircles(userId: String): Flow<List<KhatmahCircle>> = callbackFlow {
-        if (userId.isBlank()) {
+        val col = getCirclesColOrNull()
+        if (userId.isBlank() || col == null) {
             trySend(emptyList())
             close()
             return@callbackFlow
         }
-        val listener = circlesCol
+        val listener = col
             .whereArrayContains("memberUids", userId)
             .addSnapshotListener { snap, err ->
                 if (err != null) {
@@ -99,9 +103,11 @@ class KhatmahCirclesRepository(context: Context) {
         if (creatorUid.isBlank() || cleanTitle.length !in 2..120) {
             return Result.failure(IllegalArgumentException("يرجى كتابة اسم صالح للختمة (2 إلى 120 حرفاً)"))
         }
+        val col = getCirclesColOrNull()
+            ?: return Result.failure(IllegalStateException("المزامنة السحابية غير متاحة حالياً"))
         return try {
             val inviteCode = generateInviteCode()
-            val docRef = circlesCol.document()
+            val docRef = col.document()
             val payload = hashMapOf<String, Any>(
                 "title" to cleanTitle,
                 "inviteCode" to inviteCode,
@@ -137,8 +143,10 @@ class KhatmahCirclesRepository(context: Context) {
         if (userId.isBlank() || code.length != 6) {
             return Result.failure(IllegalArgumentException("كود الدعوة يجب أن يتكون من 6 أحرف/أرقام"))
         }
+        val col = getCirclesColOrNull()
+            ?: return Result.failure(IllegalStateException("المزامنة السحابية غير متاحة حالياً"))
         return try {
-            val querySnap = circlesCol
+            val querySnap = col
                 .whereEqualTo("inviteCode", code)
                 .limit(1)
                 .get()
@@ -190,7 +198,9 @@ class KhatmahCirclesRepository(context: Context) {
             val completedCount = nextMap.values.count { JuzSlotAssignment.decode(it)?.isCompleted == true }
             val nextMembers = if (userId in circle.memberUids) circle.memberUids else (circle.memberUids + userId)
 
-            circlesCol.document(circle.id).update(
+            val col = getCirclesColOrNull()
+                ?: return Result.failure(IllegalStateException("المزامنة السحابية غير متاحة حالياً"))
+            col.document(circle.id).update(
                 mapOf(
                     "memberUids" to nextMembers,
                     "juzAssignments" to nextMap,
@@ -209,8 +219,10 @@ class KhatmahCirclesRepository(context: Context) {
 
     suspend fun deleteCircle(circleId: String): Result<Unit> {
         if (circleId.isBlank()) return Result.failure(IllegalArgumentException("Missing circleId"))
+        val col = getCirclesColOrNull()
+            ?: return Result.failure(IllegalStateException("المزامنة السحابية غير متاحة حالياً"))
         return try {
-            circlesCol.document(circleId).delete().await()
+            col.document(circleId).delete().await()
             Result.success(Unit)
         } catch (ce: CancellationException) {
             throw ce

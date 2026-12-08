@@ -63,6 +63,24 @@ enum class SadafCardVisualTheme(
         textColor = Color.parseColor("#1E1B18"),
         accentColor = Color.parseColor("#0F5132"),
         borderColor = Color.parseColor("#B58931")
+    ),
+    ROYAL_TEAL(
+        id = "royal_teal",
+        titleArabic = "فيروز النبوي",
+        topColor = Color.parseColor("#0A3A40"),
+        bottomColor = Color.parseColor("#061E24"),
+        textColor = Color.parseColor("#F0FDFA"),
+        accentColor = Color.parseColor("#5EEAD4"),
+        borderColor = Color.parseColor("#D4AF37")
+    ),
+    ROSE_DAWN(
+        id = "rose_dawn",
+        titleArabic = "شفق المدينة",
+        topColor = Color.parseColor("#3B1C32"),
+        bottomColor = Color.parseColor("#1A0B18"),
+        textColor = Color.parseColor("#FFF7ED"),
+        accentColor = Color.parseColor("#FCD34D"),
+        borderColor = Color.parseColor("#E5B567")
     );
 
     companion object {
@@ -98,7 +116,7 @@ object SadafCardImageRenderer {
         }
         canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), bgPaint)
 
-        // 2. Subtle ornamental double frame
+        // 2. Subtle ornamental double frame + geometric corner diamonds
         val outerBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             color = theme.borderColor
@@ -112,6 +130,19 @@ object SadafCardImageRenderer {
         }
         canvas.drawRoundRect(RectF(44f, 44f, width - 44f, height - 44f), 40f, 40f, outerBorderPaint)
         canvas.drawRoundRect(RectF(66f, 66f, width - 66f, height - 66f), 30f, 30f, innerBorderPaint)
+
+        val cornerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = theme.borderColor
+            alpha = 200
+        }
+        val corners = listOf(88f to 88f, (width - 88f) to 88f, 88f to (height - 88f), (width - 88f) to (height - 88f))
+        corners.forEach { (cx, cy) ->
+            canvas.save()
+            canvas.rotate(45f, cx, cy)
+            canvas.drawRect(cx - 10f, cy - 10f, cx + 10f, cy + 10f, cornerPaint)
+            canvas.restore()
+        }
 
         // Load bundled Amiri & Cairo fonts from res/font/, with Serif fallback
         val amiriBase = try {

@@ -47,7 +47,8 @@ fun QuranScreen(
     onOpenPage: (Int) -> Unit = { page -> onOpenSurah(QuranData.getSurahForPage(page).id) },
     onOpenOfflineDownloads: () -> Unit = {},
     onOpenTadabburJournal: () -> Unit = {},
-    onOpenHifzStudio: () -> Unit = {}
+    onOpenHifzStudio: () -> Unit = {},
+    onShareAsCard: (text: String, source: String) -> Unit = { _, _ -> }
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
     val tabs = listOf("قراءة المصحف", "سماع القرآن", "متابعة الحفظ")
@@ -136,7 +137,8 @@ fun QuranScreen(
                 mushafBookmarks = settings.mushafBookmarks,
                 readPagesCount = settings.mushafReadPages.size,
                 onOpenSurah = onOpenSurah,
-                onOpenPage = onOpenPage
+                onOpenPage = onOpenPage,
+                onShareAsCard = onShareAsCard
             )
             1 -> QuranAudioTab(
                 audioController = audioController,
@@ -162,9 +164,11 @@ fun QuranReadingTab(
     mushafBookmarks: List<com.example.service.MushafBookmark> = emptyList(),
     readPagesCount: Int = 0,
     onOpenSurah: (Int) -> Unit,
-    onOpenPage: (Int) -> Unit = { page -> onOpenSurah(QuranData.getSurahForPage(page).id) }
+    onOpenPage: (Int) -> Unit = { page -> onOpenSurah(QuranData.getSurahForPage(page).id) },
+    onShareAsCard: (text: String, source: String) -> Unit = { _, _ -> }
 ) {
-    var indexMode by remember { mutableIntStateOf(0) } // 0 = Surahs (114), 1 = Ajzaa (30)
+    var indexMode by remember { mutableIntStateOf(0) } // 0 = Surahs (114), 1 = Ajzaa (30), 2 = Thematic Index
+    var selectedTopicId by remember { mutableStateOf(com.example.data.QuranThematicIndexData.topics.first().id) }
 
     val filteredSurahs = remember(searchQuery) {
         if (searchQuery.isBlank()) {
@@ -322,16 +326,16 @@ fun QuranReadingTab(
                 }
             }
 
-            // Index Mode Toggle (Surahs 114 vs Ajzaa 30)
+            // Index Mode Toggle (Surahs 114 vs Ajzaa 30 vs Thematic Topics)
             Spacer(modifier = Modifier.height(10.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 FilterChip(
                     selected = indexMode == 0,
                     onClick = { indexMode = 0 },
-                    label = { Text("فهرس السور (114)", fontWeight = FontWeight.Bold, fontSize = 12.5.sp) },
+                    label = { Text("السور (114)", fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1) },
                     modifier = Modifier
                         .weight(1f)
                         .testTag("quran_index_surahs")
@@ -339,10 +343,18 @@ fun QuranReadingTab(
                 FilterChip(
                     selected = indexMode == 1,
                     onClick = { indexMode = 1 },
-                    label = { Text("فهرس الأجزاء (30)", fontWeight = FontWeight.Bold, fontSize = 12.5.sp) },
+                    label = { Text("الأجزاء (30)", fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1) },
                     modifier = Modifier
                         .weight(1f)
                         .testTag("quran_index_ajzaa")
+                )
+                FilterChip(
+                    selected = indexMode == 2,
+                    onClick = { indexMode = 2 },
+                    label = { Text("المواضيع", fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("quran_index_topics")
                 )
             }
         }
@@ -354,6 +366,26 @@ fun QuranReadingTab(
                     surah = surah,
                     isBookmarked = bookmark?.surahId == surah.id || mushafBookmarks.any { it.surahId == surah.id },
                     onClick = { onOpenSurah(surah.id) }
+                )
+            }
+        } else if (indexMode == 2) {
+            // Thematic Quran Index (الفهرس الموضوعي)
+            val activeTopic = com.example.data.QuranThematicIndexData.topics.find { it.id == selectedTopicId }
+                ?: com.example.data.QuranThematicIndexData.topics.first()
+            item {
+                QuranThematicTopicSelector(
+                    selectedTopicId = activeTopic.id,
+                    onSelectTopic = { selectedTopicId = it }
+                )
+            }
+            item {
+                QuranThematicHeaderBanner(topic = activeTopic)
+            }
+            items(activeTopic.verses, key = { "${activeTopic.id}_${it.surahId}_${it.ayahNumber}" }) { ref ->
+                QuranThematicVerseCard(
+                    ref = ref,
+                    onOpenPage = onOpenPage,
+                    onShareAsCard = onShareAsCard
                 )
             }
         } else {

@@ -61,13 +61,16 @@ data class ReleaseNotesConfig(
  */
 class SadafCommunityRepository(context: Context) {
     private val appContext = context.applicationContext
-    private val firestore: FirebaseFirestore by lazy {
-        FirebaseFirestore.getInstance(SadafCloudRepository.resolveFirestoreDatabaseId(appContext))
+    private fun getFirestoreOrNull(): FirebaseFirestore? {
+        if (safeFirebaseAuthOrNull(appContext) == null) return null
+        return runCatching {
+            FirebaseFirestore.getInstance(SadafCloudRepository.resolveFirestoreDatabaseId(appContext))
+        }.getOrNull()
     }
 
-    private val ticketsCol get() = firestore.collection("feedback_tickets")
-    private val broadcastsCol get() = firestore.collection("admin_broadcasts")
-    private val releaseNotesDoc get() = firestore.collection("app_config").document("release_notes")
+    private fun ticketsColOrNull() = getFirestoreOrNull()?.collection("feedback_tickets")
+    private fun broadcastsColOrNull() = getFirestoreOrNull()?.collection("admin_broadcasts")
+    private fun releaseNotesDocOrNull() = getFirestoreOrNull()?.collection("app_config")?.document("release_notes")
 
     // -------------------- 1. FEEDBACK TICKETS --------------------
 
@@ -82,6 +85,8 @@ class SadafCommunityRepository(context: Context) {
         if (userId.isBlank() || cleanMsg.length !in 5..1500) {
             return Result.failure(IllegalArgumentException("يرجى كتابة رسالة واضحة (5 إلى 1500 حرف)"))
         }
+        val col = ticketsColOrNull()
+            ?: return Result.failure(IllegalStateException("المزامنة السحابية غير متاحة حالياً"))
         return try {
             val payload = hashMapOf<String, Any>(
                 "userId" to userId,
@@ -94,7 +99,7 @@ class SadafCommunityRepository(context: Context) {
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
-            ticketsCol.add(payload).await()
+            col.add(payload).await()
             Result.success(Unit)
         } catch (ce: CancellationException) {
             throw ce
@@ -105,12 +110,13 @@ class SadafCommunityRepository(context: Context) {
     }
 
     fun observeMyTickets(userId: String): Flow<List<FeedbackTicket>> = callbackFlow {
-        if (userId.isBlank()) {
+        val col = ticketsColOrNull()
+        if (userId.isBlank() || col == null) {
             trySend(emptyList())
             close()
             return@callbackFlow
         }
-        val listener = ticketsCol
+        val listener = col
             .whereEqualTo("userId", userId)
             .addSnapshotListener { snap, err ->
                 if (err != null) {
@@ -126,7 +132,13 @@ class SadafCommunityRepository(context: Context) {
     }
 
     fun observeAllTicketsForAdmin(): Flow<List<FeedbackTicket>> = callbackFlow {
-        val listener = ticketsCol.addSnapshotListener { snap, err ->
+        val col = ticketsColOrNull()
+        if (col == null) {
+            trySend(emptyList())
+            close()
+            return@callbackFlow
+        }
+        val listener = col.addSnapshotListener { snap, err ->
             if (err != null) {
                 Log.w("SadafCommunityRepo", "observeAllTicketsForAdmin error: ${err.message}")
                 return@addSnapshotListener
@@ -141,9 +153,11 @@ class SadafCommunityRepository(context: Context) {
 
     suspend fun replyToTicket(ticketId: String, status: String, adminReply: String): Result<Unit> {
         if (ticketId.isBlank()) return Result.failure(IllegalArgumentException("Missing ticketId"))
+        val col = ticketsColOrNull()
+            ?: return Result.failure(IllegalStateException("المزامنة السحابية غير متاحة حالياً"))
         val safeStatus = if (status in listOf("NEW", "IN_REVIEW", "RESOLVED")) status else "IN_REVIEW"
         return try {
-            ticketsCol.document(ticketId).update(
+            col.document(ticketId).update(
                 mapOf(
                     "status" to safeStatus,
                     "adminReply" to adminReply.trim().take(1500),
@@ -161,8 +175,10 @@ class SadafCommunityRepository(context: Context) {
 
     suspend fun deleteTicket(ticketId: String): Result<Unit> {
         if (ticketId.isBlank()) return Result.failure(IllegalArgumentException("Missing ticketId"))
+        val col = ticketsColOrNull()
+            ?: return Result.failure(IllegalStateException("المزامنة السحابية غير متاحة حالياً"))
         return try {
-            ticketsCol.document(ticketId).delete().await()
+            col.document(ticketId).delete().await()
             Result.success(Unit)
         } catch (ce: CancellationException) {
             throw ce
@@ -175,7 +191,13 @@ class SadafCommunityRepository(context: Context) {
     // -------------------- 2. ADMIN BROADCASTS --------------------
 
     fun observePublishedBroadcasts(): Flow<List<AdminBroadcast>> = callbackFlow {
-        val listener = broadcastsCol
+        val col = broadcastsColOrNull()
+        if (col == null) {
+            trySend(emptyList())
+            close()
+            return@callbackFlow
+        }
+        val listener = col
             .whereEqualTo("published", true)
             .addSnapshotListener { snap, err ->
                 if (err != null) {
@@ -191,7 +213,13 @@ class SadafCommunityRepository(context: Context) {
     }
 
     fun observeAllBroadcastsForAdmin(): Flow<List<AdminBroadcast>> = callbackFlow {
-        val listener = broadcastsCol.addSnapshotListener { snap, err ->
+        val col = broadcastsColOrNull()
+        if (col == null) {
+            trySend(emptyList())
+            close()
+            return@callbackFlow
+        }
+        val listener = col.addSnapshotListener { snap, err ->
             if (err != null) {
                 Log.w("SadafCommunityRepo", "observeAllBroadcastsForAdmin error: ${err.message}")
                 return@addSnapshotListener
@@ -215,6 +243,8 @@ class SadafCommunityRepository(context: Context) {
         if (t.length !in 2..140 || b.length !in 5..1200) {
             return Result.failure(IllegalArgumentException("يرجى إدخال عنوان ونص مناسب للتنبيه"))
         }
+        val col = broadcastsColOrNull()
+            ?: return Result.failure(IllegalStateException("المزامنة السحابية غير متاحة حالياً"))
         return try {
             val payload = hashMapOf<String, Any>(
                 "title" to t,
@@ -224,7 +254,7 @@ class SadafCommunityRepository(context: Context) {
                 "createdBy" to createdBy.take(120),
                 "createdAt" to FieldValue.serverTimestamp()
             )
-            broadcastsCol.add(payload).await()
+            col.add(payload).await()
             Result.success(Unit)
         } catch (ce: CancellationException) {
             throw ce
@@ -236,8 +266,10 @@ class SadafCommunityRepository(context: Context) {
 
     suspend fun deleteBroadcast(broadcastId: String): Result<Unit> {
         if (broadcastId.isBlank()) return Result.failure(IllegalArgumentException("Missing broadcastId"))
+        val col = broadcastsColOrNull()
+            ?: return Result.failure(IllegalStateException("المزامنة السحابية غير متاحة حالياً"))
         return try {
-            broadcastsCol.document(broadcastId).delete().await()
+            col.document(broadcastId).delete().await()
             Result.success(Unit)
         } catch (ce: CancellationException) {
             throw ce
@@ -250,7 +282,13 @@ class SadafCommunityRepository(context: Context) {
     // -------------------- 3. WHAT'S NEW RELEASE NOTES --------------------
 
     fun observeReleaseNotes(): Flow<ReleaseNotesConfig> = callbackFlow {
-        val listener = releaseNotesDoc.addSnapshotListener { snap, err ->
+        val doc = releaseNotesDocOrNull()
+        if (doc == null) {
+            trySend(ReleaseNotesConfig())
+            close()
+            return@callbackFlow
+        }
+        val listener = doc.addSnapshotListener { snap, err ->
             if (err != null) {
                 Log.w("SadafCommunityRepo", "observeReleaseNotes error: ${err.message}")
                 return@addSnapshotListener
@@ -273,6 +311,8 @@ class SadafCommunityRepository(context: Context) {
         if (cleanVer.length !in 1..30) {
             return Result.failure(IllegalArgumentException("يرجى إدخال رقم الإصدار (مثال: 2.5)"))
         }
+        val doc = releaseNotesDocOrNull()
+            ?: return Result.failure(IllegalStateException("المزامنة السحابية غير متاحة حالياً"))
         return try {
             val payload = hashMapOf<String, Any>(
                 "versionName" to cleanVer,
@@ -282,7 +322,7 @@ class SadafCommunityRepository(context: Context) {
                 "updatedBy" to updatedBy.take(120),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
-            releaseNotesDoc.set(payload, SetOptions.merge()).await()
+            doc.set(payload, SetOptions.merge()).await()
             Result.success(Unit)
         } catch (ce: CancellationException) {
             throw ce

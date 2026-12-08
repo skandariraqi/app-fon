@@ -149,6 +149,34 @@ fun SettingsScreen(
         AthanData.getMuadhin(settings.selectedMuadhinId)
     }
 
+    val exportBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            val json = com.example.service.LocalBackupManager.buildBackupJson(userPrefs)
+            val saved = com.example.service.LocalBackupManager.writeToUri(context, uri, json)
+            Toast.makeText(
+                context,
+                if (saved) "تم تصدير النسخة الاحتياطية بنجاح على جهازك ✅" else "تعذر حفظ ملف النسخة الاحتياطية",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+    val importBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            val raw = com.example.service.LocalBackupManager.readFromUri(context, uri)
+            if (raw.isNullOrBlank()) {
+                Toast.makeText(context, "تعذر قراءة الملف المختار", Toast.LENGTH_LONG).show()
+            } else {
+                val res = com.example.service.LocalBackupManager.restoreFromBackupJson(raw, userPrefs)
+                Toast.makeText(context, res.message, Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -290,6 +318,76 @@ fun SettingsScreen(
                             )
                         }
                         Icon(Icons.Filled.ChevronLeft, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_local_json_backup_card"),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Surface(
+                                shape = CircleShape,
+                                color = IslamicGreenLight,
+                                modifier = Modifier.size(40.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(Icons.Filled.SaveAlt, contentDescription = null, tint = IslamicGreenPrimary)
+                                }
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("النسخ الاحتياطي المحلي (ملف JSON)", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                Text(
+                                    "تصدير واستعادة حفظك وعلامات الأخطاء والفواصل والختمة والخواطر بدون إنترنت",
+                                    fontSize = 11.5.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Button(
+                                onClick = {
+                                    exportBackupLauncher.launch(
+                                        com.example.service.LocalBackupManager.suggestedFileName()
+                                    )
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = IslamicGreenPrimary),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("settings_export_json_btn")
+                            ) {
+                                Icon(Icons.Filled.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("تصدير نسخة", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    importBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("settings_import_json_btn")
+                            ) {
+                                Icon(Icons.Filled.DownloadForOffline, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("استعادة ملف", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
                     }
                 }
             }

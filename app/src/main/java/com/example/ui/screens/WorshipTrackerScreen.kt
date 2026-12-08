@@ -29,14 +29,14 @@ import com.example.service.DailyWorshipLog
 import com.example.service.FastingHabitType
 import com.example.service.PrayerAdherenceStatus
 import com.example.service.WorshipTrackerRepository
+import com.example.service.safeAuthStateFlow
+import com.example.service.safeFirebaseAuthOrNull
 import com.example.ui.theme.AmiriFontFamily
 import com.example.ui.theme.IslamicGoldDark
 import com.example.ui.theme.IslamicGoldLight
 import com.example.ui.theme.IslamicGoldPrimary
 import com.example.ui.theme.IslamicGreenLight
 import com.example.ui.theme.IslamicGreenPrimary
-import com.google.firebase.Firebase
-import com.google.firebase.auth.auth
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -49,7 +49,8 @@ fun WorshipTrackerScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val repo = remember { WorshipTrackerRepository(context) }
-    val currentUser = Firebase.auth.currentUser
+    val currentUser by remember(context) { safeAuthStateFlow(context) }
+        .collectAsState(initial = safeFirebaseAuthOrNull(context)?.currentUser)
     val userId = currentUser?.uid
 
     val recentDates = remember { WorshipTrackerRepository.recentDateKeys(7) }

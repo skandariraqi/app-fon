@@ -28,6 +28,11 @@ data class AudioPlayerState(
     val loopEndAyah: Int = 0,
     val loopRepeatTarget: Int = 1,
     val loopCurrentPass: Int = 1,
+    val loopPerAyahRepeat: Int = 1,
+    val talqeenPauseEnabled: Boolean = false,
+    val talqeenPauseMultiplier: Float = 1.0f,
+    val isInTalqeenPause: Boolean = false,
+    val talqeenRemainingSec: Int = 0,
     val playbackSpeed: Float = 1.0f,
     val sleepTimerRemainingSec: Int = 0,
     val sleepTimerStopAfterSurah: Boolean = false,
@@ -52,6 +57,7 @@ class QuranAudioController {
     private var mediaPlayer: MediaPlayer? = null
     private var progressJob: Job? = null
     private var sleepTimerJob: Job? = null
+    private var talqeenPauseJob: Job? = null
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     private var appContext: Context? = null
     private var playbackToken: Long = 0L
@@ -158,6 +164,20 @@ class QuranAudioController {
         )
     }
 
+    fun setTalqeenPause(enabled: Boolean, multiplier: Float = _state.value.talqeenPauseMultiplier) {
+        val safeMult = multiplier.coerceIn(0.6f, 1.5f)
+        if (!enabled) {
+            talqeenPauseJob?.cancel()
+            talqeenPauseJob = null
+        }
+        _state.value = _state.value.copy(
+            talqeenPauseEnabled = enabled,
+            talqeenPauseMultiplier = safeMult,
+            isInTalqeenPause = if (!enabled) false else _state.value.isInTalqeenPause,
+            talqeenRemainingSec = if (!enabled) 0 else _state.value.talqeenRemainingSec
+        )
+    }
+
     fun setPlaybackSpeed(speed: Float) {
         val clamped = speed.coerceIn(0.75f, 1.5f)
         _state.value = _state.value.copy(playbackSpeed = clamped)
@@ -209,13 +229,22 @@ class QuranAudioController {
     }
 
     /**
-     * Hifz Studio Ayah-Range Loop: repeats ayahs [startAyah..endAyah] for [repeatTarget] passes (99 = infinite).
+     * Hifz Studio Ayah-Range Loop (Maher method): repeats each Ayah [perAyahRepeat] times and
+     * repeats the range [startAyah..endAyah] for [repeatTarget] passes (99 = infinite), optionally
+     * inserting a silent Talqeen pause after each Ayah so the learner recites aloud.
      */
-    fun playAyahRangeLoop(surah: Surah, startAyah: Int, endAyah: Int, repeatTarget: Int = 3) {
+    fun playAyahRangeLoop(
+        surah: Surah,
+        startAyah: Int,
+        endAyah: Int,
+        repeatTarget: Int = 3,
+        perAyahRepeat: Int = 1
+    ) {
         val maxAyah = surah.ayahCount.coerceAtLeast(1)
         val safeStart = startAyah.coerceIn(1, maxAyah)
         val safeEnd = endAyah.coerceIn(safeStart, maxAyah)
         val safeTarget = repeatTarget.coerceIn(1, 99)
+        val safePerAyah = perAyahRepeat.coerceIn(1, 10)
 
         // Ensure an EveryAyah-capable reciter for exact Hifz looping if current reciter lacks per-Ayah audio
         val activeReciter = if (_state.value.currentReciter.supportsAyahSync) {
@@ -238,6 +267,9 @@ class QuranAudioController {
             loopEndAyah = safeEnd,
             loopRepeatTarget = safeTarget,
             loopCurrentPass = 1,
+            loopPerAyahRepeat = safePerAyah,
+            isInTalqeenPause = false,
+            talqeenRemainingSec = 0,
             errorMessage = null
         )
         startSingleAyahStream(surah = surah, ayahNumber = safeStart, iteration = 1, token = token)
@@ -349,6 +381,48 @@ class QuranAudioController {
         }
     }
 
+    private fun scheduleWithOptionalTalqeenPause(
+        lastDurationMs: Int,
+        token: Long,
+        onResumeAction: () -> Unit
+    ) {
+        val st = _state.value
+        if (!st.talqeenPauseEnabled) {
+            onResumeAction()
+            return
+        }
+        talqeenPauseJob?.cancel()
+        val rawPauseMs = (lastDurationMs.coerceAtLeast(2500) * st.talqeenPauseMultiplier).toLong()
+        val pauseMs = rawPauseMs.coerceIn(2500L, 18000L)
+        val totalSecs = ((pauseMs + 999L) / 1000L).toInt().coerceAtLeast(2)
+
+        _state.value = _state.value.copy(
+            isPlaying = true,
+            isBuffering = false,
+            isInTalqeenPause = true,
+            talqeenRemainingSec = totalSecs
+        )
+        talqeenPauseJob = scope.launch {
+            var remaining = totalSecs
+            while (isActive && remaining > 0) {
+                if (token != playbackToken) return@launch
+                _state.value = _state.value.copy(
+                    isInTalqeenPause = true,
+                    talqeenRemainingSec = remaining
+                )
+                delay(1000L)
+                remaining -= 1
+            }
+            if (isActive && token == playbackToken) {
+                _state.value = _state.value.copy(
+                    isInTalqeenPause = false,
+                    talqeenRemainingSec = 0
+                )
+                onResumeAction()
+            }
+        }
+    }
+
     private fun handleAyahCompleted(
         surah: Surah,
         completedAyah: Int,
@@ -356,23 +430,37 @@ class QuranAudioController {
         token: Long
     ) {
         val st = _state.value
+        val lastDur = st.durationMs
 
-        // Hifz Studio Range Loop mode
+        // Hifz Studio Range Loop mode (with optional per-Ayah repetition & Talqeen pause)
         if (st.loopStartAyah > 0 && st.loopEndAyah >= st.loopStartAyah) {
+            if (completedIteration < st.loopPerAyahRepeat) {
+                scheduleWithOptionalTalqeenPause(lastDur, token) {
+                    startSingleAyahStream(surah, completedAyah, completedIteration + 1, token)
+                }
+                return
+            }
             if (completedAyah < st.loopEndAyah) {
-                startSingleAyahStream(surah, completedAyah + 1, 1, token)
+                scheduleWithOptionalTalqeenPause(lastDur, token) {
+                    startSingleAyahStream(surah, completedAyah + 1, 1, token)
+                }
             } else {
                 val shouldNextPass = st.loopRepeatTarget == 99 || st.loopCurrentPass < st.loopRepeatTarget
                 if (shouldNextPass) {
-                    _state.value = st.copy(loopCurrentPass = st.loopCurrentPass + 1)
-                    startSingleAyahStream(surah, st.loopStartAyah, 1, token)
+                    scheduleWithOptionalTalqeenPause(lastDur, token) {
+                        _state.value = _state.value.copy(loopCurrentPass = _state.value.loopCurrentPass + 1)
+                        startSingleAyahStream(surah, st.loopStartAyah, 1, token)
+                    }
                 } else {
                     _state.value = st.copy(
                         isPlaying = false,
                         isBuffering = false,
+                        isInTalqeenPause = false,
+                        talqeenRemainingSec = 0,
                         loopStartAyah = 0,
                         loopEndAyah = 0,
-                        loopCurrentPass = 1
+                        loopCurrentPass = 1,
+                        loopPerAyahRepeat = 1
                     )
                     progressJob?.cancel()
                 }
@@ -384,17 +472,23 @@ class QuranAudioController {
         val shouldRepeatSameAyah = repeatTarget == 99 || completedIteration < repeatTarget
         if (shouldRepeatSameAyah) {
             val nextIter = if (repeatTarget == 99) completedIteration + 1 else (completedIteration + 1).coerceAtMost(repeatTarget)
-            startSingleAyahStream(surah, completedAyah, nextIter, token)
+            scheduleWithOptionalTalqeenPause(lastDur, token) {
+                startSingleAyahStream(surah, completedAyah, nextIter, token)
+            }
             return
         }
 
         if (completedAyah < surah.ayahCount) {
-            startSingleAyahStream(surah, completedAyah + 1, 1, token)
+            scheduleWithOptionalTalqeenPause(lastDur, token) {
+                startSingleAyahStream(surah, completedAyah + 1, 1, token)
+            }
         } else if (st.sleepTimerStopAfterSurah) {
             // Respect End-of-Surah sleep timer
             _state.value = _state.value.copy(
                 isPlaying = false,
                 isBuffering = false,
+                isInTalqeenPause = false,
+                talqeenRemainingSec = 0,
                 sleepTimerStopAfterSurah = false,
                 currentPositionMs = _state.value.durationMs
             )
@@ -404,11 +498,15 @@ class QuranAudioController {
             // Auto-advance to the next Surah seamlessly
             val nextSurah = QuranData.surahs.find { it.id == surah.id + 1 }
             if (nextSurah != null) {
-                startSingleAyahStream(nextSurah, 1, 1, token)
+                scheduleWithOptionalTalqeenPause(lastDur, token) {
+                    startSingleAyahStream(nextSurah, 1, 1, token)
+                }
             } else {
                 _state.value = _state.value.copy(
                     isPlaying = false,
                     isBuffering = false,
+                    isInTalqeenPause = false,
+                    talqeenRemainingSec = 0,
                     currentPositionMs = _state.value.durationMs
                 )
                 progressJob?.cancel()
@@ -682,6 +780,8 @@ class QuranAudioController {
 
     private fun stopMediaPlayerOnly() {
         progressJob?.cancel()
+        talqeenPauseJob?.cancel()
+        talqeenPauseJob = null
         mediaPlayer?.apply {
             runCatching {
                 if (isPlaying) stop()
@@ -709,6 +809,9 @@ class QuranAudioController {
             loopStartAyah = 0,
             loopEndAyah = 0,
             loopCurrentPass = 1,
+            loopPerAyahRepeat = 1,
+            isInTalqeenPause = false,
+            talqeenRemainingSec = 0,
             sleepTimerRemainingSec = 0,
             sleepTimerStopAfterSurah = false
         )

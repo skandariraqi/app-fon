@@ -102,8 +102,11 @@ data class WorshipWeeklySummary(
 class WorshipTrackerRepository(context: Context) {
     private val appContext = context.applicationContext
     private val prefs = appContext.getSharedPreferences("sadaf_worship_tracker", Context.MODE_PRIVATE)
-    private val firestore: FirebaseFirestore by lazy {
-        FirebaseFirestore.getInstance(SadafCloudRepository.resolveFirestoreDatabaseId(appContext))
+    private fun getFirestoreOrNull(): FirebaseFirestore? {
+        if (safeFirebaseAuthOrNull(appContext) == null) return null
+        return runCatching {
+            FirebaseFirestore.getInstance(SadafCloudRepository.resolveFirestoreDatabaseId(appContext))
+        }.getOrNull()
     }
 
     fun getLocalLog(dateKey: String): DailyWorshipLog {
@@ -149,6 +152,7 @@ class WorshipTrackerRepository(context: Context) {
         if (userId.isBlank() || log.dateKey.isBlank()) {
             return Result.failure(IllegalArgumentException("Missing userId or dateKey"))
         }
+        val db = getFirestoreOrNull() ?: return Result.failure(IllegalStateException("Cloud sync unavailable"))
         return try {
             val payload = hashMapOf<String, Any>(
                 "dateKey" to log.dateKey,
@@ -163,7 +167,7 @@ class WorshipTrackerRepository(context: Context) {
                 "fastingType" to log.fastingType,
                 "updatedAt" to FieldValue.serverTimestamp()
             )
-            firestore.collection("users")
+            db.collection("users")
                 .document(userId)
                 .collection("worship_logs")
                 .document(log.dateKey)
@@ -179,12 +183,13 @@ class WorshipTrackerRepository(context: Context) {
     }
 
     fun observeCloudLogs(userId: String): Flow<Map<String, DailyWorshipLog>> = callbackFlow {
-        if (userId.isBlank()) {
+        val db = getFirestoreOrNull()
+        if (userId.isBlank() || db == null) {
             trySend(emptyMap())
             close()
             return@callbackFlow
         }
-        val listener = firestore.collection("users")
+        val listener = db.collection("users")
             .document(userId)
             .collection("worship_logs")
             .addSnapshotListener { snap, err ->

@@ -117,7 +117,15 @@ data class UserSettings(
     val dailyWirdStreakDays: Int = 0,
     val completedLearningLessons: Set<String> = emptySet(),
     val lastSeenBroadcastId: String = "",
-    val lastSeenReleaseVersion: String = ""
+    val lastSeenReleaseVersion: String = "",
+    val mushafTajweedColorEnabled: Boolean = true,
+    val mushafAutoScrollSpeed: Int = 0, // 0=off, 1=slow, 2=medium, 3=fast
+    val hifzMistakeMarks: Map<String, String> = emptyMap(), // "surahId:ayahNum:wordIdx" -> "amber" | "red"
+    val quranWeeklyPagesHistory: List<Pair<String, Int>> = emptyList(),
+    val quranWeeklyMinutesHistory: List<Pair<String, Int>> = emptyList(),
+    val hifzDailyNewPagesTarget: Int = 1,
+    val hifzNearReviewPages: Int = 5,
+    val hifzFarReviewPages: Int = 10
 )
 
 class UserPreferencesRepository(context: Context) {
@@ -170,6 +178,26 @@ class UserPreferencesRepository(context: Context) {
                 todayOverrideCount
             } else {
                 prefs.getInt("wird_day_count_$key", 0)
+            }
+            result.add(label to count)
+        }
+        return result
+    }
+
+    private fun buildWeeklyQuranMetricHistory(prefix: String, todayOverride: Int? = null): List<Pair<String, Int>> {
+        val keyFormat = SimpleDateFormat("yyyyMMdd", Locale.US)
+        val dayFormat = SimpleDateFormat("EEE", Locale("ar"))
+        val cal = java.util.Calendar.getInstance()
+        val result = mutableListOf<Pair<String, Int>>()
+        for (offset in 6 downTo 0) {
+            cal.time = Date()
+            cal.add(java.util.Calendar.DAY_OF_YEAR, -offset)
+            val key = keyFormat.format(cal.time)
+            val label = if (offset == 0) "اليوم" else dayFormat.format(cal.time)
+            val count = if (offset == 0 && todayOverride != null) {
+                todayOverride
+            } else {
+                prefs.getInt("${prefix}_$key", 0)
             }
             result.add(label to count)
         }
@@ -278,7 +306,15 @@ class UserPreferencesRepository(context: Context) {
             ),
             completedLearningLessons = prefs.getStringSet("completed_learning_lessons", emptySet())?.toSet() ?: emptySet(),
             lastSeenBroadcastId = prefs.getString("last_seen_broadcast_id", "") ?: "",
-            lastSeenReleaseVersion = prefs.getString("last_seen_release_version", "") ?: ""
+            lastSeenReleaseVersion = prefs.getString("last_seen_release_version", "") ?: "",
+            mushafTajweedColorEnabled = prefs.getBoolean("mushaf_tajweed_color_enabled", true),
+            mushafAutoScrollSpeed = prefs.getInt("mushaf_auto_scroll_speed", 0).coerceIn(0, 3),
+            hifzMistakeMarks = parseHifzMistakeMarks(prefs.getStringSet("hifz_mistake_marks", emptySet()) ?: emptySet()),
+            quranWeeklyPagesHistory = buildWeeklyQuranMetricHistory("quran_pages_day"),
+            quranWeeklyMinutesHistory = buildWeeklyQuranMetricHistory("quran_mins_day"),
+            hifzDailyNewPagesTarget = prefs.getInt("hifz_plan_new_pages", 1).coerceIn(1, 5),
+            hifzNearReviewPages = prefs.getInt("hifz_plan_near_pages", 5).coerceIn(1, 20),
+            hifzFarReviewPages = prefs.getInt("hifz_plan_far_pages", 10).coerceIn(2, 40)
         )
     }
 
@@ -767,6 +803,84 @@ class UserPreferencesRepository(context: Context) {
         _settings.value = _settings.value.copy(mushafKeepScreenOn = enabled)
     }
 
+    fun setMushafTajweedColorEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("mushaf_tajweed_color_enabled", enabled).apply()
+        _settings.value = _settings.value.copy(mushafTajweedColorEnabled = enabled)
+    }
+
+    fun setMushafAutoScrollSpeed(speed: Int) {
+        val clamped = speed.coerceIn(0, 3)
+        prefs.edit().putInt("mushaf_auto_scroll_speed", clamped).apply()
+        _settings.value = _settings.value.copy(mushafAutoScrollSpeed = clamped)
+    }
+
+    /**
+     * Cycles a Hifz word self-assessment marker:
+     * none -> "amber" (تردد/تشكيل) -> "red" (خطأ حفظ) -> none.
+     */
+    fun cycleHifzWordMistake(surahId: Int, ayahNumber: Int, wordIndex: Int): String? {
+        val key = "$surahId:$ayahNumber:$wordIndex"
+        val updated = _settings.value.hifzMistakeMarks.toMutableMap()
+        val nextSeverity = when (updated[key]) {
+            null -> "amber"
+            "amber" -> "red"
+            else -> null
+        }
+        if (nextSeverity == null) {
+            updated.remove(key)
+        } else {
+            updated[key] = nextSeverity
+        }
+        prefs.edit()
+            .putStringSet("hifz_mistake_marks", serializeHifzMistakeMarks(updated))
+            .apply()
+        _settings.value = _settings.value.copy(hifzMistakeMarks = updated)
+        return nextSeverity
+    }
+
+    fun clearHifzMistakesForSurah(surahId: Int) {
+        val prefix = "$surahId:"
+        val updated = _settings.value.hifzMistakeMarks.filterKeys { !it.startsWith(prefix) }
+        prefs.edit()
+            .putStringSet("hifz_mistake_marks", serializeHifzMistakeMarks(updated))
+            .apply()
+        _settings.value = _settings.value.copy(hifzMistakeMarks = updated)
+    }
+
+    fun recordQuranReadingMinute() {
+        val today = todayKey()
+        val nextMins = prefs.getInt("quran_mins_day_$today", 0) + 1
+        prefs.edit().putInt("quran_mins_day_$today", nextMins).apply()
+        _settings.value = _settings.value.copy(
+            quranWeeklyMinutesHistory = buildWeeklyQuranMetricHistory("quran_mins_day", nextMins)
+        )
+    }
+
+    fun recordDailyQuranPageRead() {
+        val today = todayKey()
+        val nextPages = prefs.getInt("quran_pages_day_$today", 0) + 1
+        prefs.edit().putInt("quran_pages_day_$today", nextPages).apply()
+        _settings.value = _settings.value.copy(
+            quranWeeklyPagesHistory = buildWeeklyQuranMetricHistory("quran_pages_day", nextPages)
+        )
+    }
+
+    fun updateHifzDailyPlan(newPages: Int, nearPages: Int, farPages: Int) {
+        val sNew = newPages.coerceIn(1, 5)
+        val sNear = nearPages.coerceIn(1, 20)
+        val sFar = farPages.coerceIn(2, 40)
+        prefs.edit()
+            .putInt("hifz_plan_new_pages", sNew)
+            .putInt("hifz_plan_near_pages", sNear)
+            .putInt("hifz_plan_far_pages", sFar)
+            .apply()
+        _settings.value = _settings.value.copy(
+            hifzDailyNewPagesTarget = sNew,
+            hifzNearReviewPages = sNear,
+            hifzFarReviewPages = sFar
+        )
+    }
+
     fun addLocalTadabburNote(
         sourceType: String,
         referenceTitle: String,
@@ -908,6 +1022,123 @@ class UserPreferencesRepository(context: Context) {
         )
     }
 
+    /**
+     * Restores a full local JSON backup safely by merging collections and updating preferences atomically.
+     */
+    fun restoreFullLocalBackup(
+        khatmahDays: Int,
+        khatmahPagesRead: Int,
+        readPages: Set<Int>,
+        serializedBookmarks: Set<String>,
+        memorizationStatuses: Map<Int, MemorizeStatus>,
+        serializedHifzReviews: Set<String>,
+        mistakeMarks: Map<String, String>,
+        hifzNewPages: Int,
+        hifzNearPages: Int,
+        hifzFarPages: Int,
+        serializedTadabburNotes: Set<String>,
+        savedLibraryIds: Set<String>,
+        completedLearningLessons: Set<String>,
+        tasbihLifetimeCount: Int,
+        quizXp: Int,
+        quizHighScore: Int,
+        quizBestStreak: Int,
+        quizGamesPlayed: Int
+    ) {
+        val current = _settings.value
+        val mergedReadPages = (current.mushafReadPages + readPages).filter { it in 1..604 }.toSet()
+        val mergedPagesRead = maxOf(current.khatmahPagesRead, khatmahPagesRead, mergedReadPages.size).coerceIn(0, 604)
+
+        val restoredBookmarks = parseMushafBookmarks(serializedBookmarks)
+        val mergedBookmarksMap = linkedMapOf<String, MushafBookmark>()
+        current.mushafBookmarks.forEach { mergedBookmarksMap[it.id] = it }
+        restoredBookmarks.forEach { mergedBookmarksMap[it.id] = it }
+        val mergedBookmarks = mergedBookmarksMap.values.toList()
+
+        val restoredReviews = parseHifzReviewRecords(serializedHifzReviews)
+        val mergedReviews = current.hifzReviewRecords.toMutableMap().apply {
+            restoredReviews.forEach { (surahId, rec) ->
+                val existing = this[surahId]
+                if (existing == null || rec.reviewCount >= existing.reviewCount) {
+                    this[surahId] = rec
+                }
+            }
+        }
+
+        val mergedMistakes = current.hifzMistakeMarks.toMutableMap().apply {
+            mistakeMarks.forEach { (k, v) ->
+                if (v == "amber" || v == "red") this[k] = v
+            }
+        }
+
+        val restoredNotes = parseLocalTadabburNotes(serializedTadabburNotes)
+        val mergedNotesMap = linkedMapOf<String, LocalTadabburEntry>()
+        current.localTadabburNotes.forEach { mergedNotesMap[it.id] = it }
+        restoredNotes.forEach { mergedNotesMap[it.id] = it }
+        val mergedNotes = mergedNotesMap.values.sortedByDescending { it.id }
+
+        val mergedSavedLib = current.savedLibraryIds + savedLibraryIds
+        val mergedLessons = current.completedLearningLessons + completedLearningLessons
+        val safeDays = khatmahDays.coerceIn(1, 365)
+        val safeNew = hifzNewPages.coerceIn(1, 5)
+        val safeNear = hifzNearPages.coerceIn(1, 20)
+        val safeFar = hifzFarPages.coerceIn(2, 40)
+        val mergedXp = maxOf(current.quizTotalXp, quizXp)
+        val mergedHigh = maxOf(current.quizHighScore, quizHighScore)
+        val mergedStreak = maxOf(current.quizBestStreak, quizBestStreak)
+        val mergedGames = maxOf(current.quizGamesPlayed, quizGamesPlayed)
+        val mergedLifetime = maxOf(current.tasbihLifetimeCount, tasbihLifetimeCount)
+
+        val editor = prefs.edit()
+            .putInt("khatmah_days", safeDays)
+            .putInt("khatmah_pages_read", mergedPagesRead)
+            .putStringSet("mushaf_read_pages", mergedReadPages.map { it.toString() }.toSet())
+            .putStringSet("mushaf_multi_bookmarks", mergedBookmarks.map { serializeMushafBookmark(it) }.toSet())
+            .putStringSet("hifz_review_records", mergedReviews.values.map { serializeHifzReview(it) }.toSet())
+            .putStringSet("hifz_mistake_marks", serializeHifzMistakeMarks(mergedMistakes))
+            .putInt("hifz_plan_new_pages", safeNew)
+            .putInt("hifz_plan_near_pages", safeNear)
+            .putInt("hifz_plan_far_pages", safeFar)
+            .putStringSet("local_tadabbur_notes", mergedNotes.map { serializeLocalTadabbur(it) }.toSet())
+            .putStringSet("saved_library_ids", mergedSavedLib)
+            .putStringSet("completed_learning_lessons", mergedLessons)
+            .putInt("quiz_total_xp", mergedXp)
+            .putInt("quiz_high_score", mergedHigh)
+            .putInt("quiz_best_streak", mergedStreak)
+            .putInt("quiz_games_played", mergedGames)
+            .putInt("tasbih_lifetime", mergedLifetime)
+
+        val updatedMemo = _memorizeMap.value.toMutableMap()
+        memorizationStatuses.forEach { (surahId, status) ->
+            if (surahId in 1..114) {
+                updatedMemo[surahId] = status
+                editor.putString("memo_surah_$surahId", status.name)
+            }
+        }
+        editor.apply()
+
+        _memorizeMap.value = updatedMemo
+        _settings.value = current.copy(
+            khatmahDays = safeDays,
+            khatmahPagesRead = mergedPagesRead,
+            mushafReadPages = mergedReadPages,
+            mushafBookmarks = mergedBookmarks,
+            hifzReviewRecords = mergedReviews,
+            hifzMistakeMarks = mergedMistakes,
+            hifzDailyNewPagesTarget = safeNew,
+            hifzNearReviewPages = safeNear,
+            hifzFarReviewPages = safeFar,
+            localTadabburNotes = mergedNotes,
+            savedLibraryIds = mergedSavedLib,
+            completedLearningLessons = mergedLessons,
+            quizTotalXp = mergedXp,
+            quizHighScore = mergedHigh,
+            quizBestStreak = mergedStreak,
+            quizGamesPlayed = mergedGames,
+            tasbihLifetimeCount = mergedLifetime
+        )
+    }
+
     companion object {
         fun serializeMushafBookmark(bm: MushafBookmark): String {
             val safeLabel = bm.label.replace("|", " ")
@@ -1009,6 +1240,21 @@ class UserPreferencesRepository(context: Context) {
                         nextDueEpochDay = p[3].toLongOrNull() ?: 0L,
                         lastReviewedDate = p[4]
                     )
+                }
+            }
+            return map
+        }
+
+        fun serializeHifzMistakeMarks(marks: Map<String, String>): Set<String> {
+            return marks.entries.map { (k, v) -> "$k|$v" }.toSet()
+        }
+
+        fun parseHifzMistakeMarks(rawSet: Set<String>): Map<String, String> {
+            val map = mutableMapOf<String, String>()
+            rawSet.forEach { entry ->
+                val parts = entry.split("|")
+                if (parts.size == 2 && parts[0].isNotBlank() && (parts[1] == "amber" || parts[1] == "red")) {
+                    map[parts[0]] = parts[1]
                 }
             }
             return map

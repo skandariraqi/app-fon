@@ -273,13 +273,13 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
     // Comprehensive BackHandler logic
     BackHandler(enabled = isAnySubScreenOpen || currentDestination != MainDestination.HOME) {
         when {
-            activeSurahForReading != null -> {
-                activeSurahForReading = null
-                activePageForReading = null
-            }
             isCardCreatorOpen -> {
                 isCardCreatorOpen = false
                 cardCreatorPrefill = null
+            }
+            activeSurahForReading != null -> {
+                activeSurahForReading = null
+                activePageForReading = null
             }
             isAdminConsoleOpen -> isAdminConsoleOpen = false
             isSupportSadafOpen -> isSupportSadafOpen = false
@@ -351,12 +351,28 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
             color = MaterialTheme.colorScheme.background
         ) {
             when {
+                // Custom Dawah & Visual Tadabbur Card Studio Screen (overlays Mushaf/Tadabbur cleanly)
+                isCardCreatorOpen -> {
+                    DawahCardCreatorScreen(
+                        initialText = cardCreatorPrefill?.first,
+                        initialSource = cardCreatorPrefill?.second,
+                        onBack = {
+                            isCardCreatorOpen = false
+                            cardCreatorPrefill = null
+                        }
+                    )
+                }
+
                 // Detailed Quran verse reader screen
                 activeSurahForReading != null -> {
                     SurahReaderScreen(
                         surahId = activeSurahForReading!!,
                         initialPageNumber = activePageForReading,
                         userPrefs = userPrefs,
+                        onShareAsCard = { ayahText, refTitle ->
+                            cardCreatorPrefill = ayahText to refTitle
+                            isCardCreatorOpen = true
+                        },
                         onBack = {
                             activeSurahForReading = null
                             activePageForReading = null
@@ -383,18 +399,6 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
                             activeSurahForReading = surah.id
                         },
                         onBack = { isKhatmahPlannerOpen = false }
-                    )
-                }
-
-                // Custom Dawah & Visual Tadabbur Card Studio Screen
-                isCardCreatorOpen -> {
-                    DawahCardCreatorScreen(
-                        initialText = cardCreatorPrefill?.first,
-                        initialSource = cardCreatorPrefill?.second,
-                        onBack = {
-                            isCardCreatorOpen = false
-                            cardCreatorPrefill = null
-                        }
                     )
                 }
 
@@ -582,7 +586,11 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
                                 },
                                 onOpenOfflineDownloads = { isOfflineDownloadsOpen = true },
                                 onOpenTadabburJournal = { isTadabburJournalOpen = true },
-                                onOpenHifzStudio = { isHifzStudioOpen = true }
+                                onOpenHifzStudio = { isHifzStudioOpen = true },
+                                onShareAsCard = { ayahText, refTitle ->
+                                    cardCreatorPrefill = ayahText to refTitle
+                                    isCardCreatorOpen = true
+                                }
                             )
                         }
                         MainDestination.TASBEEH -> {
@@ -592,7 +600,11 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
                         }
                         MainDestination.ADHKAR -> {
                             AdhkarScreen(
-                                initialCategory = adhkarCategory
+                                initialCategory = adhkarCategory,
+                                onShareAsCard = { dhikrText, sourceLabel ->
+                                    cardCreatorPrefill = dhikrText to sourceLabel
+                                    isCardCreatorOpen = true
+                                }
                             )
                         }
                         MainDestination.LIBRARY -> {

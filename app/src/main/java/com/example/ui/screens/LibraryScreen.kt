@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -43,10 +44,12 @@ fun LibraryScreen(
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
     var globalSearchQuery by remember { mutableStateOf("") }
+    var isSearchExpanded by remember { mutableStateOf(false) }
     var showQuizDialog by remember { mutableStateOf(false) }
     var showSavedDialog by remember { mutableStateOf(false) }
     var showUpdatesDialog by remember { mutableStateOf(false) }
     val remoteConfig by SadafRemoteConfigStore.appConfig.collectAsState()
+    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
 
     // Persistent saved bookmarks when userPrefs is supplied, with graceful in-memory fallback
     val fallbackSaved = remember { mutableStateOf(emptySet<String>()) }
@@ -99,145 +102,172 @@ fun LibraryScreen(
         )
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        TopAppBar(
-            title = {
-                Column {
-                    Text(
-                        text = "المكتبة الإسلامية الشاملة",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 18.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = "موسوعة علمية مسندة • التوحيد والفقه والحديث والأنبياء والصحابة",
-                        fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            },
-            actions = {
-                IconButton(
-                    onClick = { showUpdatesDialog = true },
-                    modifier = Modifier.testTag("library_updates_btn")
-                ) {
-                    Icon(
-                        Icons.Filled.Verified,
-                        contentDescription = "تحديثات علمية موثقة",
-                        tint = IslamicGoldPrimary
-                    )
-                }
-                IconButton(
-                    onClick = { showSavedDialog = true },
-                    modifier = Modifier.testTag("library_saved_btn")
-                ) {
-                    BadgedBox(
-                        badge = {
-                            if (savedIds.isNotEmpty()) {
-                                Badge(containerColor = IslamicGoldPrimary) {
-                                    Text("${savedIds.size}", color = Color.White, fontSize = 10.sp)
+    Scaffold(
+        modifier = Modifier
+            .fillMaxSize()
+            .nestedScroll(scrollBehavior.nestedScrollConnection),
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        topBar = {
+            Column(modifier = Modifier.background(MaterialTheme.colorScheme.surface)) {
+                TopAppBar(
+                    scrollBehavior = scrollBehavior,
+                    title = {
+                        Text(
+                            text = "المكتبة الإسلامية",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 18.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    actions = {
+                        IconButton(
+                            onClick = {
+                                if (isSearchExpanded) {
+                                    isSearchExpanded = false
+                                    globalSearchQuery = ""
+                                } else {
+                                    isSearchExpanded = true
                                 }
+                            },
+                            modifier = Modifier.testTag("library_search_toggle_btn")
+                        ) {
+                            Icon(
+                                imageVector = if (isSearchExpanded || globalSearchQuery.isNotEmpty()) Icons.Filled.SearchOff else Icons.Filled.Search,
+                                contentDescription = "بحث في المكتبة",
+                                tint = IslamicGreenPrimary
+                            )
+                        }
+                        IconButton(
+                            onClick = { showUpdatesDialog = true },
+                            modifier = Modifier.testTag("library_updates_btn")
+                        ) {
+                            Icon(
+                                Icons.Filled.Verified,
+                                contentDescription = "تحديثات علمية موثقة",
+                                tint = IslamicGoldPrimary
+                            )
+                        }
+                        IconButton(
+                            onClick = { showSavedDialog = true },
+                            modifier = Modifier.testTag("library_saved_btn")
+                        ) {
+                            BadgedBox(
+                                badge = {
+                                    if (savedIds.isNotEmpty()) {
+                                        Badge(containerColor = IslamicGoldPrimary) {
+                                            Text("${savedIds.size}", color = Color.White, fontSize = 10.sp)
+                                        }
+                                    }
+                                }
+                            ) {
+                                Icon(
+                                    Icons.Filled.Bookmarks,
+                                    contentDescription = "المفضلة العلمية",
+                                    tint = IslamicGreenPrimary
+                                )
                             }
                         }
-                    ) {
-                        Icon(
-                            Icons.Filled.Bookmarks,
-                            contentDescription = "المفضلة العلمية",
-                            tint = IslamicGreenPrimary
-                        )
-                    }
-                }
-                if (remoteConfig.enableQuizGame) {
-                    FilledTonalButton(
-                        onClick = { showQuizDialog = true },
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .padding(end = 8.dp)
-                            .testTag("library_quiz_btn")
-                    ) {
-                        Icon(
-                            Icons.Filled.EmojiEvents,
-                            contentDescription = null,
-                            tint = IslamicGoldPrimary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("مسابقة علمية", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
-                    }
-                }
-            },
-            colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = MaterialTheme.colorScheme.surface
-            )
-        )
-
-        // Global Cross-Science Search Bar
-        Surface(color = MaterialTheme.colorScheme.surface) {
-            OutlinedTextField(
-                value = globalSearchQuery,
-                onValueChange = { globalSearchQuery = it },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp)
-                    .testTag("library_global_search_field"),
-                placeholder = {
-                    Text(
-                        "ابحث: الأصول الثلاثة، نواقض الإسلام، الفقه، الأنبياء، الصحابة...",
-                        fontSize = 13.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                },
-                leadingIcon = {
-                    Icon(Icons.Filled.Search, contentDescription = null, tint = IslamicGreenPrimary)
-                },
-                trailingIcon = {
-                    if (globalSearchQuery.isNotEmpty()) {
-                        IconButton(onClick = { globalSearchQuery = "" }) {
-                            Icon(Icons.Filled.Clear, contentDescription = "مسح البحث")
+                        if (remoteConfig.enableQuizGame) {
+                            IconButton(
+                                onClick = { showQuizDialog = true },
+                                modifier = Modifier.testTag("library_quiz_btn")
+                            ) {
+                                Icon(
+                                    Icons.Filled.EmojiEvents,
+                                    contentDescription = "مسابقة علمية",
+                                    tint = IslamicGoldPrimary
+                                )
+                            }
                         }
-                    }
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp)
-            )
-        }
-
-        Box(modifier = Modifier.weight(1f)) {
-            if (globalSearchQuery.trim().length >= 2) {
-                GlobalLibrarySearchResults(
-                    query = globalSearchQuery,
-                    savedIds = savedIds,
-                    onToggleSave = onToggleSave
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        scrolledContainerColor = MaterialTheme.colorScheme.surface
+                    )
                 )
-            } else {
-                Column(modifier = Modifier.fillMaxSize()) {
+
+                // On-demand Global Cross-Science Search Bar (occupies 0dp while reading)
+                AnimatedVisibility(visible = isSearchExpanded || globalSearchQuery.isNotEmpty()) {
+                    OutlinedTextField(
+                        value = globalSearchQuery,
+                        onValueChange = { globalSearchQuery = it },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 4.dp)
+                            .testTag("library_global_search_field"),
+                        placeholder = {
+                            Text(
+                                "ابحث في العقيدة، الفقه، الحديث، الأنبياء، الصحابة...",
+                                fontSize = 12.5.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(Icons.Filled.Search, contentDescription = null, tint = IslamicGreenPrimary, modifier = Modifier.size(20.dp))
+                        },
+                        trailingIcon = {
+                            IconButton(
+                                onClick = {
+                                    if (globalSearchQuery.isNotEmpty()) {
+                                        globalSearchQuery = ""
+                                    } else {
+                                        isSearchExpanded = false
+                                    }
+                                }
+                            ) {
+                                Icon(Icons.Filled.Close, contentDescription = "إغلاق البحث", modifier = Modifier.size(18.dp))
+                            }
+                        },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp)
+                    )
+                }
+
+                if (globalSearchQuery.trim().length < 2) {
                     ScrollableTabRow(
                         selectedTabIndex = selectedTab,
                         containerColor = MaterialTheme.colorScheme.surface,
                         contentColor = IslamicGreenPrimary,
-                        edgePadding = 12.dp
+                        edgePadding = 12.dp,
+                        divider = { HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)) }
                     ) {
                         tabs.forEachIndexed { index, title ->
                             Tab(
                                 selected = selectedTab == index,
                                 onClick = { selectedTab = index },
+                                modifier = Modifier
+                                    .height(40.dp)
+                                    .testTag("library_tab_$index"),
                                 text = {
                                     Text(
                                         text = title,
                                         fontWeight = if (selectedTab == index) FontWeight.Bold else FontWeight.Medium,
-                                        fontSize = 13.5.sp
+                                        fontSize = 13.sp,
+                                        maxLines = 1
                                     )
-                                },
-                                modifier = Modifier.testTag("library_tab_$index")
+                                }
                             )
                         }
                     }
-
+                }
+            }
+        }
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+        ) {
+            Box(modifier = Modifier.weight(1f)) {
+                if (globalSearchQuery.trim().length >= 2) {
+                    GlobalLibrarySearchResults(
+                        query = globalSearchQuery,
+                        savedIds = savedIds,
+                        onToggleSave = onToggleSave
+                    )
+                } else {
                     when (selectedTab) {
                         0 -> AqeedahTab(savedIds = savedIds, onToggleSave = onToggleSave)
                         1 -> FiqhTab(savedIds = savedIds, onToggleSave = onToggleSave)
@@ -254,9 +284,9 @@ fun LibraryScreen(
                     }
                 }
             }
-        }
 
-        LibraryAudioMiniPlayerBar()
+            LibraryAudioMiniPlayerBar()
+        }
     }
 }
 
@@ -276,17 +306,24 @@ fun AqeedahTab(
         else AqeedahData.sections.filter { it.category == selectedCategory }
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    val subTabHeader: @Composable () -> Unit = {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(top = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             FilterChip(
                 selected = subTab == 0,
                 onClick = { subTab = 0 },
-                label = { Text("متون التوحيد والعقيدة (${AqeedahData.sections.size})") },
+                label = {
+                    Text(
+                        "متون العقيدة (${AqeedahData.sections.size})",
+                        fontSize = 12.5.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                },
                 modifier = Modifier
                     .weight(1f)
                     .testTag("aqeedah_subtab_0")
@@ -294,38 +331,47 @@ fun AqeedahTab(
             FilterChip(
                 selected = subTab == 1,
                 onClick = { subTab = 1 },
-                label = { Text("سؤال وجواب عقدي (${AqeedahData.questionsAndAnswers.size})") },
+                label = {
+                    Text(
+                        "سؤال وجواب (${AqeedahData.questionsAndAnswers.size})",
+                        fontSize = 12.5.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                },
                 modifier = Modifier
                     .weight(1f)
                     .testTag("aqeedah_subtab_1")
             )
         }
+    }
 
-        if (subTab == 0) {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                item {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        item {
-                            FilterChip(
-                                selected = selectedCategory == null,
-                                onClick = { selectedCategory = null },
-                                label = { Text("جميع الأبواب") }
-                            )
-                        }
-                        items(AqeedahData.categories) { cat ->
-                            FilterChip(
-                                selected = selectedCategory == cat,
-                                onClick = { selectedCategory = cat },
-                                label = { Text(cat) }
-                            )
-                        }
+    if (subTab == 0) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            item { subTabHeader() }
+            item {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item {
+                        FilterChip(
+                            selected = selectedCategory == null,
+                            onClick = { selectedCategory = null },
+                            label = { Text("جميع الأبواب", fontSize = 12.sp) }
+                        )
+                    }
+                    items(AqeedahData.categories) { cat ->
+                        FilterChip(
+                            selected = selectedCategory == cat,
+                            onClick = { selectedCategory = cat },
+                            label = { Text(cat, fontSize = 12.sp) }
+                        )
                     }
                 }
+            }
 
                 items(filteredSections, key = { it.id }) { section ->
                     var isExpanded by remember { mutableStateOf(false) }
@@ -496,8 +542,9 @@ fun AqeedahTab(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                item { subTabHeader() }
                 items(AqeedahData.questionsAndAnswers) { qa ->
                     Card(
                         modifier = Modifier.fillMaxWidth(),
@@ -559,7 +606,6 @@ fun AqeedahTab(
                 item { Spacer(modifier = Modifier.height(24.dp)) }
             }
         }
-    }
 }
 
 // ==================== 2. Hadith & Sunnah Tab ====================
@@ -582,46 +628,48 @@ fun HadithTab(
         "السنن اليومية (${HadithData.dailySunnahs.size})"
     )
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    val subTabStrip: @Composable () -> Unit = {
         LazyRow(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(top = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             items(subTabs.size) { idx ->
                 FilterChip(
                     selected = subTab == idx,
                     onClick = { subTab = idx },
-                    label = { Text(subTabs[idx], fontSize = 12.5.sp) },
+                    label = { Text(subTabs[idx], fontSize = 12.sp, maxLines = 1) },
                     modifier = Modifier.testTag("hadith_subtab_$idx")
                 )
             }
         }
+    }
 
-        if (subTab <= 3) {
-            val baseList = when (subTab) {
-                0 -> HadithData.nawawiHadiths
-                1 -> HadithData.riyadSalihinHadiths
-                2 -> HadithData.bukhariHadiths
-                else -> HadithData.qudsiHadiths
+    if (subTab <= 3) {
+        val baseList = when (subTab) {
+            0 -> HadithData.nawawiHadiths
+            1 -> HadithData.riyadSalihinHadiths
+            2 -> HadithData.bukhariHadiths
+            else -> HadithData.qudsiHadiths
+        }
+        val list = remember(baseList, filterQuery) {
+            val q = filterQuery.trim()
+            if (q.isEmpty()) baseList
+            else baseList.filter {
+                it.title.contains(q, true) || it.arabicText.contains(q, true) ||
+                    it.narrator.contains(q, true) || it.topic.contains(q, true)
             }
-            val list = remember(baseList, filterQuery) {
-                val q = filterQuery.trim()
-                if (q.isEmpty()) baseList
-                else baseList.filter {
-                    it.title.contains(q, true) || it.arabicText.contains(q, true) ||
-                        it.narrator.contains(q, true) || it.topic.contains(q, true)
-                }
-            }
+        }
 
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                item {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            item { subTabStrip() }
+            item {
                     OutlinedTextField(
                         value = filterQuery,
                         onValueChange = { filterQuery = it },
@@ -831,8 +879,9 @@ fun HadithTab(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                item { subTabStrip() }
                 item {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
@@ -946,8 +995,9 @@ fun HadithTab(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                item { subTabStrip() }
                 items(HadithData.dailySunnahs, key = { it.id }) { sunnah ->
                     Card(
                         modifier = Modifier.fillMaxWidth(),
@@ -1005,7 +1055,6 @@ fun HadithTab(
                 item { Spacer(modifier = Modifier.height(24.dp)) }
             }
         }
-    }
 }
 
 // ==================== 3. Tajweed Tab ====================

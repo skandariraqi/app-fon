@@ -193,6 +193,84 @@ fun KhatmahPlannerScreen(
                 }
             }
 
+            // Guided Seasonal Challenges & Sunnah Daily/Weekly Wirds
+            item {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("khatmah_seasonal_challenges_card"),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, IslamicGoldPrimary.copy(alpha = 0.45f))
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = "ختمات موجّهة وأوراد نبوية سريعة:",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.5.sp,
+                            color = IslamicGreenPrimary
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FilledTonalButton(
+                                onClick = {
+                                    selectedDays = 30
+                                    userPrefs.setKhatmahDays(30)
+                                    Toast.makeText(context, "تم تفعيل خطة ختمة رمضان (جزء يومياً لمدة ٣٠ يوماً) 🌙", Toast.LENGTH_SHORT).show()
+                                },
+                                modifier = Modifier.weight(1f),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                            ) {
+                                Text("ختمة رمضان (٣٠ يوم)", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            }
+                            FilledTonalButton(
+                                onClick = {
+                                    selectedDays = 10
+                                    userPrefs.setKhatmahDays(10)
+                                    Toast.makeText(context, "تم تفعيل تحدي العشر الأواخر (٣ أجزاء يومياً) ✨", Toast.LENGTH_SHORT).show()
+                                },
+                                modifier = Modifier.weight(1f),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                            ) {
+                                Text("العشر الأواخر (١٠ أيام)", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            }
+                        }
+                        HorizontalDivider()
+                        val quickWirds = listOf(
+                            Triple("ورد سورة الكهف (يوم الجمعة)", "نور ما بين الجمعتين • ص ٢٩٣", 293),
+                            Triple("ورد سورة الملك (قبل النوم)", "المنجية المانعة من عذاب القبر • ص ٥٦٢", 562),
+                            Triple("آية الكرسي وخواتيم البقرة", "التحصين الليلي وكفاية المؤمن • ص ٤٢", 42)
+                        )
+                        quickWirds.forEach { (title, sub, targetPage) ->
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = IslamicGoldLight.copy(alpha = 0.42f),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onOpenSurahPage(targetPage) }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(title, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = IslamicGreenPrimary)
+                                        Text(sub, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    Icon(Icons.Filled.MenuBook, contentDescription = "فتح الورد", tint = IslamicGreenPrimary, modifier = Modifier.size(18.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             // Choose Khatmah Duration Period
             item {
                 Text(

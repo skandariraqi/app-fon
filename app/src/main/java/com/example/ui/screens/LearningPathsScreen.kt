@@ -38,14 +38,13 @@ import com.example.data.IslamicLearningTrack
 import com.example.data.LearningLesson
 import com.example.data.LearningPathsData
 import com.example.service.UserPreferencesRepository
+import com.example.service.safeFirebaseAuthOrNull
 import com.example.ui.theme.AmiriFontFamily
 import com.example.ui.theme.IslamicGoldDark
 import com.example.ui.theme.IslamicGoldLight
 import com.example.ui.theme.IslamicGoldPrimary
 import com.example.ui.theme.IslamicGreenLight
 import com.example.ui.theme.IslamicGreenPrimary
-import com.google.firebase.Firebase
-import com.google.firebase.auth.auth
 import java.io.File
 import java.io.FileOutputStream
 import java.text.SimpleDateFormat
@@ -61,7 +60,9 @@ fun LearningPathsScreen(
     val context = LocalContext.current
     val settings by userPrefs.settings.collectAsState()
     val completedLessons = settings.completedLearningLessons
-    val learnerName = Firebase.auth.currentUser?.displayName?.ifBlank { null } ?: "طالب العلم المبارك"
+    val learnerName = remember(context) {
+        safeFirebaseAuthOrNull(context)?.currentUser?.displayName?.ifBlank { null } ?: "طالب العلم المبارك"
+    }
 
     var selectedTrackId by remember { mutableStateOf<String?>(null) }
     var activeLesson by remember { mutableStateOf<LearningLesson?>(null) }

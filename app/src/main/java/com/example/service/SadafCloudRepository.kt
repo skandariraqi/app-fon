@@ -104,12 +104,12 @@ class SadafCloudRepository(
 
     companion object {
         fun resolveFirestoreDatabaseId(context: Context): String {
-            val resId = context.resources.getIdentifier("firestore_database_id", "string", context.packageName)
-            if (resId != 0) {
-                val value = runCatching { context.getString(resId) }.getOrNull()
-                if (!value.isNullOrBlank()) return value
-            }
-            return "(default)"
+            return runCatching {
+                context.getString(com.example.R.string.firestore_database_id)
+            }.getOrNull()?.takeIf { it.isNotBlank() } ?: run {
+                val resId = context.resources.getIdentifier("firestore_database_id", "string", context.packageName)
+                if (resId != 0) runCatching { context.getString(resId) }.getOrNull()?.takeIf { it.isNotBlank() } else null
+            } ?: "ai-studio-android-8ba3b702-b9fb-4170-99ea-1be1d611b361"
         }
     }
 

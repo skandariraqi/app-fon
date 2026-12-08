@@ -1119,17 +1119,23 @@ fun SeerahAndTazkiyahTab(
     val context = LocalContext.current
     var subTab by remember { mutableIntStateOf(0) }
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    val subTabRow: @Composable () -> Unit = {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(top = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             FilterChip(
                 selected = subTab == 0,
                 onClick = { subTab = 0 },
-                label = { Text("السيرة النبوية (${SeerahAndTazkiyahData.seerahStages.size})") },
+                label = {
+                    Text(
+                        "السيرة النبوية (${SeerahAndTazkiyahData.seerahStages.size})",
+                        fontSize = 12.5.sp,
+                        maxLines = 1
+                    )
+                },
                 modifier = Modifier
                     .weight(1f)
                     .testTag("seerah_subtab_0")
@@ -1137,21 +1143,29 @@ fun SeerahAndTazkiyahTab(
             FilterChip(
                 selected = subTab == 1,
                 onClick = { subTab = 1 },
-                label = { Text("التزكية والأخلاق (${SeerahAndTazkiyahData.tazkiyahChapters.size})") },
+                label = {
+                    Text(
+                        "التزكية والأخلاق (${SeerahAndTazkiyahData.tazkiyahChapters.size})",
+                        fontSize = 12.5.sp,
+                        maxLines = 1
+                    )
+                },
                 modifier = Modifier
                     .weight(1f)
                     .testTag("seerah_subtab_1")
             )
         }
+    }
 
-        if (subTab == 0) {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                items(SeerahAndTazkiyahData.seerahStages, key = { it.id }) { stage ->
+    if (subTab == 0) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            item { subTabRow() }
+            items(SeerahAndTazkiyahData.seerahStages, key = { it.id }) { stage ->
                     var isExpanded by remember { mutableStateOf(false) }
                     val saveKey = "seerah_${stage.id}"
                     val isSaved = saveKey in savedIds
@@ -1291,8 +1305,9 @@ fun SeerahAndTazkiyahTab(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                item { subTabRow() }
                 items(SeerahAndTazkiyahData.tazkiyahChapters, key = { it.id }) { chapter ->
                     val saveKey = "taz_${chapter.id}"
                     val isSaved = saveKey in savedIds
@@ -1397,7 +1412,6 @@ fun SeerahAndTazkiyahTab(
                 item { Spacer(modifier = Modifier.height(24.dp)) }
             }
         }
-    }
 }
 
 // ==================== Interactive Sourced Islamic Quiz Dialog ====================

@@ -442,16 +442,18 @@ fun MushafDisplaySettingsDialog(
     currentThemeId: String,
     fontSizeSp: Int,
     keepScreenOn: Boolean,
+    tajweedColorEnabled: Boolean = true,
     onSelectTheme: (String) -> Unit,
     onFontSizeChange: (Int) -> Unit,
     onKeepScreenOnChange: (Boolean) -> Unit,
+    onTajweedColorChange: (Boolean) -> Unit = {},
     onDismiss: () -> Unit
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("إعدادات العرض والخط في المصحف", fontWeight = FontWeight.Bold, fontSize = 17.sp) },
+        title = { Text("إعدادات العرض والخط والتجويد", fontWeight = FontWeight.Bold, fontSize = 17.sp) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("خلفية الورق:", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = IslamicGreenPrimary)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -523,6 +525,21 @@ fun MushafDisplaySettingsDialog(
                 }
 
                 HorizontalDivider()
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("مصحف التجويد الملوّن", fontWeight = FontWeight.Bold, fontSize = 13.5.sp)
+                        Text("تلوين الغنّة والمدود والقلقلة والتفخيم (الوضع النصي)", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(
+                        checked = tajweedColorEnabled,
+                        onCheckedChange = onTajweedColorChange
+                    )
+                }
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -614,7 +631,20 @@ fun MushafActiveAudioBanner(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        if (audioState.isAyahByAyahMode) {
+                        if (audioState.isInTalqeenPause) {
+                            Surface(
+                                color = Color(0xFFD97706),
+                                shape = RoundedCornerShape(6.dp)
+                            ) {
+                                Text(
+                                    text = "ردّد الآن • ${audioState.talqeenRemainingSec}ث",
+                                    color = Color.White,
+                                    fontSize = 9.5.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                                )
+                            }
+                        } else if (audioState.isAyahByAyahMode) {
                             Surface(
                                 color = IslamicGoldPrimary.copy(alpha = 0.28f),
                                 shape = RoundedCornerShape(6.dp)

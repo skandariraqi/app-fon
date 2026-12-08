@@ -45,7 +45,8 @@ import com.example.ui.theme.IslamicGreenPrimary
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AdhkarScreen(
-    initialCategory: AdhkarCategory = AdhkarCategory.MORNING
+    initialCategory: AdhkarCategory = AdhkarCategory.MORNING,
+    onShareAsCard: (text: String, source: String) -> Unit = { _, _ -> }
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -345,6 +346,20 @@ fun AdhkarScreen(
                                         Icons.Filled.ContentCopy,
                                         contentDescription = "نسخ",
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+
+                                IconButton(
+                                    onClick = {
+                                        onShareAsCard(dhikr.text, "${dhikr.category.title} • ${dhikr.reference}")
+                                    },
+                                    modifier = Modifier.size(34.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Filled.Image,
+                                        contentDescription = "تصميم بطاقة",
+                                        tint = IslamicGoldDark,
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }

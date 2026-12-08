@@ -40,17 +40,23 @@ fun ProphetsAndNationsTab(
     val context = LocalContext.current
     var subTab by remember { mutableIntStateOf(0) }
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    val subTabRow: @Composable () -> Unit = {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(top = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             FilterChip(
                 selected = subTab == 0,
                 onClick = { subTab = 0 },
-                label = { Text("سير الأنبياء (${ProphetsAndNationsData.prophetStories.size})") },
+                label = {
+                    Text(
+                        "سير الأنبياء (${ProphetsAndNationsData.prophetStories.size})",
+                        fontSize = 12.5.sp,
+                        maxLines = 1
+                    )
+                },
                 modifier = Modifier
                     .weight(1f)
                     .testTag("prophets_subtab_0")
@@ -58,21 +64,29 @@ fun ProphetsAndNationsTab(
             FilterChip(
                 selected = subTab == 1,
                 onClick = { subTab = 1 },
-                label = { Text("قصص الأقوام (${ProphetsAndNationsData.nationStories.size})") },
+                label = {
+                    Text(
+                        "قصص الأقوام (${ProphetsAndNationsData.nationStories.size})",
+                        fontSize = 12.5.sp,
+                        maxLines = 1
+                    )
+                },
                 modifier = Modifier
                     .weight(1f)
                     .testTag("prophets_subtab_1")
             )
         }
+    }
 
-        if (subTab == 0) {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                item {
+    if (subTab == 0) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            item { subTabRow() }
+            item {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(18.dp),
@@ -297,8 +311,9 @@ fun ProphetsAndNationsTab(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                item { subTabRow() }
                 item {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
@@ -506,7 +521,6 @@ fun ProphetsAndNationsTab(
                 item { Spacer(modifier = Modifier.height(24.dp)) }
             }
         }
-    }
 }
 
 // ==================== Companions, Mothers of Believers & Tabiin Tab ====================

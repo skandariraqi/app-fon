@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.service.KhushuSilentController
@@ -302,59 +303,113 @@ fun FridayAndSunnahHomeCard(
             modifier = modifier
                 .fillMaxWidth()
                 .testTag("daily_forgotten_sunnah_card"),
-            shape = RoundedCornerShape(20.dp),
+            shape = RoundedCornerShape(18.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            border = BorderStroke(1.dp, IslamicGoldPrimary.copy(alpha = 0.4f))
+            border = BorderStroke(1.dp, IslamicGoldPrimary.copy(alpha = 0.35f))
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(14.dp),
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .background(IslamicGoldLight),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = IslamicGoldDark, modifier = Modifier.size(18.dp))
-                        }
-                        Column {
-                            Text("سُنّة نبوية مهجورة اليوم", fontSize = 11.sp, color = IslamicGoldDark, fontWeight = FontWeight.Bold)
-                            Text(sunnah.title, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                        }
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(IslamicGoldLight),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            Icons.Filled.AutoAwesome,
+                            contentDescription = null,
+                            tint = IslamicGoldDark,
+                            modifier = Modifier.size(18.dp)
+                        )
                     }
-                    FilterChip(
-                        selected = appliedToday,
-                        onClick = {
-                            appliedToday = !appliedToday
-                            prefs.edit().putBoolean("sunnah_applied_$todayKey", appliedToday).apply()
-                        },
-                        label = { Text(if (appliedToday) "طبّقتها ✓" else "طبّقتها اليوم", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
-                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "سُنّة نبوية مهجورة اليوم",
+                            fontSize = 11.sp,
+                            color = IslamicGoldDark,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = sunnah.title,
+                            fontSize = 14.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            lineHeight = 20.sp,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
 
                 Text(
                     text = sunnah.description,
                     fontSize = 12.5.sp,
-                    lineHeight = 20.sp,
+                    lineHeight = 19.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
-                Text(
-                    text = "المصدر: ${sunnah.evidence}",
-                    fontSize = 11.sp,
-                    color = IslamicGreenPrimary,
-                    fontWeight = FontWeight.SemiBold
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "المصدر: ${sunnah.evidence}",
+                        fontSize = 11.sp,
+                        color = IslamicGreenPrimary,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 8.dp)
+                    )
+                    Surface(
+                        onClick = {
+                            appliedToday = !appliedToday
+                            prefs.edit().putBoolean("sunnah_applied_$todayKey", appliedToday).apply()
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (appliedToday) IslamicGreenPrimary else IslamicGoldLight.copy(alpha = 0.65f),
+                        border = if (appliedToday) null else BorderStroke(1.dp, IslamicGoldPrimary.copy(alpha = 0.5f)),
+                        modifier = Modifier
+                            .heightIn(min = 36.dp)
+                            .testTag("sunnah_applied_toggle")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (appliedToday) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
+                                contentDescription = null,
+                                tint = if (appliedToday) Color.White else IslamicGoldDark,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = if (appliedToday) "طُبّقت اليوم" else "طبّقتها اليوم",
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (appliedToday) Color.White else IslamicGoldDark,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+                }
             }
         }
     }
