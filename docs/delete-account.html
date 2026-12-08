@@ -3,46 +3,556 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>حذف الحساب والبيانات — تطبيق سَدْف (Account Deletion)</title>
+  <title>حذف الحساب والبيانات السحابية — تطبيق سَدْف | Sadaf Account Deletion</title>
+
+  <!-- Open Graph / Meta tags -->
+  <meta name="description" content="صفحة طلب حذف الحساب والبيانات السحابية نهائياً لتطبيق سَدْف. خطوات الحذف الفوري من التطبيق أو عبر البريد الإلكتروني." />
+  <meta property="og:type" content="article" />
+  <meta property="og:title" content="حذف الحساب والبيانات السحابية — تطبيق سَدْف" />
+  <meta property="og:description" content="خطوات وإجراءات حذف حسابك وبياناتك السحابية نهائياً من تطبيق سَدْف دون أي قيود." />
+  <meta property="og:image" content="https://skandariraqi.github.io/app-fon/assets/app-icon.jpg" />
+  <meta property="og:url" content="https://skandariraqi.github.io/app-fon/delete-account.html" />
+  <meta name="theme-color" content="#063A25" />
+  <link rel="icon" type="image/png" href="assets/logo.png" />
+
+  <!-- Google Fonts: Amiri & Tajawal -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&family=Tajawal:wght@400;500;700;800;900&display=swap" rel="stylesheet">
+
   <style>
-    :root { --green: #0B5D3B; --red: #B91C1C; --bg: #F8FAF7; --text: #1F2937; }
-    body { margin: 0; font-family: system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif; background: var(--bg); color: var(--text); line-height: 1.85; }
-    main { max-width: 780px; margin: 32px auto; padding: 24px; background: #fff; border-radius: 18px; box-shadow: 0 6px 20px rgba(0,0,0,0.06); }
-    h1, h2 { color: var(--green); }
-    .box { background: #FEF2F2; border: 1px solid #FECACA; border-radius: 12px; padding: 16px; margin: 16px 0; }
-    .en { direction: ltr; text-align: left; border-top: 1px solid #E5E7EB; margin-top: 28px; padding-top: 20px; }
-    a { color: var(--green); font-weight: bold; }
+    :root {
+      --primary: #0B5D3B;
+      --primary-dark: #063A25;
+      --primary-deep: #032014;
+      --gold: #D97706;
+      --gold-light: #FDE68A;
+      --gold-soft: #FEF3C7;
+      --danger: #DC2626;
+      --danger-dark: #991B1B;
+      --danger-bg: #FEF2F2;
+      --danger-border: #FECACA;
+      --bg-page: #F7FAF6;
+      --surface: #FFFFFF;
+      --text-main: #111827;
+      --text-muted: #4B5563;
+      --border: #E5E7EB;
+      --shadow: 0 10px 30px -5px rgba(6, 58, 37, 0.08);
+      --shadow-lg: 0 20px 40px -10px rgba(6, 58, 37, 0.15);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+    body {
+      font-family: 'Tajawal', system-ui, -apple-system, sans-serif;
+      background-color: var(--bg-page);
+      color: var(--text-main);
+      line-height: 1.85;
+      overflow-x: hidden;
+    }
+
+    /* Top Navigation */
+    .navbar {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background: rgba(6, 58, 37, 0.95);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid rgba(253, 230, 138, 0.2);
+      padding: 14px 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      transition: all 0.3s ease;
+    }
+    .nav-brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      text-decoration: none;
+      color: #fff;
+    }
+    .nav-brand img {
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      border: 1.5px solid var(--gold-light);
+      background: var(--primary-deep);
+      object-fit: cover;
+    }
+    .nav-brand-title {
+      font-family: 'Amiri', serif;
+      font-size: 1.8rem;
+      font-weight: 700;
+      color: var(--gold-light);
+      letter-spacing: 0.5px;
+    }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+    .nav-links a {
+      color: #fff;
+      text-decoration: none;
+      font-size: 0.95rem;
+      font-weight: 500;
+      padding: 6px 12px;
+      border-radius: 8px;
+      transition: all 0.2s;
+    }
+    .nav-links a:hover, .nav-links a.active {
+      background: rgba(255, 255, 255, 0.12);
+      color: var(--gold-light);
+    }
+    .nav-btn {
+      background: linear-gradient(135deg, var(--gold), #B45309);
+      color: #fff !important;
+      font-weight: 700 !important;
+      box-shadow: 0 4px 12px rgba(217, 119, 6, 0.35);
+    }
+    .nav-btn:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 6px 16px rgba(217, 119, 6, 0.45);
+    }
+
+    /* Page Header */
+    .page-header {
+      position: relative;
+      background: linear-gradient(145deg, var(--primary-deep) 0%, var(--primary-dark) 55%, var(--primary) 100%);
+      color: #fff;
+      padding: 56px 20px 64px;
+      text-align: center;
+      overflow: hidden;
+    }
+    .page-header::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background-image: url('assets/hero-bg.jpg');
+      background-size: cover;
+      background-position: center;
+      opacity: 0.18;
+      mix-blend-mode: overlay;
+    }
+    .header-content {
+      position: relative;
+      max-width: 800px;
+      margin: 0 auto;
+    }
+    .header-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(254, 202, 202, 0.2);
+      border: 1px solid rgba(254, 202, 202, 0.4);
+      padding: 6px 16px;
+      border-radius: 999px;
+      font-size: 0.88rem;
+      font-weight: 700;
+      color: #FECACA;
+      margin-bottom: 18px;
+    }
+    .header-title {
+      font-family: 'Amiri', serif;
+      font-size: 3rem;
+      font-weight: 700;
+      color: var(--gold-light);
+      line-height: 1.2;
+      margin-bottom: 12px;
+      text-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+    }
+    .header-sub {
+      font-size: 1.15rem;
+      opacity: 0.92;
+      max-width: 650px;
+      margin: 0 auto;
+    }
+
+    /* Main Container & Cards */
+    .container {
+      max-width: 900px;
+      margin: 0 auto;
+      padding: 40px 20px 80px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 36px 32px;
+      margin-bottom: 28px;
+      box-shadow: var(--shadow);
+    }
+    .card-badge {
+      display: inline-block;
+      background: var(--danger-bg);
+      color: var(--danger-dark);
+      border: 1px solid var(--danger-border);
+      padding: 5px 14px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      margin-bottom: 16px;
+    }
+    .card h2 {
+      font-family: 'Amiri', serif;
+      color: var(--primary);
+      font-size: 1.85rem;
+      margin-bottom: 14px;
+      border-bottom: 2px solid #ECFDF5;
+      padding-bottom: 10px;
+    }
+    .card h3 {
+      font-size: 1.25rem;
+      color: var(--primary);
+      margin-top: 24px;
+      margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .step-number {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: var(--primary);
+      color: #fff;
+      font-size: 0.9rem;
+      font-weight: 700;
+    }
+    .danger-box {
+      background: var(--danger-bg);
+      border: 1.5px solid var(--danger-border);
+      border-radius: 14px;
+      padding: 20px 24px;
+      margin: 20px 0;
+      color: #7F1D1D;
+    }
+    .danger-box strong {
+      color: var(--danger-dark);
+      font-size: 1.05rem;
+      display: block;
+      margin-bottom: 6px;
+    }
+    .steps-list {
+      padding-right: 24px;
+      margin: 12px 0 20px;
+    }
+    .steps-list li {
+      margin-bottom: 10px;
+      font-size: 1.02rem;
+    }
+    .steps-list strong {
+      color: var(--primary-dark);
+    }
+
+    /* Email Box */
+    .email-action-box {
+      background: linear-gradient(135deg, #FFFBEB, #FEF3C7);
+      border: 1.5px solid #FDE68A;
+      border-radius: 14px;
+      padding: 24px;
+      margin: 20px 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 16px;
+    }
+    .email-action-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--danger);
+      color: #fff !important;
+      text-decoration: none;
+      padding: 12px 22px;
+      border-radius: 10px;
+      font-weight: 700;
+      font-size: 0.95rem;
+      box-shadow: 0 4px 12px rgba(220, 38, 38, 0.25);
+      transition: all 0.2s;
+    }
+    .email-action-btn:hover {
+      background: var(--danger-dark);
+      transform: translateY(-2px);
+      box-shadow: 0 6px 16px rgba(220, 38, 38, 0.35);
+    }
+
+    /* What is deleted table/grid */
+    .deletion-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 16px;
+      margin: 20px 0;
+    }
+    .deletion-item {
+      background: #F9FAFB;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .deletion-item.removed {
+      border-right: 4px solid var(--danger);
+    }
+    .deletion-item.kept {
+      border-right: 4px solid var(--primary);
+    }
+    .deletion-item h4 {
+      font-size: 1.05rem;
+      margin-bottom: 6px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .deletion-item.removed h4 { color: var(--danger); }
+    .deletion-item.kept h4 { color: var(--primary); }
+    .deletion-item p {
+      font-size: 0.9rem;
+      color: var(--text-muted);
+      margin: 0;
+    }
+
+    /* English Section (LTR) */
+    .en-section {
+      direction: ltr;
+      text-align: left;
+    }
+    .en-section h2 {
+      font-family: 'Tajawal', sans-serif;
+      font-weight: 800;
+    }
+    .en-section .steps-list {
+      padding-right: 0;
+      padding-left: 24px;
+    }
+    .en-section .deletion-item.removed {
+      border-right: 1px solid var(--border);
+      border-left: 4px solid var(--danger);
+    }
+    .en-section .deletion-item.kept {
+      border-right: 1px solid var(--border);
+      border-left: 4px solid var(--primary);
+    }
+
+    /* Action bar */
+    .action-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 14px;
+      margin-top: 24px;
+      padding-top: 20px;
+      border-top: 1px solid var(--border);
+    }
+    .btn-link {
+      color: var(--primary);
+      text-decoration: none;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.2s;
+    }
+    .btn-link:hover {
+      color: var(--gold);
+      transform: translateX(-3px);
+    }
+
+    /* Footer */
+    footer {
+      background: var(--primary-deep);
+      color: rgba(255, 255, 255, 0.8);
+      padding: 48px 20px;
+      border-top: 1px solid rgba(253, 230, 138, 0.15);
+      text-align: center;
+    }
+    .footer-links {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 20px;
+      margin-bottom: 20px;
+    }
+    .footer-links a {
+      color: #fff;
+      text-decoration: none;
+      font-size: 0.92rem;
+      transition: color 0.2s;
+    }
+    .footer-links a:hover {
+      color: var(--gold-light);
+    }
+    .footer-copy {
+      font-size: 0.88rem;
+      color: rgba(255, 255, 255, 0.6);
+    }
+
+    @media (max-width: 768px) {
+      .header-title { font-size: 2.2rem; }
+      .navbar { padding: 12px 16px; }
+      .nav-links { display: none; }
+      .card { padding: 24px 20px; }
+      .email-action-box { flex-direction: column; align-items: stretch; }
+      .email-action-btn { justify-content: center; }
+    }
   </style>
 </head>
 <body>
-  <main>
-    <h1>حذف الحساب والبيانات — تطبيق سَدْف</h1>
-    <p>يحترم تطبيق <strong>سَدْف</strong> حقك الكامل في حذف حسابك وجميع بياناتك السحابية في أي وقت.</p>
 
-    <h2>الطريقة الأولى: الحذف الفوري من داخل التطبيق</h2>
-    <ol>
-      <li>افتح تطبيق <strong>سَدْف</strong> وانتقل إلى <strong>الإعدادات والضبط</strong>.</li>
-      <li>من قسم <strong>المزامنة السحابية</strong> في الأعلى، اضغط على زر <strong>«حذف الحساب والبيانات»</strong>.</li>
-      <li>أكّد الطلب؛ سيتم فوراً حذف حسابك في Firebase وملف المزامنة ودفتر التدبر وسجل العبادات وبلاغاتك نهائياً.</li>
-    </ol>
-
-    <h2>الطريقة الثانية: طلب الحذف عبر البريد الإلكتروني</h2>
-    <div class="box">
-      إذا لم يعد التطبيق مثبتاً لديك، أرسل رسالة من نفس بريد Google المسجّل به إلى:
-      <br /><strong><a href="mailto:skandar.iraqi@gmail.com?subject=طلب حذف حساب سدف">skandar.iraqi@gmail.com</a></strong>
-      <br />وسنحذف جميع بياناتك نهائياً خلال مدة أقصاها 7 أيام عمل دون الاحتفاظ بأي نسخ.
+  <!-- Navigation Bar -->
+  <nav class="navbar">
+    <a href="index.html" class="nav-brand">
+      <img src="assets/logo.png" alt="شعار سَدْف" />
+      <span class="nav-brand-title">سَـدْف</span>
+    </a>
+    <div class="nav-links">
+      <a href="index.html">الرئيسية</a>
+      <a href="privacy-policy.html">سياسة الخصوصية</a>
+      <a href="delete-account.html" class="active">حذف الحساب</a>
+      <a href="https://github.com/skandariraqi/app-fon/releases/download/latest-debug/app-debug.apk" class="nav-btn">تحميل APK</a>
     </div>
+  </nav>
 
-    <p><a href="privacy-policy.html">← العودة إلى سياسة الخصوصية</a></p>
+  <!-- Page Header -->
+  <header class="page-header">
+    <div class="header-content">
+      <div class="header-badge">
+        <span>🗑️ حقك الكامل في الخصوصية وحذف البيانات</span>
+      </div>
+      <h1 class="header-title">حذف الحساب والبيانات السحابية</h1>
+      <p class="header-sub">
+        يحترم تطبيق «سَدْف» سيادتك الكاملة على بياناتك؛ يمكنك في أي وقت حذف حسابك السحابي وجميع سجلاتك نهائياً بضغطة زر واحدة أو عبر البريد الإلكتروني.
+      </p>
+    </div>
+  </header>
 
-    <section class="en">
-      <h1>Account &amp; Data Deletion — Sadaf App</h1>
-      <p>You can permanently delete your Sadaf cloud account and all associated cloud data (sync profile, Tadabbur reflections, worship logs, and feedback tickets) at any time:</p>
-      <ol>
-        <li><strong>In-App Instant Deletion:</strong> Open <em>Sadaf → Settings → Cloud Sync → Delete Account &amp; Data</em>. All cloud records and your Firebase Auth account are deleted immediately.</li>
-        <li><strong>Email Request:</strong> Send an email from your registered Google address to <a href="mailto:skandar.iraqi@gmail.com?subject=Sadaf%20Account%20Deletion%20Request">skandar.iraqi@gmail.com</a>. All associated cloud data will be permanently deleted within 7 business days with zero retention.</li>
+  <!-- Content Section -->
+  <main class="container">
+
+    <!-- Arabic Version -->
+    <article class="card">
+      <span class="card-badge">إجراءات الحذف الفوري — تطبيق سَدْف</span>
+      <h2>طرق حذف حسابك السحابي وبياناتك نهائياً</h2>
+      <p>
+        إذا قمت سابقاً بتسجيل الدخول بحساب Google لتفعيل المزامنة السحابية في تطبيق <strong>سَدْف</strong> (معرف الحزمة: <code>com.aistudio.zadulmuslim.kwrypx</code>)، يمكنك طلب حذف الحساب فوراً ودون أي قيود باتباع إحدى الطريقتين التاليتين:
+      </p>
+
+      <div class="danger-box">
+        <strong>تنبيه هام حول الحذف النهائي:</strong>
+        عملية الحذف السحابي نهائية ولا يمكن التراجع عنها؛ سيتم شطب حساب المصادقة الخاص بك في خوادم Google Firebase، وحذف جميع ملفات المزامنة السحابية، وخواطر دفتر التدبر، وسجل العبادات المشترك بشكل دائم.
+      </div>
+
+      <h3><span class="step-number">1</span> الطريقة الأولى: الحذف الفوري والمباشر من داخل التطبيق</h3>
+      <p>هذه الطريقة فورية وتتم في أقل من 5 ثوانٍ مباشرة من هاتفك:</p>
+      <ol class="steps-list">
+        <li>افتح تطبيق <strong>سَدْف</strong> على هاتفك، ثم انتقل إلى تبويب <strong>«الإعدادات والضبط»</strong>.</li>
+        <li>في أعلى الصفحة في قسم <strong>«المزامنة السحابية»</strong>، ستجد بطاقة حسابك المسجّل.</li>
+        <li>اضغط على الزر الأحمر: <strong>«حذف الحساب والبيانات السحابية نهائياً»</strong>.</li>
+        <li>ستظهر لك نافذة تأكيد تحذيرية؛ اضغط على <strong>«نعم، احذف حسابي نهائياً»</strong>.</li>
+        <li>يتم فوراً مسح حسابك من قاعدة البيانات السحابية (Firebase Authentication &amp; Firestore) وتسجيل خروجك تلقائياً.</li>
       </ol>
-    </section>
+
+      <h3><span class="step-number">2</span> الطريقة الثانية: طلب الحذف المباشر عبر البريد الإلكتروني</h3>
+      <p>إذا قمت بحذف التطبيق من هاتفك مسبقاً، يمكنك إرسال طلب حذف بالبريد وسيقوم المطور بتنفيذه يدوياً:</p>
+      
+      <div class="email-action-box">
+        <div>
+          <strong style="color: var(--primary-dark); font-size: 1.05rem; display: block; margin-bottom: 4px;">
+            طلب حذف بيانات حساب سَدْف
+          </strong>
+          <span style="font-size: 0.92rem; color: var(--text-muted);">
+            أرسل طلباً من بريدك الإلكتروني المسجّل به في التطبيق وسيتم الحذف الكامل خلال مدة أقصاها <strong>7 أيام عمل</strong>.
+          </span>
+        </div>
+        <a href="mailto:skandar.iraqi@gmail.com?subject=طلب%20حذف%20حساب%20سدف&body=السلام%20عليكم،%0Aأرجو%20حذف%20حسابي%20وكافة%20البيانات%20السحابية%20المرتبطة%20به%20في%20تطبيق%20سَدْف%20نهائياً.%0Aالبريد%20المسجل:%20" class="email-action-btn">
+          ✉️ إرسال طلب الحذف بالبريد
+        </a>
+      </div>
+
+      <h3 style="margin-top: 32px;">ما الذي يحدث لبياناتك عند الحذف؟</h3>
+      <div class="deletion-grid">
+        <div class="deletion-item removed">
+          <h4>❌ ما يتم حذفه نهائياً</h4>
+          <p>حساب المصادقة في Firebase، ملف المزامنة السحابية، دفتر التدبر السحابي، سجل العبادات، والبلاغات المرفوعة إن وجدت.</p>
+        </div>
+        <div class="deletion-item kept">
+          <h4>💾 ما يبقى على هاتفك محلياً</h4>
+          <p>تبقى بيانات التطبيق المحفوظة على ذاكرة هاتفك (مثل مصحف المدينة المحمّل وملفات JSON المحلية) ويمكنك مسحها بمسح بيانات التطبيق من إعدادات أندرويد.</p>
+        </div>
+      </div>
+
+      <div class="action-bar">
+        <a href="privacy-policy.html" class="btn-link">← قراءة سياسة الخصوصية وحماية البيانات</a>
+        <a href="index.html" class="btn-link">العودة إلى الصفحة الرئيسية →</a>
+      </div>
+    </article>
+
+    <!-- English Version (Compliant with Google Play Account Deletion Requirement) -->
+    <article class="card en-section">
+      <span class="card-badge">English Version — Google Play Deletion Compliance</span>
+      <h2>Account &amp; Cloud Data Deletion for Sadaf (سَدْف)</h2>
+      <p>
+        If you have previously signed in with Google to enable cloud sync in the <strong>Sadaf</strong> app (Package: <code>com.aistudio.zadulmuslim.kwrypx</code>), you may permanently delete your cloud account and all associated user data at any time without fees or retention:
+      </p>
+
+      <div class="danger-box">
+        <strong>Important Warning:</strong>
+        Deletion of your cloud data is irreversible. Your Firebase Authentication record, Firestore user sync profile, cloud reflections, worship logs, and shared Khatmah circles will be permanently erased.
+      </div>
+
+      <h3><span class="step-number">1</span> Option 1: Instant In-App Deletion</h3>
+      <p>Instant self-service deletion takes less than 5 seconds directly on your Android phone:</p>
+      <ol class="steps-list">
+        <li>Open the <strong>Sadaf</strong> app on your device and navigate to <strong>Settings</strong>.</li>
+        <li>At the top under the <strong>Cloud Sync</strong> section, view your registered profile.</li>
+        <li>Tap the red button labeled: <strong>"Delete Account &amp; Data"</strong>.</li>
+        <li>Confirm the dialog; your account, Firebase record, and cloud profile are deleted immediately.</li>
+      </ol>
+
+      <h3><span class="step-number">2</span> Option 2: Email Deletion Request</h3>
+      <p>If you no longer have the app installed, send a request from your registered Google email address:</p>
+
+      <div class="email-action-box">
+        <div>
+          <strong style="color: var(--primary-dark); font-size: 1.05rem; display: block; margin-bottom: 4px;">
+            Direct Email Deletion Request
+          </strong>
+          <span style="font-size: 0.92rem; color: var(--text-muted);">
+            Send your request to <strong>skandar.iraqi@gmail.com</strong>. All cloud records will be permanently removed within <strong>7 business days</strong>.
+          </span>
+        </div>
+        <a href="mailto:skandar.iraqi@gmail.com?subject=Sadaf%20Account%20Deletion%20Request&body=Please%20permanently%20delete%20my%20Sadaf%20cloud%20account%20and%20all%20associated%20data.%0AMy%20registered%20email%20is:%20" class="email-action-btn">
+          ✉️ Send Deletion Email
+        </a>
+      </div>
+
+      <div class="action-bar">
+        <a href="privacy-policy.html" class="btn-link">← View Privacy Policy</a>
+        <a href="index.html" class="btn-link">Back to Home →</a>
+      </div>
+    </article>
+
   </main>
+
+  <!-- Footer -->
+  <footer>
+    <div class="footer-links">
+      <a href="index.html">الرئيسية</a>
+      <a href="index.html#features">مزايا التطبيق</a>
+      <a href="index.html#quran">المصحف والتلاوات</a>
+      <a href="privacy-policy.html">سياسة الخصوصية</a>
+      <a href="delete-account.html">حذف الحساب والبيانات</a>
+      <a href="mailto:skandar.iraqi@gmail.com">تواصل معنا</a>
+    </div>
+    <p class="footer-copy">
+      تطبيق «سَدْف» — وقف إسلامي وصدقة جارية لكل مسلم • جميع الحقوق محفوظة لوجه الله تعالى © 2026.
+    </p>
+  </footer>
+
 </body>
 </html>

@@ -41,6 +41,8 @@ jobs:
             echo "::warning::debug.keystore.base64 and DEBUG_KEYSTORE_BASE64 secret are missing; generating temporary keystore (Google Sign-In SHA-1 will not match Firebase)."
             keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
           fi
+          echo "Verified debug.keystore SHA-1:"
+          keytool -list -v -keystore debug.keystore -storepass android -alias androiddebugkey | grep "SHA1:" || true
           if [ -n "$GOOGLE_SERVICES_JSON" ]; then
             printf '%s\n' "$GOOGLE_SERVICES_JSON" > app/google-services.json
           elif [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then

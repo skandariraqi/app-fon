@@ -100,7 +100,8 @@ class SadafCloudRepository(
     constructor(context: Context) : this(
         FirebaseFirestore.getInstance(
             resolveFirestoreDatabaseId(context.applicationContext)
-        )
+        ),
+        safeFirebaseAuthOrNull(context.applicationContext) ?: Firebase.auth
     )
 
     companion object {

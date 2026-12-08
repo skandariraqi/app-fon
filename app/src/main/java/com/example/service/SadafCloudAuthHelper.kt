@@ -15,6 +15,7 @@ import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
 import com.google.firebase.Firebase
 import com.google.firebase.FirebaseApp
+import com.google.firebase.FirebaseOptions
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
@@ -30,14 +31,31 @@ import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 
 /**
- * Safely returns FirebaseAuth only if FirebaseApp has been initialized (e.g. google-services.json is bundled).
- * Prevents crashes on CI/GitHub Actions builds where google-services.json may be omitted.
+ * Standard Web Client ID for Sadaf Google Sign-In (Client Type 3 in google-services.json).
+ * Infallible fallback if R8 resource shrinking or package namespace resolution omits default_web_client_id.
+ */
+const val SADAFF_DEFAULT_WEB_CLIENT_ID = "212387939966-134619c7u8cnvd59f82derguvvravplu.apps.googleusercontent.com"
+
+/**
+ * Safely returns FirebaseAuth only if FirebaseApp has been initialized.
+ * Falls back to explicit FirebaseOptions initialization if auto-init did not run.
  */
 fun safeFirebaseAuthOrNull(context: Context): FirebaseAuth? {
     return try {
         val appCtx = context.applicationContext
         if (FirebaseApp.getApps(appCtx).isEmpty()) {
             runCatching { FirebaseApp.initializeApp(appCtx) }
+        }
+        if (FirebaseApp.getApps(appCtx).isEmpty()) {
+            runCatching {
+                val options = FirebaseOptions.Builder()
+                    .setApplicationId("1:212387939966:android:28c6a319058fd6d1b67a2f")
+                    .setProjectId("gen-lang-client-0752044301")
+                    .setApiKey("AIzaSyBEK-2aqN5sWrget06ngCBvBhr0VzO6hHc")
+                    .setStorageBucket("gen-lang-client-0752044301.firebasestorage.app")
+                    .build()
+                FirebaseApp.initializeApp(appCtx, options)
+            }
         }
         if (FirebaseApp.getApps(appCtx).isEmpty()) null else Firebase.auth
     } catch (_: Exception) {
@@ -47,10 +65,10 @@ fun safeFirebaseAuthOrNull(context: Context): FirebaseAuth? {
 
 /**
  * Resolves the Google Services generated `default_web_client_id` string resource dynamically at runtime.
- * Avoids compile-time `Unresolved reference 'default_web_client_id'` when building in CI without `google-services.json`.
+ * Guarantees SADAFF_DEFAULT_WEB_CLIENT_ID fallback so Credential Manager always receives a valid client ID.
  */
-fun resolveDefaultWebClientId(context: Context): String? {
-    val pkgCandidates = listOf(context.packageName, "com.example").distinct()
+fun resolveDefaultWebClientId(context: Context): String {
+    val pkgCandidates = listOf(context.packageName, "com.example", "com.aistudio.zadulmuslim.kwrypx").distinct()
     for (pkg in pkgCandidates) {
         val resId = context.resources.getIdentifier("default_web_client_id", "string", pkg)
         if (resId != 0) {
@@ -58,7 +76,7 @@ fun resolveDefaultWebClientId(context: Context): String? {
             if (value != null) return value
         }
     }
-    return null
+    return SADAFF_DEFAULT_WEB_CLIENT_ID
 }
 
 /**
@@ -106,10 +124,6 @@ fun attemptAutoSignIn(
         return
     }
     val clientId = resolveDefaultWebClientId(context)
-    if (clientId.isNullOrBlank()) {
-        onUnauthenticated()
-        return
-    }
     val googleIdOption = GetGoogleIdOption.Builder()
         .setFilterByAuthorizedAccounts(true)
         .setServerClientId(clientId)
@@ -150,16 +164,11 @@ fun onGoogleSignInClicked(
 ) {
     val auth = safeFirebaseAuthOrNull(context)
     if (auth == null) {
-        Log.e("SadafAuth", "FirebaseApp is not initialized; google-services.json was not bundled in this build.")
-        onAuthError("المزامنة السحابية غير مفعّلة في هذه النسخة التجريبية؛ يرجى تثبيت النسخة الرسمية المكتملة لتفعيل تسجيل الدخول بحساب Google.")
+        Log.e("SadafAuth", "FirebaseApp could not be initialized.")
+        onAuthError("تعذر تهيئة خدمات المزامنة السحابية؛ يرجى التأكد من اتصال الإنترنت وإعادة المحاولة.")
         return
     }
     val clientId = resolveDefaultWebClientId(context)
-    if (clientId.isNullOrBlank()) {
-        Log.e("SadafAuth", "default_web_client_id string resource is missing in this build.")
-        onAuthError("تعذر تهيئة تسجيل الدخول بحساب Google في هذا الإصدار؛ يرجى التحديث لأحدث نسخة.")
-        return
-    }
     val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
     val primaryRequest = GetCredentialRequest.Builder()
         .addCredentialOption(signInOption)
@@ -168,7 +177,7 @@ fun onGoogleSignInClicked(
         try {
             val activity = context.findActivity()
             if (activity == null) {
-                onAuthError("تعذر فتح نافذة تسجيل الدخول")
+                onAuthError("تعذر فتح نافذة تسجيل الدخول (سياق الشاشة غير متوفر)")
                 return@launch
             }
             val cred = try {
@@ -176,10 +185,11 @@ fun onGoogleSignInClicked(
             } catch (cancelEx: GetCredentialCancellationException) {
                 throw cancelEx
             } catch (primaryErr: Exception) {
-                Log.w("Auth", "Primary GetSignInWithGoogleOption failed (${primaryErr.javaClass.simpleName}), trying GetGoogleIdOption fallback", primaryErr)
+                Log.w("Auth", "Primary GetSignInWithGoogleOption failed (${primaryErr.javaClass.simpleName}): ${primaryErr.message}, trying GetGoogleIdOption fallback", primaryErr)
                 val fallbackOption = GetGoogleIdOption.Builder()
                     .setFilterByAuthorizedAccounts(false)
                     .setServerClientId(clientId)
+                    .setAutoSelectEnabled(false)
                     .build()
                 val fallbackRequest = GetCredentialRequest.Builder()
                     .addCredentialOption(fallbackOption)
@@ -192,14 +202,29 @@ fun onGoogleSignInClicked(
                 auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
                 onAuthSuccess()
             } else {
-                onAuthError("نوع بيانات اعتماد غير متوقع")
+                onAuthError("نوع بيانات اعتماد غير متوقع عند تسجيل الدخول.")
             }
         } catch (e: GetCredentialCancellationException) {
             Log.w("Auth", "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
             onAuthCancelled()
         } catch (e: Exception) {
             Log.e("Auth", "Google Sign-In failed", e)
-            onAuthError("تعذر تسجيل الدخول بحساب Google: ${e.localizedMessage ?: e.javaClass.simpleName}")
+            val rawMsg = e.localizedMessage ?: e.message ?: e.javaClass.simpleName
+            val friendlyMsg = when {
+                rawMsg.contains("10") || rawMsg.contains("DEVELOPER_ERROR", ignoreCase = true) ->
+                    "تعذر التحقق من بصمة المفتاح (SHA-1) لتطبيقك مع إعدادات Firebase Console. يرجى تثبيت النسخة الرسمية الصادرة من GitHub مع المفتاح المسجل."
+                rawMsg.contains("16") || rawMsg.contains("CANCELED", ignoreCase = true) ->
+                    "تم إلغاء عملية تسجيل الدخول."
+                rawMsg.contains("network", ignoreCase = true) || rawMsg.contains("7") ->
+                    "تعذر الاتصال بخوادم Google؛ يرجى التحقق من اتصال الإنترنت والمحاولة مجدداً."
+                rawMsg.contains("No credential", ignoreCase = true) || rawMsg.contains("28433") ->
+                    "لم يتم العثور على حساب Google متاح في هاتفك أو تم رفض الإذن من خدمات Google Play."
+                rawMsg.contains("configuration", ignoreCase = true) || rawMsg.contains("disabled", ignoreCase = true) ->
+                    "مزود تسجيل الدخول بحساب Google غير مفعّل في Firebase Console (Authentication -> Sign-in method -> Google)."
+                else ->
+                    "تعذر تسجيل الدخول بحساب Google: $rawMsg"
+            }
+            onAuthError(friendlyMsg)
         }
     }
 }
