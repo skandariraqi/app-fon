@@ -179,8 +179,8 @@ data class SadafSocialChannelsConfig(
     val youtubeUrl: String = "",
     val tiktokUrl: String = "",
     val xUrl: String = "",
-    val customLabel: String = "",
-    val customUrl: String = "",
+    val customLabel: String = "موقع سَدْف الرسمي",
+    val customUrl: String = "https://skandariraqi.github.io/app-fon/",
     val updatedBy: String = "",
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {

@@ -968,6 +968,24 @@ fun SettingsScreen(
                             }
 
                             OutlinedButton(
+                                onClick = {
+                                    com.example.service.SadafSocialPublisher.openSocialChannelUrl(
+                                        context = context,
+                                        rawUrl = "https://skandariraqi.github.io/app-fon/",
+                                        platformTitle = "موقع سَدْف التعريفي"
+                                    )
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("settings_official_website_btn"),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Icon(Icons.Filled.Language, contentDescription = null, modifier = Modifier.size(18.dp), tint = IslamicGreenPrimary)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("زيارة موقع سَدْف التعريفي الرسمي (الويب)", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            }
+
+                            OutlinedButton(
                                 onClick = { showPrivacyDialog = true },
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1149,7 +1167,7 @@ fun SettingsScreen(
                     }
                     item {
                         Text(
-                            text = "4. حقك الكامل في حذف بياناتك:\nيمكنك في أي وقت حذف حسابك وجميع بياناتك السحابية نهائياً مباشرة من قسم «المزامنة السحابية» أعلى صفحة الإعدادات عبر زر «حذف الحساب والبيانات»، أو بمراسلتنا على:\n${SadafAdminRepository.OWNER_ADMIN_EMAIL}",
+                            text = "4. حقك الكامل في حذف بياناتك:\nيمكنك في أي وقت حذف حسابك وجميع بياناتك السحابية نهائياً مباشرة من قسم «المزامنة السحابية» أعلى صفحة الإعدادات عبر زر «حذف الحساب والبيانات»، أو عبر صفحة الويب:\nhttps://skandariraqi.github.io/app-fon/delete-account.html\nأو بمراسلتنا على:\n${SadafAdminRepository.OWNER_ADMIN_EMAIL}",
                             fontSize = 12.5.sp,
                             lineHeight = 19.sp,
                             color = IslamicGreenPrimary
@@ -1163,6 +1181,19 @@ fun SettingsScreen(
                     colors = ButtonDefaults.buttonColors(containerColor = IslamicGreenPrimary)
                 ) {
                     Text("فهمت")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        com.example.service.SadafSocialPublisher.openSocialChannelUrl(
+                            context = context,
+                            rawUrl = "https://skandariraqi.github.io/app-fon/privacy-policy.html",
+                            platformTitle = "صفحة الخصوصية على الويب"
+                        )
+                    }
+                ) {
+                    Text("فتح في المتصفح")
                 }
             }
         )

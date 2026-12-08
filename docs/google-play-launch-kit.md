@@ -45,8 +45,8 @@
 - **Does your app collect or share any of the required user data types?** → **Yes** (عند تفعيل المزامنة السحابية الاختيارية فقط).
 - **Is all of the user data collected by your app encrypted in transit?** → **Yes** (HTTPS / Firebase TLS).
 - **Do you provide a way for users to request that their data is deleted?** → **Yes**
-  - **Delete account URL:** `https://<YOUR-GITHUB-USERNAME>.github.io/<YOUR-REPO>/delete-account.html`
-- **Privacy Policy URL:** `https://<YOUR-GITHUB-USERNAME>.github.io/<YOUR-REPO>/privacy-policy.html`
+  - **Delete account URL:** `https://skandariraqi.github.io/app-fon/delete-account.html`
+- **Privacy Policy URL:** `https://skandariraqi.github.io/app-fon/privacy-policy.html`
 - **Data Types Collected (Optional / Not Shared with third parties / No Ads):**
   - **Personal info → Name & Email address:** Collected only if user opts into Google Sign-In (App functionality & Account management).
   - **Location → Approximate / Precise location:** Used locally for Prayer Times, Qibla, and Nearest Mosques; optional (user can pick city manually); not shared or sold.
@@ -55,7 +55,10 @@
 ---
 
 ## 4. خطوات تفعيل تسجيل الدخول والخصوصية خلال 5 دقائق
-1. ادفع المشروع إلى GitHub ثم من **Settings → Pages** اختر الفرع `main` والمجلد `/docs` واضغط **Save** لتحصل فوراً على روابط `privacy-policy.html` و `delete-account.html`.
+1. روابط صفحاتك أصبحت حية الآن ومفعلة على:
+   - الموقع التعريفي: `https://skandariraqi.github.io/app-fon/`
+   - سياسة الخصوصية: `https://skandariraqi.github.io/app-fon/privacy-policy.html`
+   - حذف الحساب: `https://skandariraqi.github.io/app-fon/delete-account.html`
 2. صدّر ملف **AAB** من قائمة الإعدادات في AI Studio وارفعه في **Google Play Console → Testing → Internal testing**.
 3. من **Play Console → Setup → App signing** انسخ **SHA-1** و **SHA-256** وأضفهما في **Firebase Console → Project Settings → Your Android App (`com.aistudio.zadulmuslim.kwrypx`)**.
 4. ثبّت التطبيق وسجّل الدخول بحسابك الإداري (`skandar.iraqi@gmail.com`) ثم افتح **الإعدادات ← لوحة الإدارة ← القنوات والنشر** وأدخل روابط قنواتك (تلجرام، واتساب، فيسبوك، إنستغرام) لتظهر فوراً لجميع المستخدمين.
