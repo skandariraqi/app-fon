@@ -135,6 +135,7 @@ fun SadafGoogleSignInCard(
                         onAuthError = { err ->
                             isLoading = false
                             authError = err
+                            Toast.makeText(context, err, Toast.LENGTH_LONG).show()
                         },
                         onAuthCancelled = {
                             isLoading = false
