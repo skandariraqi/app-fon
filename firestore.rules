@@ -250,6 +250,20 @@ service cloud.firestore {
         data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
 
+    function isValidSocialChannelsConfig(data) {
+      return isSafeHttpsOrEmpty(data.telegramUrl) &&
+        isSafeHttpsOrEmpty(data.whatsappUrl) &&
+        isSafeHttpsOrEmpty(data.facebookUrl) &&
+        isSafeHttpsOrEmpty(data.instagramUrl) &&
+        isSafeHttpsOrEmpty(data.youtubeUrl) &&
+        isSafeHttpsOrEmpty(data.tiktokUrl) &&
+        isSafeHttpsOrEmpty(data.xUrl) &&
+        data.customLabel is string && data.customLabel.size() <= 40 &&
+        isSafeHttpsOrEmpty(data.customUrl) &&
+        data.updatedBy is string && data.updatedBy.size() <= 120 &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
     // ==================== Collection Rules ====================
 
     // Admins registry (clients can check only their own UID; strictly owner-admin manages co-admins)
@@ -408,9 +422,9 @@ service cloud.firestore {
       allow delete: if isAdmin() && isValidId(updateId);
     }
 
-    // Global Remote App Configuration (/app_config/global, /app_config/support, /app_config/release_notes)
+    // Global Remote App Configuration (/app_config/global, /app_config/support, /app_config/release_notes, /app_config/social_channels)
     match /app_config/{configId} {
-      allow get: if isSignedIn() && configId in ['global', 'support', 'release_notes'];
+      allow get: if isSignedIn() && configId in ['global', 'support', 'release_notes', 'social_channels'];
       allow list: if false;
 
       allow create, update: if isAdmin() && (
@@ -446,7 +460,19 @@ service cloud.firestore {
           incoming().keys().hasOnly([
             'versionName', 'title', 'highlights', 'published', 'updatedBy', 'updatedAt'
           ]) &&
-          isValidReleaseNotesConfig(incoming()))
+          isValidReleaseNotesConfig(incoming())) ||
+        (configId == 'social_channels' &&
+          incoming().keys().hasAll([
+            'telegramUrl', 'whatsappUrl', 'facebookUrl', 'instagramUrl',
+            'youtubeUrl', 'tiktokUrl', 'xUrl', 'customLabel', 'customUrl',
+            'updatedBy', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'telegramUrl', 'whatsappUrl', 'facebookUrl', 'instagramUrl',
+            'youtubeUrl', 'tiktokUrl', 'xUrl', 'customLabel', 'customUrl',
+            'updatedBy', 'updatedAt'
+          ]) &&
+          isValidSocialChannelsConfig(incoming()))
       );
 
       allow delete: if false;
@@ -541,9 +567,11 @@ service cloud.firestore {
 
     // Group & Family Khatmah Circles (/khatmah_circles/{circleId})
     match /khatmah_circles/{circleId} {
-      // Signed-in users can look up circles by inviteCode or observe circles they belong to
-      allow get: if isSignedIn() && isValidId(circleId);
-      allow list: if isSignedIn();
+      // Members can read their circles directly; non-members can only look up a single circle by exact 6-char inviteCode (limit <= 1)
+      allow get: if isSignedIn() && isValidId(circleId) &&
+        (request.auth.uid in existing().memberUids || isAdmin());
+      allow list: if isSignedIn() &&
+        (request.auth.uid in resource.data.memberUids || request.query.limit <= 1 || isAdmin());
 
       allow create: if isSignedIn() &&
         isValidId(circleId) &&
@@ -562,14 +590,25 @@ service cloud.firestore {
         isValidId(circleId) &&
         isValidKhatmahCircle(incoming()) &&
         request.auth.uid in incoming().memberUids &&
+        incoming().memberUids.hasAll(existing().memberUids) &&
         incoming().creatorUid == existing().creatorUid &&
         incoming().inviteCode == existing().inviteCode &&
         incoming().createdAt == existing().createdAt &&
         incoming().title == existing().title &&
         incoming().creatorName == existing().creatorName &&
-        incoming().diff(existing()).affectedKeys().hasOnly([
-          'memberUids', 'juzAssignments', 'completedCount', 'updatedAt'
-        ]);
+        (
+          // Existing members can claim/complete/release Juz slots
+          (request.auth.uid in existing().memberUids &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'memberUids', 'juzAssignments', 'completedCount', 'updatedAt'
+            ])) ||
+          // New joiner via invite code can ONLY append themselves to memberUids
+          (!(request.auth.uid in existing().memberUids) &&
+            incoming().memberUids.size() == existing().memberUids.size() + 1 &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'memberUids', 'updatedAt'
+            ]))
+        );
 
       allow delete: if isSignedIn() && isValidId(circleId) &&
         (existing().creatorUid == request.auth.uid || isAdmin());

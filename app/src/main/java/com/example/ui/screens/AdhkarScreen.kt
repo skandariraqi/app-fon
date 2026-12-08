@@ -340,13 +340,13 @@ fun AdhkarScreen(
                             Row {
                                 IconButton(
                                     onClick = { copyToClipboard(dhikr.text) },
-                                    modifier = Modifier.size(34.dp)
+                                    modifier = Modifier.size(48.dp)
                                 ) {
                                     Icon(
                                         Icons.Filled.ContentCopy,
                                         contentDescription = "نسخ",
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(18.dp)
+                                        modifier = Modifier.size(19.dp)
                                     )
                                 }
 
@@ -354,25 +354,25 @@ fun AdhkarScreen(
                                     onClick = {
                                         onShareAsCard(dhikr.text, "${dhikr.category.title} • ${dhikr.reference}")
                                     },
-                                    modifier = Modifier.size(34.dp)
+                                    modifier = Modifier.size(48.dp)
                                 ) {
                                     Icon(
                                         Icons.Filled.Image,
                                         contentDescription = "تصميم بطاقة",
                                         tint = IslamicGoldDark,
-                                        modifier = Modifier.size(18.dp)
+                                        modifier = Modifier.size(19.dp)
                                     )
                                 }
 
                                 IconButton(
                                     onClick = { shareDhikr(dhikr) },
-                                    modifier = Modifier.size(34.dp)
+                                    modifier = Modifier.size(48.dp)
                                 ) {
                                     Icon(
                                         Icons.Filled.Share,
                                         contentDescription = "مشاركة",
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(18.dp)
+                                        modifier = Modifier.size(19.dp)
                                     )
                                 }
                             }

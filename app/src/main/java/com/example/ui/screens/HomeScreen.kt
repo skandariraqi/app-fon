@@ -84,6 +84,7 @@ fun HomeScreen(
     val settings by userPrefs.settings.collectAsState()
     val remoteConfig by SadafRemoteConfigStore.appConfig.collectAsState()
     val supportConfig by SadafRemoteConfigStore.supportConfig.collectAsState()
+    val socialChannels by SadafRemoteConfigStore.socialChannels.collectAsState()
     val isCurrentlyDark = when (settings.themeMode) {
         "dark" -> true
         "light" -> false
@@ -1176,6 +1177,15 @@ fun HomeScreen(
                         }
                     }
                 }
+            }
+        }
+
+        // Official Social Media Channels Card (shown automatically once admin configures channel URLs)
+        if (socialChannels.activeChannels().isNotEmpty()) {
+            item {
+                com.example.ui.components.OfficialSocialChannelsCard(
+                    config = socialChannels
+                )
             }
         }
 

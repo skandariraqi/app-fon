@@ -63,11 +63,20 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
+        // Preload complete 6,236-Ayah offline Uthmani Quran & 604 Medina page map off the main thread
+        Thread {
+            com.example.data.QuranData.ensureFullQuranLoaded(applicationContext)
+        }.apply {
+            isDaemon = true
+            start()
+        }
+
         // Create notification channel & initialize audio/widget/prayer reminders
         NotificationHelper.createNotificationChannel(this)
         QuranAudioController.getInstance().init(this)
         PrayerReminderScheduler.scheduleNext(this)
         SadafPrayerWidgetProvider.updateAllWidgets(this)
+        SadafRemoteConfigStore.loadCachedSocialChannels(applicationContext)
 
         val userPrefs = UserPreferencesRepository(this)
 
@@ -182,6 +191,11 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
                 launch {
                     adminRepo.observePublishedDawahCards().collect { cards ->
                         SadafRemoteConfigStore.updateRemoteDawahCards(cards)
+                    }
+                }
+                launch {
+                    adminRepo.observeSocialChannels().collect { channels ->
+                        SadafRemoteConfigStore.saveCachedSocialChannels(context.applicationContext, channels)
                     }
                 }
             }
@@ -350,6 +364,20 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
                 .padding(innerPadding),
             color = MaterialTheme.colorScheme.background
         ) {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.TopCenter
+            ) {
+                Box(
+                    modifier = if (activeSurahForReading != null) {
+                        Modifier.fillMaxSize()
+                    } else {
+                        Modifier
+                            .fillMaxHeight()
+                            .widthIn(max = 760.dp)
+                            .fillMaxWidth()
+                    }
+                ) {
             when {
                 // Custom Dawah & Visual Tadabbur Card Studio Screen (overlays Mushaf/Tadabbur cleanly)
                 isCardCreatorOpen -> {
@@ -625,10 +653,16 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
                                     adminInitialTab = 0
                                     isAdminConsoleOpen = true
                                 },
+                                onOpenAdminSocialChannels = {
+                                    adminInitialTab = 9
+                                    isAdminConsoleOpen = true
+                                },
                                 onBack = { currentDestination = MainDestination.HOME }
                             )
                         }
                     }
+                }
+            }
                 }
             }
         }

@@ -38,6 +38,7 @@ import com.example.service.RemoteDawahCard
 import com.example.service.RemoteQuizQuestion
 import com.example.service.SadafAdminRepository
 import com.example.service.SadafAppConfig
+import com.example.service.SadafSocialChannelsConfig
 import com.example.service.SadafSupportConfig
 import com.example.service.SupportMethodEntry
 import com.example.service.safeAuthStateFlow
@@ -214,6 +215,8 @@ private fun SadafAdminDashboardContent(
         .collectAsStateWithLifecycle(initialValue = emptyList())
     val liveSupportConfig by remember(adminRepo) { adminRepo.observeSupportConfig() }
         .collectAsStateWithLifecycle(initialValue = SadafSupportConfig())
+    val liveSocialChannels by remember(adminRepo) { adminRepo.observeSocialChannels() }
+        .collectAsStateWithLifecycle(initialValue = com.example.service.SadafRemoteConfigStore.socialChannels.value)
     val supportMethods by remember(adminRepo) { adminRepo.observeAllSupportMethodsForAdmin() }
         .collectAsStateWithLifecycle(initialValue = emptyList())
     val coAdmins by remember(adminRepo, isOwnerAdmin) {
@@ -228,7 +231,7 @@ private fun SadafAdminDashboardContent(
     val releaseNotes by remember(communityRepo) { communityRepo.observeReleaseNotes() }
         .collectAsStateWithLifecycle(initialValue = com.example.service.ReleaseNotesConfig())
 
-    var selectedTab by remember(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 8)) }
+    var selectedTab by remember(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 9)) }
     val openTicketCount = allTickets.count { it.status != "RESOLVED" }
     val tabs = listOf(
         "نظرة عامة",
@@ -239,7 +242,8 @@ private fun SadafAdminDashboardContent(
         "الدعم والتبرع",
         "المشرفون",
         if (openTicketCount > 0) "الرسائل ($openTicketCount)" else "الرسائل والبلاغات",
-        "التنبيهات والتحديثات"
+        "التنبيهات والتحديثات",
+        "القنوات والنشر"
     )
 
     var editingLibraryItem by remember { mutableStateOf<LibraryUpdateEntry?>(null) }
@@ -493,6 +497,23 @@ private fun SadafAdminDashboardContent(
                 broadcasts = allBroadcasts,
                 releaseNotes = releaseNotes,
                 communityRepo = communityRepo
+            )
+            9 -> AdminSocialPublisherTab(
+                liveSocialChannels = liveSocialChannels,
+                onSaveSocialChannels = { updated ->
+                    scope.launch {
+                        val res = adminRepo.saveSocialChannels(context.applicationContext, updated)
+                        if (res.isSuccess) {
+                            Toast.makeText(context, "تم حفظ وتعميم روابط القنوات فوراً ✓", Toast.LENGTH_SHORT).show()
+                        } else {
+                            Toast.makeText(
+                                context,
+                                res.exceptionOrNull()?.localizedMessage ?: "تعذر حفظ روابط القنوات",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    }
+                }
             )
         }
     }

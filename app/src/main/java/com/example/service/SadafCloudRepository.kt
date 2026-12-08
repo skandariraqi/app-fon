@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import com.google.firebase.Firebase
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.DocumentId
 import com.google.firebase.firestore.DocumentSnapshot
@@ -103,6 +104,8 @@ class SadafCloudRepository(
     )
 
     companion object {
+        private const val TAG_REPO = "SadafCloudRepo"
+
         fun resolveFirestoreDatabaseId(context: Context): String {
             return runCatching {
                 context.getString(com.example.R.string.firestore_database_id)
@@ -363,6 +366,60 @@ class SadafCloudRepository(
                 }
         )
     }
+
+    /**
+     * Google Play User Data Policy compliant permanent deletion of all user-owned
+     * cloud documents (/users/{uid}/reflections, /users/{uid}/worship_logs, /users/{uid})
+     * followed by Firebase Authentication account deletion.
+     */
+    suspend fun deleteUserCloudDataAndAccount(userId: String): Result<String> {
+        val path = "users/$userId"
+        return try {
+            val uid = requireUserId()
+            check(uid == userId) { "Signed-in user changed; refusing cross-user delete." }
+
+            val userDoc = db.collection("users").document(uid)
+
+            // 1. Delete all subcollection documents in reflections & worship_logs
+            for (subCol in listOf("reflections", "worship_logs")) {
+                val snap = runCatching { userDoc.collection(subCol).get().await() }.getOrNull()
+                if (snap != null && !snap.isEmpty) {
+                    val chunks = snap.documents.chunked(400)
+                    for (chunk in chunks) {
+                        val batch = db.batch()
+                        chunk.forEach { doc -> batch.delete(doc.reference) }
+                        batch.commit().await()
+                    }
+                }
+            }
+
+            // 2. Delete root user sync profile document
+            runCatching { userDoc.delete().await() }
+
+            // 3. Delete Firebase Auth account
+            val currentUser = auth.currentUser
+            if (currentUser != null && currentUser.uid == uid) {
+                try {
+                    currentUser.delete().await()
+                    Result.success("تم حذف حسابك وجميع بياناتك السحابية من تطبيق سَدْف نهائياً.")
+                } catch (reAuth: FirebaseAuthRecentLoginRequiredException) {
+                    Log.w(TAG_REPO, "Recent login required to delete FirebaseAuth user", reAuth)
+                    Result.failure(
+                        IllegalStateException(
+                            "تم حذف جميع بياناتك السحابية بنجاح، ولإتمام حذف سجل المصادقة يرجى تسجيل الخروج ثم إعادة الدخول والضغط على حذف الحساب مرة أخرى."
+                        )
+                    )
+                }
+            } else {
+                Result.success("تم حذف بياناتك السحابية بنجاح.")
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
 }
 
 /**
@@ -487,6 +544,17 @@ class SadafCloudViewModel(
     fun deleteReflection(reflectionId: String) {
         viewModelScope.launch {
             repository.deleteReflection(currentUserId, reflectionId)
+        }
+    }
+
+    fun deleteAccountAndCloudData(onFinished: (Boolean, String) -> Unit) {
+        viewModelScope.launch {
+            _isSyncing.value = true
+            val res = repository.deleteUserCloudDataAndAccount(currentUserId)
+            _isSyncing.value = false
+            val msg = res.getOrElse { it.message ?: "تعذر إتمام حذف الحساب حالياً، يرجى المحاولة لاحقاً" }
+            _syncMessage.value = msg
+            onFinished(res.isSuccess, msg)
         }
     }
 

@@ -415,6 +415,121 @@ fun DawahCardCreatorScreen(
                         Text("مشاركة كبطاقة مصوّرة عالية الدقة (PNG)", fontWeight = FontWeight.Bold, fontSize = 13.5.sp)
                     }
 
+                    // 1-Tap Direct Social Publishing 2x2 Grid (Telegram, WhatsApp, Facebook, Instagram)
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Button(
+                                onClick = {
+                                    com.example.service.SadafSocialPublisher.publishToPlatform(
+                                        context = context,
+                                        platform = com.example.service.SocialPublishPlatform.TELEGRAM,
+                                        cardText = cardText,
+                                        sourceLabel = cardSource,
+                                        authorFooter = senderName,
+                                        theme = com.example.service.SadafCardVisualTheme.fromId(selectedTheme.id),
+                                        includeCardImage = true
+                                    )
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0088CC)),
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("card_share_telegram_btn")
+                            ) {
+                                Text("تلجرام", fontWeight = FontWeight.Bold, fontSize = 12.5.sp, maxLines = 1)
+                            }
+
+                            Button(
+                                onClick = {
+                                    com.example.service.SadafSocialPublisher.publishToPlatform(
+                                        context = context,
+                                        platform = com.example.service.SocialPublishPlatform.WHATSAPP,
+                                        cardText = cardText,
+                                        sourceLabel = cardSource,
+                                        authorFooter = senderName,
+                                        theme = com.example.service.SadafCardVisualTheme.fromId(selectedTheme.id),
+                                        includeCardImage = true
+                                    )
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1FAF52)),
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("card_share_whatsapp_btn")
+                            ) {
+                                Text("واتساب", fontWeight = FontWeight.Bold, fontSize = 12.5.sp, maxLines = 1)
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Button(
+                                onClick = {
+                                    com.example.service.SadafSocialPublisher.publishToPlatform(
+                                        context = context,
+                                        platform = com.example.service.SocialPublishPlatform.FACEBOOK,
+                                        cardText = cardText,
+                                        sourceLabel = cardSource,
+                                        authorFooter = senderName,
+                                        theme = com.example.service.SadafCardVisualTheme.fromId(selectedTheme.id),
+                                        includeCardImage = true
+                                    )
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1877F2)),
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("card_share_facebook_btn")
+                            ) {
+                                Text("فيسبوك", fontWeight = FontWeight.Bold, fontSize = 12.5.sp, maxLines = 1)
+                            }
+
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(
+                                        Brush.horizontalGradient(
+                                            listOf(Color(0xFFF58529), Color(0xFFDD2A7B), Color(0xFF8134AF))
+                                        )
+                                    )
+                                    .clickable {
+                                        com.example.service.SadafSocialPublisher.publishToPlatform(
+                                            context = context,
+                                            platform = com.example.service.SocialPublishPlatform.INSTAGRAM,
+                                            cardText = cardText,
+                                            sourceLabel = cardSource,
+                                            authorFooter = senderName,
+                                            theme = com.example.service.SadafCardVisualTheme.fromId(selectedTheme.id),
+                                            includeCardImage = true
+                                        )
+                                    }
+                                    .testTag("card_share_instagram_btn"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    "إنستغرام",
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.5.sp,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)

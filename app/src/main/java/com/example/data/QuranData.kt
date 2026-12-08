@@ -1,5 +1,8 @@
 package com.example.data
 
+import android.content.Context
+import org.json.JSONObject
+
 data class Surah(
     val id: Int,
     val nameArabic: String,
@@ -241,8 +244,122 @@ object QuranData {
         Surah(114, "الناس", "An-Nas", "مكية", 6, 30, 604)
     )
 
-    // Verses mapping for Surahs with Uthmani script and simplified Tafseer
+    // ==================== Offline Full 6,236-Ayah Uthmani Quran & Tafsir al-Muyassar Engine ====================
+    @Volatile private var isFullQuranLoaded: Boolean = false
+    @Volatile private var isFullTafsirLoaded: Boolean = false
+    @Volatile private var fullAyatBySurah: Map<Int, List<Ayah>> = emptyMap()
+    @Volatile private var exactPageByAyah: Map<Long, Int> = emptyMap()
+    @Volatile private var exactAyatByPage: Map<Int, List<Pair<Int, List<Ayah>>>> = emptyMap()
+    @Volatile private var exactJuzByPage: Map<Int, Int> = emptyMap()
+    private val loadLock = Any()
+
+    private fun ayahKey(surahId: Int, ayahNumber: Int): Long =
+        (surahId.toLong() shl 16) or (ayahNumber.toLong() and 0xFFFFL)
+
+    fun isFullOfflineQuranLoaded(): Boolean = isFullQuranLoaded
+    fun isFullOfflineTafsirLoaded(): Boolean = isFullTafsirLoaded
+
+    fun ensureFullQuranLoaded(context: Context): Boolean {
+        if (isFullQuranLoaded && isFullTafsirLoaded) return true
+        synchronized(loadLock) {
+            if (isFullQuranLoaded && isFullTafsirLoaded) return true
+            return runCatching {
+                val json = context.assets.open("quran_uthmani_full.json")
+                    .bufferedReader(Charsets.UTF_8)
+                    .use { it.readText() }
+                val tafsirJson = runCatching {
+                    context.assets.open("tafsir_muyassar_full.json")
+                        .bufferedReader(Charsets.UTF_8)
+                        .use { it.readText() }
+                }.getOrNull()
+                loadFromJsonString(json, tafsirJson)
+            }.getOrDefault(false)
+        }
+    }
+
+    /**
+     * Parses the compact offline Uthmani Quran JSON ({ "1": [[ayahNum, pageNum, juzNum, text], ...], ... })
+     * and optional full 6,236-Ayah Tafsir al-Muyassar JSON ({ "1": ["tafsir1", ...], ... }),
+     * populating full Surah lists, exact 604 Medina Mushaf page mappings, and Ayah-to-page lookup.
+     */
+    fun loadFromJsonString(json: String, tafsirJson: String? = null): Boolean {
+        if (json.isBlank()) return false
+        synchronized(loadLock) {
+            return runCatching {
+                val root = JSONObject(json)
+                val tafsirRoot = tafsirJson?.takeIf { it.isNotBlank() }?.let {
+                    runCatching { JSONObject(it) }.getOrNull()
+                }
+                val surahMap = HashMap<Int, List<Ayah>>(114)
+                val pageLookup = HashMap<Long, Int>(6236)
+                // Page -> ordered list of (surahId, mutable list of ayat)
+                val pageBuilder = HashMap<Int, MutableList<Pair<Int, MutableList<Ayah>>>>(604)
+                val juzByPage = HashMap<Int, Int>(604)
+                var tafsirCount = 0
+
+                for (surah in surahs) {
+                    val arr = root.optJSONArray(surah.id.toString()) ?: continue
+                    val tafsirArr = tafsirRoot?.optJSONArray(surah.id.toString())
+                    val curatedTafseer = getFallbackAyatForSurah(surah.id)
+                        .associate { it.number to it.tafseer }
+                    val ayatList = ArrayList<Ayah>(arr.length())
+                    for (i in 0 until arr.length()) {
+                        val row = arr.optJSONArray(i) ?: continue
+                        if (row.length() < 4) continue
+                        val ayahNum = row.optInt(0, i + 1)
+                        val pageNum = row.optInt(1, surah.page).coerceIn(1, 604)
+                        val juzNum = row.optInt(2, surah.juz).coerceIn(1, 30)
+                        val text = row.optString(3, "").trim()
+                        if (text.isEmpty()) continue
+
+                        val muyassarText = tafsirArr?.optString(i, "")?.trim()?.takeIf { it.isNotEmpty() }
+                        if (muyassarText != null) tafsirCount++
+                        val tafseer = muyassarText
+                            ?: curatedTafseer[ayahNum]
+                            ?: "سورة ${surah.nameArabic} • الآية $ayahNum • صفحة $pageNum (الجزء $juzNum)"
+                        val ayahObj = Ayah(number = ayahNum, text = text, tafseer = tafseer)
+                        ayatList.add(ayahObj)
+                        pageLookup[ayahKey(surah.id, ayahNum)] = pageNum
+                        juzByPage.putIfAbsent(pageNum, juzNum)
+
+                        val entriesOnPage = pageBuilder.getOrPut(pageNum) { mutableListOf() }
+                        val lastEntry = entriesOnPage.lastOrNull()
+                        if (lastEntry != null && lastEntry.first == surah.id) {
+                            lastEntry.second.add(ayahObj)
+                        } else {
+                            entriesOnPage.add(surah.id to mutableListOf(ayahObj))
+                        }
+                    }
+                    if (ayatList.isNotEmpty()) {
+                        surahMap[surah.id] = ayatList
+                    }
+                }
+
+                if (surahMap.size >= 114) {
+                    fullAyatBySurah = surahMap
+                    exactPageByAyah = pageLookup
+                    exactAyatByPage = pageBuilder.mapValues { (_, list) ->
+                        list.map { (sid, mutableAyat) -> sid to mutableAyat.toList() }
+                    }
+                    exactJuzByPage = juzByPage
+                    isFullQuranLoaded = true
+                    isFullTafsirLoaded = tafsirCount >= 6200
+                    true
+                } else {
+                    false
+                }
+            }.getOrDefault(false)
+        }
+    }
+
+    // Verses mapping for Surahs with full 6,236-Ayah offline Uthmani script + curated Tafseer
     fun getAyatForSurah(surahId: Int): List<Ayah> {
+        val loaded = fullAyatBySurah[surahId]
+        if (!loaded.isNullOrEmpty()) return loaded
+        return getFallbackAyatForSurah(surahId)
+    }
+
+    private fun getFallbackAyatForSurah(surahId: Int): List<Ayah> {
         return when (surahId) {
             1 -> listOf(
                 Ayah(1, "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ", "أبتدئ قراءتي مستعيناً بالله، الرحمن ذي الرحمة العامة، الرحيم بعباده المؤمنين."),
@@ -459,10 +576,32 @@ object QuranData {
 
     fun getPageData(pageNumber: Int): MushafPageData {
         val clampedPage = pageNumber.coerceIn(1, 604)
-        val juz = if (clampedPage <= 1) 1 else ((clampedPage - 2) / 20 + 1).coerceIn(1, 30)
-        val hizb = ((juz - 1) * 2) + (if ((clampedPage - 2) % 20 >= 10) 2 else 1)
+        val exactEntries = exactAyatByPage[clampedPage]
+        val juz = exactJuzByPage[clampedPage]
+            ?: if (clampedPage <= 1) 1 else ((clampedPage - 2) / 20 + 1).coerceIn(1, 30)
+        val hizb = (((juz - 1) * 2) + (if ((clampedPage - 2).coerceAtLeast(0) % 20 >= 10) 2 else 1)).coerceIn(1, 60)
 
-        // Find surahs on this page
+        if (!exactEntries.isNullOrEmpty()) {
+            val surahMap = surahs.associateBy { it.id }
+            val surahList = exactEntries.mapNotNull { (surahId, ayatOnPage) ->
+                val s = surahMap[surahId] ?: return@mapNotNull null
+                SurahOnPage(
+                    surah = s,
+                    isStartingOnThisPage = ayatOnPage.firstOrNull()?.number == 1,
+                    ayat = ayatOnPage
+                )
+            }
+            if (surahList.isNotEmpty()) {
+                return MushafPageData(
+                    pageNumber = clampedPage,
+                    surahs = surahList,
+                    juz = juz,
+                    hizb = hizb
+                )
+            }
+        }
+
+        // Fallback when offline asset has not been loaded yet
         val surahsStartingHere = surahs.filter { it.page == clampedPage }
         val surahList = if (surahsStartingHere.isNotEmpty()) {
             surahsStartingHere.map { s ->
@@ -496,10 +635,11 @@ object QuranData {
     }
 
     /**
-     * Estimates the exact Medina Mushaf page (1..604) containing [ayahNumber] within [surahId],
-     * interpolated cleanly between this surah's start page and the next surah's start page.
+     * Returns the exact Medina Mushaf page (1..604) containing [ayahNumber] within [surahId]
+     * from the offline dataset, with graceful linear interpolation fallback.
      */
     fun getApproxPageForAyah(surahId: Int, ayahNumber: Int): Int {
+        exactPageByAyah[ayahKey(surahId, ayahNumber)]?.let { return it }
         val idx = surahs.indexOfFirst { it.id == surahId }
         if (idx < 0) return 1
         val surah = surahs[idx]

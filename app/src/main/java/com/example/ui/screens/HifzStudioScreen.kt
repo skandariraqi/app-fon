@@ -1002,15 +1002,15 @@ private fun AyahStepperChip(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            IconButton(onClick = onDec, modifier = Modifier.size(32.dp)) {
-                Icon(Icons.Filled.Remove, contentDescription = "إنقاص", modifier = Modifier.size(16.dp))
+            IconButton(onClick = onDec, modifier = Modifier.size(48.dp)) {
+                Icon(Icons.Filled.Remove, contentDescription = "إنقاص", modifier = Modifier.size(18.dp))
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(label, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(toArabicDigits(value), fontWeight = FontWeight.Bold, fontSize = 15.sp, color = IslamicGreenPrimary)
             }
-            IconButton(onClick = onInc, modifier = Modifier.size(32.dp)) {
-                Icon(Icons.Filled.Add, contentDescription = "زيادة", modifier = Modifier.size(16.dp))
+            IconButton(onClick = onInc, modifier = Modifier.size(48.dp)) {
+                Icon(Icons.Filled.Add, contentDescription = "زيادة", modifier = Modifier.size(18.dp))
             }
         }
     }

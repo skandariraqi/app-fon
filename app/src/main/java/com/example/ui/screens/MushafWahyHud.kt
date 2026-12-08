@@ -90,7 +90,7 @@ fun WahyFloatingTopBar(
             IconButton(
                 onClick = onBack,
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(48.dp)
                     .testTag("reader_back_button")
             ) {
                 Icon(
@@ -104,7 +104,7 @@ fun WahyFloatingTopBar(
             IconButton(
                 onClick = onOpenBookmarks,
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(48.dp)
                     .testTag("wahy_top_bookmark_btn")
             ) {
                 Icon(
@@ -147,7 +147,7 @@ fun WahyFloatingTopBar(
             IconButton(
                 onClick = onToggleNightMode,
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(48.dp)
                     .testTag("wahy_night_toggle_btn")
             ) {
                 Icon(
@@ -161,7 +161,7 @@ fun WahyFloatingTopBar(
             IconButton(
                 onClick = onOpenIndex,
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(48.dp)
                     .testTag("jump_page_button")
             ) {
                 Icon(
@@ -175,7 +175,7 @@ fun WahyFloatingTopBar(
             IconButton(
                 onClick = onOpenSettings,
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(48.dp)
                     .testTag("theme_picker_button")
             ) {
                 Icon(

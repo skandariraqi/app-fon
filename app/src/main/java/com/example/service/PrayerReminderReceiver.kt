@@ -21,6 +21,9 @@ class PrayerReminderReceiver : BroadcastReceiver() {
             PrayerReminderScheduler.scheduleNextPrayerReminder(context)
             return
         }
+        if (action != ACTION_PRAYER_REMINDER && action != ACTION_PRE_PRAYER_REMINDER) {
+            return
+        }
 
         val prayerName = intent.getStringExtra(EXTRA_PRAYER_NAME) ?: "الصلاة"
         val prayerTime = intent.getStringExtra(EXTRA_PRAYER_TIME) ?: ""

@@ -1,21 +1,40 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.
-#
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
+# ProGuard / R8 Rules for «سَدْف» (Sadaf) Release Builds
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+# Preserve source file & line numbers for readable Play Console crash traces
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile
 
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
+# Keep classes & members annotated with @androidx.annotation.Keep (Firestore models)
+-keep @androidx.annotation.Keep class * { *; }
+-keepclassmembers class * {
+    @androidx.annotation.Keep *;
+}
 
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# Keep Firestore serialization attributes & models in com.example.service
+-keepattributes Signature,InnerClasses,EnclosingMethod,RuntimeVisibleAnnotations
+-keep class com.example.service.** { *; }
+
+# Firebase Firestore & Auth reflection safety
+-keepclassmembers class * {
+    @com.google.firebase.firestore.* <fields>;
+    @com.google.firebase.firestore.* <methods>;
+}
+
+# Jetpack Credential Manager & Google Identity Services
+-keep class androidx.credentials.** { *; }
+-keep class com.google.android.libraries.identity.googleid.** { *; }
+
+# Google Play Billing Library
+-keep class com.android.billingclient.** { *; }
+
+# Keep BroadcastReceivers, Services, and AppWidgets declared in AndroidManifest.xml
+-keep class com.example.widget.SadafPrayerWidgetProvider { *; }
+-keep class com.example.service.PrayerReminderReceiver { *; }
+-keep class com.example.service.QuranMediaNotificationService { *; }
+
+# Suppress harmless optional platform warnings from OkHttp / Coroutines
+-dontwarn okhttp3.**
+-dontwarn okio.**
+-dontwarn org.conscrypt.**
+-dontwarn org.openjsse.**
+-dontwarn org.bouncycastle.**

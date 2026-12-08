@@ -365,23 +365,86 @@ fun CloudSyncAccountSection(
                         }
                     }
 
-                    TextButton(
-                        onClick = {
-                            signOutFromSadafCloud(
-                                credentialManager = credentialManager,
-                                scope = scope,
-                                onSignOutComplete = {
-                                    Toast.makeText(context, "تم تسجيل الخروج من السحابة", Toast.LENGTH_SHORT).show()
-                                }
-                            )
-                        },
-                        modifier = Modifier
-                            .align(Alignment.End)
-                            .testTag("cloud_sign_out_btn")
+                    var showDeleteAccountDialog by remember { mutableStateOf(false) }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Filled.Logout, contentDescription = null, modifier = Modifier.size(16.dp), tint = Color(0xFFDC2626))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("تسجيل الخروج", color = Color(0xFFDC2626), fontSize = 12.sp)
+                        TextButton(
+                            onClick = { showDeleteAccountDialog = true },
+                            enabled = !isSyncing,
+                            modifier = Modifier.testTag("cloud_delete_account_btn")
+                        ) {
+                            Icon(Icons.Filled.DeleteForever, contentDescription = null, modifier = Modifier.size(16.dp), tint = Color(0xFFB91C1C))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("حذف الحساب والبيانات", color = Color(0xFFB91C1C), fontSize = 11.5.sp)
+                        }
+
+                        TextButton(
+                            onClick = {
+                                signOutFromSadafCloud(
+                                    credentialManager = credentialManager,
+                                    scope = scope,
+                                    onSignOutComplete = {
+                                        Toast.makeText(context, "تم تسجيل الخروج من السحابة", Toast.LENGTH_SHORT).show()
+                                    }
+                                )
+                            },
+                            enabled = !isSyncing,
+                            modifier = Modifier.testTag("cloud_sign_out_btn")
+                        ) {
+                            Icon(Icons.Filled.Logout, contentDescription = null, modifier = Modifier.size(16.dp), tint = Color(0xFFDC2626))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("تسجيل الخروج", color = Color(0xFFDC2626), fontSize = 12.sp)
+                        }
+                    }
+
+                    if (showDeleteAccountDialog) {
+                        AlertDialog(
+                            onDismissRequest = { showDeleteAccountDialog = false },
+                            title = {
+                                Text(
+                                    text = "حذف الحساب والبيانات السحابية نهائياً؟",
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFFB91C1C),
+                                    fontSize = 16.sp
+                                )
+                            },
+                            text = {
+                                Text(
+                                    text = "سيتم حذف ملف المزامنة السحابية، وجميع خواطر دفتر التدبر السحابي، وسجل العبادات السحابي، وحساب المصادقة الخاص بك في تطبيق «سَدْف» بشكل نهائي لا يمكن التراجع عنه.\n\nملاحظة: بياناتك المحفوظة محلياً على هذا الجهاز لن تُمس ويمكنك تصديرها كملف JSON قبل الحذف.",
+                                    fontSize = 13.sp,
+                                    lineHeight = 20.sp
+                                )
+                            },
+                            confirmButton = {
+                                Button(
+                                    onClick = {
+                                        showDeleteAccountDialog = false
+                                        cloudVm.deleteAccountAndCloudData { success, _ ->
+                                            if (success) {
+                                                signOutFromSadafCloud(
+                                                    credentialManager = credentialManager,
+                                                    scope = scope,
+                                                    onSignOutComplete = {}
+                                                )
+                                            }
+                                        }
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB91C1C)),
+                                    modifier = Modifier.testTag("confirm_delete_account_btn")
+                                ) {
+                                    Text("تأكيد الحذف النهائي", fontWeight = FontWeight.Bold)
+                                }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = { showDeleteAccountDialog = false }) {
+                                    Text("إلغاء")
+                                }
+                            }
+                        )
                     }
                 }
             }

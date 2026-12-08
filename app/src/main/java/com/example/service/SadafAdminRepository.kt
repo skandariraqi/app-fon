@@ -45,7 +45,7 @@ data class SadafAppConfig(
     val enableCardStudio: Boolean = true,
     val enableMosqueFinder: Boolean = true,
     val enableSupportPage: Boolean = true,
-    val minRecommendedVersion: String = "1.0",
+    val minRecommendedVersion: String = "1.0.0",
     val updatedBy: String = "",
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
@@ -148,6 +148,84 @@ data class SupportMethodEntry(
     fun safeHttpsUrlOrNull(): String? = SadafAdminRepository.sanitizeHttpsUrl(paymentUrl)
 }
 
+enum class OfficialSocialChannelType(
+    val id: String,
+    val titleArabic: String,
+    val placeholderUrl: String
+) {
+    TELEGRAM("telegram", "تلجرام", "https://t.me/your_channel"),
+    WHATSAPP("whatsapp", "واتساب", "https://whatsapp.com/channel/..."),
+    FACEBOOK("facebook", "فيسبوك", "https://facebook.com/yourpage"),
+    INSTAGRAM("instagram", "إنستغرام", "https://instagram.com/yourhandle"),
+    YOUTUBE("youtube", "يوتيوب", "https://youtube.com/@yourchannel"),
+    TIKTOK("tiktok", "تيك توك", "https://tiktok.com/@yourhandle"),
+    X_TWITTER("x_twitter", "منصة X", "https://x.com/yourhandle"),
+    CUSTOM("custom", "الموقع / رابط إضافي", "https://example.com")
+}
+
+data class SocialChannelLinkItem(
+    val type: OfficialSocialChannelType,
+    val labelArabic: String,
+    val url: String
+)
+
+@Keep
+@IgnoreExtraProperties
+data class SadafSocialChannelsConfig(
+    val telegramUrl: String = "",
+    val whatsappUrl: String = "",
+    val facebookUrl: String = "",
+    val instagramUrl: String = "",
+    val youtubeUrl: String = "",
+    val tiktokUrl: String = "",
+    val xUrl: String = "",
+    val customLabel: String = "",
+    val customUrl: String = "",
+    val updatedBy: String = "",
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    fun activeChannels(): List<SocialChannelLinkItem> {
+        val list = mutableListOf<SocialChannelLinkItem>()
+        SadafAdminRepository.sanitizeHttpsUrl(telegramUrl)?.let {
+            list += SocialChannelLinkItem(OfficialSocialChannelType.TELEGRAM, "تلجرام", it)
+        }
+        SadafAdminRepository.sanitizeHttpsUrl(whatsappUrl)?.let {
+            list += SocialChannelLinkItem(OfficialSocialChannelType.WHATSAPP, "واتساب", it)
+        }
+        SadafAdminRepository.sanitizeHttpsUrl(facebookUrl)?.let {
+            list += SocialChannelLinkItem(OfficialSocialChannelType.FACEBOOK, "فيسبوك", it)
+        }
+        SadafAdminRepository.sanitizeHttpsUrl(instagramUrl)?.let {
+            list += SocialChannelLinkItem(OfficialSocialChannelType.INSTAGRAM, "إنستغرام", it)
+        }
+        SadafAdminRepository.sanitizeHttpsUrl(youtubeUrl)?.let {
+            list += SocialChannelLinkItem(OfficialSocialChannelType.YOUTUBE, "يوتيوب", it)
+        }
+        SadafAdminRepository.sanitizeHttpsUrl(tiktokUrl)?.let {
+            list += SocialChannelLinkItem(OfficialSocialChannelType.TIKTOK, "تيك توك", it)
+        }
+        SadafAdminRepository.sanitizeHttpsUrl(xUrl)?.let {
+            list += SocialChannelLinkItem(OfficialSocialChannelType.X_TWITTER, "منصة X", it)
+        }
+        SadafAdminRepository.sanitizeHttpsUrl(customUrl)?.let {
+            val label = customLabel.trim().ifBlank { "الموقع الرسمي" }.take(30)
+            list += SocialChannelLinkItem(OfficialSocialChannelType.CUSTOM, label, it)
+        }
+        return list
+    }
+
+    fun buildPostLinksFooter(): String {
+        val active = activeChannels()
+        if (active.isEmpty()) return ""
+        return buildString {
+            appendLine("📌 تابع قنوات سَدْف الرسمية:")
+            active.forEach { ch ->
+                appendLine("• ${ch.labelArabic}: ${ch.url}")
+            }
+        }.trim()
+    }
+}
+
 /**
  * In-memory reactive store synced from Firestore when signed in,
  * so HomeScreen, LibraryScreen, SupportSadafScreen, and IslamicQuizGameDialog react immediately to Admin updates.
@@ -167,6 +245,47 @@ object SadafRemoteConfigStore {
 
     private val _remoteDawahCards = MutableStateFlow<List<DawahCard>>(emptyList())
     val remoteDawahCards: StateFlow<List<DawahCard>> = _remoteDawahCards.asStateFlow()
+
+    private val _socialChannels = MutableStateFlow(SadafSocialChannelsConfig())
+    val socialChannels: StateFlow<SadafSocialChannelsConfig> = _socialChannels.asStateFlow()
+
+    private const val SOCIAL_PREFS_NAME = "sadaf_social_channels_cache"
+
+    fun loadCachedSocialChannels(context: Context) {
+        val prefs = context.getSharedPreferences(SOCIAL_PREFS_NAME, Context.MODE_PRIVATE)
+        val cached = SadafSocialChannelsConfig(
+            telegramUrl = prefs.getString("telegramUrl", "").orEmpty(),
+            whatsappUrl = prefs.getString("whatsappUrl", "").orEmpty(),
+            facebookUrl = prefs.getString("facebookUrl", "").orEmpty(),
+            instagramUrl = prefs.getString("instagramUrl", "").orEmpty(),
+            youtubeUrl = prefs.getString("youtubeUrl", "").orEmpty(),
+            tiktokUrl = prefs.getString("tiktokUrl", "").orEmpty(),
+            xUrl = prefs.getString("xUrl", "").orEmpty(),
+            customLabel = prefs.getString("customLabel", "").orEmpty(),
+            customUrl = prefs.getString("customUrl", "").orEmpty()
+        )
+        _socialChannels.value = cached
+    }
+
+    fun saveCachedSocialChannels(context: Context, config: SadafSocialChannelsConfig) {
+        _socialChannels.value = config
+        context.getSharedPreferences(SOCIAL_PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString("telegramUrl", config.telegramUrl)
+            .putString("whatsappUrl", config.whatsappUrl)
+            .putString("facebookUrl", config.facebookUrl)
+            .putString("instagramUrl", config.instagramUrl)
+            .putString("youtubeUrl", config.youtubeUrl)
+            .putString("tiktokUrl", config.tiktokUrl)
+            .putString("xUrl", config.xUrl)
+            .putString("customLabel", config.customLabel)
+            .putString("customUrl", config.customUrl)
+            .apply()
+    }
+
+    fun updateSocialChannels(config: SadafSocialChannelsConfig) {
+        _socialChannels.value = config
+    }
 
     fun updateAppConfig(config: SadafAppConfig) {
         _appConfig.value = config
@@ -283,6 +402,81 @@ class SadafAdminRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.WRITE, "app_config/global")
+            Result.failure(e)
+        }
+    }
+
+    // ==================== Official Social Channels Links (/app_config/social_channels) ====================
+
+    fun observeSocialChannels(): Flow<SadafSocialChannelsConfig> = flow {
+        emitAll(
+            db.collection("app_config").document("social_channels")
+                .snapshots()
+                .map { snapshot ->
+                    if (snapshot.exists()) {
+                        snapshot.toObject(
+                            SadafSocialChannelsConfig::class.java,
+                            DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                        ) ?: SadafSocialChannelsConfig()
+                    } else {
+                        SadafRemoteConfigStore.socialChannels.value
+                    }
+                }
+                .catch { error ->
+                    if (error is CancellationException) throw error
+                    Log.w("SadafAdmin", "observeSocialChannels fallback: ${error.message}")
+                    emit(SadafRemoteConfigStore.socialChannels.value)
+                }
+        )
+    }
+
+    suspend fun saveSocialChannels(
+        context: Context,
+        config: SadafSocialChannelsConfig
+    ): Result<SadafSocialChannelsConfig> {
+        return try {
+            val user = requireAdminUser()
+
+            fun validateOptional(raw: String, name: String): String {
+                val trimmed = raw.trim().take(300)
+                if (trimmed.isBlank()) return ""
+                return sanitizeHttpsUrl(trimmed)
+                    ?: throw IllegalArgumentException("رابط $name غير صالح؛ يجب أن يبدأ بـ https:// بدون مسافات")
+            }
+
+            val clean = SadafSocialChannelsConfig(
+                telegramUrl = validateOptional(config.telegramUrl, "تلجرام"),
+                whatsappUrl = validateOptional(config.whatsappUrl, "واتساب"),
+                facebookUrl = validateOptional(config.facebookUrl, "فيسبوك"),
+                instagramUrl = validateOptional(config.instagramUrl, "إنستغرام"),
+                youtubeUrl = validateOptional(config.youtubeUrl, "يوتيوب"),
+                tiktokUrl = validateOptional(config.tiktokUrl, "تيك توك"),
+                xUrl = validateOptional(config.xUrl, "منصة X"),
+                customLabel = config.customLabel.trim().take(40),
+                customUrl = validateOptional(config.customUrl, "الرابط الإضافي"),
+                updatedBy = (user.email ?: user.displayName ?: user.uid).take(120)
+            )
+
+            val payload = hashMapOf<String, Any>(
+                "telegramUrl" to clean.telegramUrl,
+                "whatsappUrl" to clean.whatsappUrl,
+                "facebookUrl" to clean.facebookUrl,
+                "instagramUrl" to clean.instagramUrl,
+                "youtubeUrl" to clean.youtubeUrl,
+                "tiktokUrl" to clean.tiktokUrl,
+                "xUrl" to clean.xUrl,
+                "customLabel" to clean.customLabel,
+                "customUrl" to clean.customUrl,
+                "updatedBy" to clean.updatedBy,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            db.collection("app_config").document("social_channels").set(payload).await()
+            SadafRemoteConfigStore.saveCachedSocialChannels(context.applicationContext, clean)
+            Result.success(clean)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, "app_config/social_channels")
             Result.failure(e)
         }
     }

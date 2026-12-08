@@ -57,12 +57,14 @@ fun SettingsScreen(
     onOpenOfflineDownloads: () -> Unit = {},
     onOpenSupportSadaf: () -> Unit = {},
     onOpenAdminConsole: () -> Unit = {},
+    onOpenAdminSocialChannels: () -> Unit = onOpenAdminConsole,
     onBack: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val settings by userPrefs.settings.collectAsState()
     val supportConfig by SadafRemoteConfigStore.supportConfig.collectAsState()
+    val socialChannels by SadafRemoteConfigStore.socialChannels.collectAsState()
     val athanController = remember { AthanPlayerController.getInstance() }
     val isAthanPlaying by athanController.isPlaying.collectAsState()
     val activeMuadhin by athanController.currentMuadhin.collectAsState()
@@ -84,6 +86,7 @@ fun SettingsScreen(
     }
 
     var showAboutDialog by remember { mutableStateOf(false) }
+    var showPrivacyDialog by remember { mutableStateOf(false) }
     var showDuaDialog by remember { mutableStateOf(false) }
     var showFeedbackDialog by remember { mutableStateOf(false) }
     var feedbackText by remember { mutableStateOf("") }
@@ -887,6 +890,19 @@ fun SettingsScreen(
                 }
             }
 
+            // 5b. Official Social Media Channels (قنوات وحسابات سَدْف الرسمية)
+            if (socialChannels.activeChannels().isNotEmpty() || isAdminUser) {
+                item {
+                    SettingsSectionHeader(title = "قنواتنا وحساباتنا الرسمية", icon = Icons.Filled.Public)
+                    Spacer(modifier = Modifier.height(8.dp))
+                    com.example.ui.components.OfficialSocialChannelsCard(
+                        config = socialChannels,
+                        showAdminSetupWhenEmpty = isAdminUser,
+                        onOpenAdminSetup = onOpenAdminSocialChannels
+                    )
+                }
+            }
+
             // 6. About Us & App Information (من نحن وعن التطبيق)
             item {
                 SettingsSectionHeader(title = "عن التطبيق ومن نحن", icon = Icons.Filled.Info)
@@ -920,7 +936,7 @@ fun SettingsScreen(
                                     color = IslamicGreenPrimary
                                 )
                                 Text(
-                                    text = "الإصدار 2.0 • صدقة جارية لكل مسلم",
+                                    text = "الإصدار 1.0.0 • صدقة جارية لكل مسلم",
                                     fontSize = 12.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -939,7 +955,7 @@ fun SettingsScreen(
                         Divider()
                         Spacer(modifier = Modifier.height(12.dp))
 
-                        // Action Buttons: About Us Dialog / Share App / Feedback / Dua
+                        // Action Buttons: About Us Dialog / Privacy Policy / Share App / Feedback / Dua
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             FilledTonalButton(
                                 onClick = { showAboutDialog = true },
@@ -949,6 +965,18 @@ fun SettingsScreen(
                                 Icon(Icons.Filled.Verified, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text("منهجية التطبيق ومصادر المحتوى المعتمدة", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            }
+
+                            OutlinedButton(
+                                onClick = { showPrivacyDialog = true },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("settings_privacy_policy_btn"),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Icon(Icons.Filled.PrivacyTip, contentDescription = null, modifier = Modifier.size(18.dp), tint = IslamicGreenPrimary)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("سياسة الخصوصية وحماية البيانات", fontWeight = FontWeight.Bold, fontSize = 13.sp)
                             }
 
                             Row(
@@ -1068,6 +1096,73 @@ fun SettingsScreen(
             confirmButton = {
                 Button(onClick = { showAboutDialog = false }) {
                     Text("إغلاق")
+                }
+            }
+        )
+    }
+
+    // Dialog 1b: Privacy Policy & Data Safety (سياسة الخصوصية وحماية البيانات)
+    if (showPrivacyDialog) {
+        AlertDialog(
+            onDismissRequest = { showPrivacyDialog = false },
+            title = {
+                Text(
+                    text = "سياسة الخصوصية وحماية البيانات",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 17.sp,
+                    color = IslamicGreenPrimary
+                )
+            },
+            text = {
+                LazyColumn(
+                    modifier = Modifier.heightIn(max = 380.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    item {
+                        Text(
+                            text = "يلتزم تطبيق «سَدْف» بأعلى معايير الخصوصية والأمان؛ التطبيق مجاني بالكامل وخالٍ تماماً من الإعلانات أو أدوات التتبع الإعلانية.",
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            lineHeight = 19.sp
+                        )
+                    }
+                    item {
+                        Text(
+                            text = "1. البيانات المحلية على جهازك:\nتُحفظ إعدادات المصحف، والفواصل، وتقدم الختمة، وسجل الحفظ والتسبيح، والنسخة الاحتياطية (JSON) محلياً على جهازك دون إرسالها لأي جهة خارجية.",
+                            fontSize = 12.5.sp,
+                            lineHeight = 19.sp
+                        )
+                    }
+                    item {
+                        Text(
+                            text = "2. الموقع الجغرافي (اختياري):\nيُستخدم إذن الموقع الجغرافي فقط لحساب مواقيت الصلاة بدقة، وتحديد اتجاه القبلة، وإظهار أقرب المساجد من حولك. لا يتم بيع أو مشاركة موقعك مع أي طرف ثالث، ويمكنك اختيار مدينتك يدوياً دون تفعيل GPS.",
+                            fontSize = 12.5.sp,
+                            lineHeight = 19.sp
+                        )
+                    }
+                    item {
+                        Text(
+                            text = "3. الحساب السحابي والمزامنة (اختياري):\nعند اختيارك تسجيل الدخول بحساب جوجل، تُحفظ بيانات المزامنة (الاسم، البريد، تقدم الختمة، الفواصل، دفتر التدبر، وحلقات الختمة الجماعية) بشكل مشفّر وخاص بحسابك في خوادم Firebase الآمنة.",
+                            fontSize = 12.5.sp,
+                            lineHeight = 19.sp
+                        )
+                    }
+                    item {
+                        Text(
+                            text = "4. حقك الكامل في حذف بياناتك:\nيمكنك في أي وقت حذف حسابك وجميع بياناتك السحابية نهائياً مباشرة من قسم «المزامنة السحابية» أعلى صفحة الإعدادات عبر زر «حذف الحساب والبيانات»، أو بمراسلتنا على:\n${SadafAdminRepository.OWNER_ADMIN_EMAIL}",
+                            fontSize = 12.5.sp,
+                            lineHeight = 19.sp,
+                            color = IslamicGreenPrimary
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = { showPrivacyDialog = false },
+                    colors = ButtonDefaults.buttonColors(containerColor = IslamicGreenPrimary)
+                ) {
+                    Text("فهمت")
                 }
             }
         )
