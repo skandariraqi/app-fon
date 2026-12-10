@@ -1,0 +1,8 @@
+{
+  "versionName": "1.2.0",
+  "versionCode": 3,
+  "downloadUrl": "https://github.com/skandariraqi/app-fon/releases/download/latest-debug/app-debug.apk",
+  "releasePageUrl": "https://skandariraqi.github.io/app-fon/",
+  "releaseNotes": "تحديث شامل: تشغيل الأذان عبر خدمة خلفية مع زر الإيقاف والعمل بدون إنترنت، تفعيل تذكيرات أذكار الصباح والمساء وسورة الكهف والختمة، مؤقت خشوع محصّن ضد إغلاق النظام، دعم AudioFocus للتلاوة، وتوافق كامل مع Android 7+.",
+  "updatedAtIso": "2026-12-10T01:25:00Z"
+}

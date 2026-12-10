@@ -41,14 +41,17 @@ sealed class SadafUpdateState {
 
 /**
  * Play-Policy-compliant In-App Update Checker for «سَدْف».
- * Checks both:
- *  1) Live Admin Remote Config (`minRecommendedVersion` & optional `announcementLinkUrl` in Firestore)
- *  2) Official GitHub Releases API for the latest published APK build
+ * Checks in priority order (rate-limit-free first):
+ *  1) Live Admin Remote Config (`minRecommendedVersion` in Firestore)
+ *  2) Direct `version.json` manifest from GitHub Release asset & GitHub Pages (no 60 req/hr API cap)
+ *  3) Official GitHub Releases API fallback
  * Opens the verified HTTPS download URL via standard Android ACTION_VIEW intent (no DCL / no restricted permissions).
  */
 object SadafUpdateChecker {
 
     private const val TAG = "SadafUpdateChecker"
+    const val RELEASE_VERSION_MANIFEST_URL = "https://github.com/skandariraqi/app-fon/releases/download/latest-debug/version.json"
+    const val PAGES_VERSION_MANIFEST_URL = "https://skandariraqi.github.io/app-fon/version.json"
     const val GITHUB_LATEST_TAG_API = "https://api.github.com/repos/skandariraqi/app-fon/releases/tags/latest-debug"
     const val GITHUB_LATEST_RELEASE_API = "https://api.github.com/repos/skandariraqi/app-fon/releases/latest"
     const val DEFAULT_APK_DOWNLOAD_URL = "https://github.com/skandariraqi/app-fon/releases/download/latest-debug/app-debug.apk"
@@ -59,6 +62,7 @@ object SadafUpdateChecker {
         OkHttpClient.Builder()
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(12, TimeUnit.SECONDS)
+            .followRedirects(true)
             .build()
     }
 
@@ -106,7 +110,8 @@ object SadafUpdateChecker {
     }
 
     /**
-     * Checks both Admin Remote Config and GitHub Releases API for a newer version of «سَدْف».
+     * Checks lightweight `version.json` manifests first (rate-limit-free), then falls back
+     * to GitHub Releases API and Admin Remote Config.
      */
     suspend fun checkForUpdates(
         context: Context,
@@ -117,10 +122,81 @@ object SadafUpdateChecker {
         }
 
         val currentVersion = BuildConfig.VERSION_NAME
+        val currentCode = BuildConfig.VERSION_CODE
         val appConfig = SadafRemoteConfigStore.appConfig.value
         val adminRequiresUpdate = appConfig.minRecommendedVersion.isNotBlank() &&
             compareSemVer(appConfig.minRecommendedVersion, currentVersion) > 0
 
+        // 1. Try fast, rate-limit-free version.json manifest first
+        val manifestJson = try {
+            withContext(Dispatchers.IO) {
+                fetchPlainJson(RELEASE_VERSION_MANIFEST_URL)
+                    ?: fetchPlainJson(PAGES_VERSION_MANIFEST_URL)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Manifest check failed: ${e.message}")
+            null
+        }
+
+        if (manifestJson != null) {
+            val remoteVersion = manifestJson.optString("versionName").trim()
+            val remoteCode = manifestJson.optInt("versionCode", 0)
+            val remoteApkUrl = SadafAdminRepository.sanitizeHttpsUrl(manifestJson.optString("downloadUrl"))
+                ?: SadafAdminRepository.sanitizeHttpsUrl(appConfig.announcementLinkUrl)
+                ?: DEFAULT_APK_DOWNLOAD_URL
+            val releasePageUrl = SadafAdminRepository.sanitizeHttpsUrl(manifestJson.optString("releasePageUrl"))
+                ?: OFFICIAL_WEBSITE_URL
+            val rawNotes = manifestJson.optString("releaseNotes").trim()
+            val updatedAtIso = manifestJson.optString("updatedAtIso").trim()
+            val remoteMillis = parseIso8601UtcMillis(updatedAtIso)
+            val formattedDate = remoteMillis?.let { formatArabicDate(it) } ?: "إصدار حديث"
+
+            val isNewerByCode = remoteCode > currentCode
+            val isNewerBySemVer = remoteVersion.isNotBlank() && compareSemVer(remoteVersion, currentVersion) > 0
+            val isNewerByTimestamp = remoteMillis != null &&
+                BuildConfig.BUILD_TIME_MILLIS > 0L &&
+                remoteMillis > (BuildConfig.BUILD_TIME_MILLIS + BUILD_TIME_GRACE_MILLIS)
+
+            if (adminRequiresUpdate || isNewerByCode || isNewerBySemVer || isNewerByTimestamp) {
+                val label = when {
+                    adminRequiresUpdate -> "الإصدار ${appConfig.minRecommendedVersion.trim()}"
+                    remoteVersion.isNotBlank() -> "الإصدار $remoteVersion"
+                    else -> "نسخة أحدث ($formattedDate)"
+                }
+                val cleanNotes = rawNotes
+                    .replace(Regex("[#*`]+"), "")
+                    .trim()
+                    .take(280)
+                    .ifBlank { "يتوفر تحديث جديد لتطبيق سَدْف يتضمن أحدث التحسينات والإصلاحات." }
+
+                val result = SadafUpdateState.UpdateAvailable(
+                    SadafUpdateInfo(
+                        latestVersionLabel = label,
+                        currentVersionName = currentVersion,
+                        downloadUrl = remoteApkUrl,
+                        releasePageUrl = releasePageUrl,
+                        releaseNotes = cleanNotes,
+                        publishedDateFormatted = formattedDate,
+                        isMandatoryFromAdmin = adminRequiresUpdate
+                    )
+                )
+                _updateState.value = result
+                if (userInitiated) _bannerDismissed.value = false
+                return result
+            } else {
+                val nowLabel = SimpleDateFormat("HH:mm", Locale.US).format(Date())
+                val result = SadafUpdateState.UpToDate(
+                    currentVersion = currentVersion,
+                    checkedAtLabel = nowLabel
+                )
+                _updateState.value = result
+                return result
+            }
+        }
+
+        // 2. Fallback to GitHub Releases API
         val githubRelease = try {
             withContext(Dispatchers.IO) {
                 fetchGithubReleaseJson(GITHUB_LATEST_TAG_API)
@@ -155,7 +231,7 @@ object SadafUpdateChecker {
             if (adminRequiresUpdate || isNewerByVersion || isNewerByTimestamp) {
                 val versionLabel = when {
                     adminRequiresUpdate -> "الإصدار ${appConfig.minRecommendedVersion.trim()}"
-                    isNewerByVersion && extractedVersion != null -> "الإصدار $extractedVersion"
+                    isNewerByVersion -> "الإصدار $extractedVersion"
                     else -> "نسخة أحدث ($formattedDate)"
                 }
                 val cleanNotes = rawNotes
@@ -192,7 +268,7 @@ object SadafUpdateChecker {
             }
         }
 
-        // GitHub API unreachable: fall back to Admin Remote Config if it flagged a newer version
+        // 3. Fallback to Admin Remote Config if it flagged a newer version
         if (adminRequiresUpdate) {
             evaluateAdminConfigUpdate(appConfig)
             return _updateState.value
@@ -227,6 +303,20 @@ object SadafUpdateChecker {
                 "تعذر فتح رابط التحديث؛ تأكد من وجود متصفح على الجهاز.",
                 Toast.LENGTH_LONG
             ).show()
+        }
+    }
+
+    private fun fetchPlainJson(url: String): JSONObject? {
+        val request = Request.Builder()
+            .url(url)
+            .header("Accept", "application/json")
+            .header("Cache-Control", "no-cache")
+            .header("User-Agent", "Sadaf-Android-App/${BuildConfig.VERSION_NAME}")
+            .build()
+        httpClient.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) return null
+            val body = response.body?.string() ?: return null
+            return JSONObject(body)
         }
     }
 
@@ -324,7 +414,7 @@ object SadafUpdateChecker {
 
     private fun formatArabicDate(millis: Long): String {
         return try {
-            SimpleDateFormat("d MMMM yyyy", Locale("ar")).format(Date(millis))
+            SimpleDateFormat("d MMMM yyyy", Locale.forLanguageTag("ar")).format(Date(millis))
         } catch (_: Exception) {
             SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(millis))
         }

@@ -16,8 +16,11 @@ android {
     applicationId = "com.aistudio.zadulmuslim.kwrypx"
     minSdk = 24
     targetSdk = 36
-    versionCode = 2
-    versionName = "1.1.0"
+    val ciVersionCode = (project.findProperty("sadafVersionCode") as? String)?.toIntOrNull()
+      ?: System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()?.let { it + 10 }
+    versionCode = maxOf(3, ciVersionCode ?: 3)
+    val ciVersionName = (project.findProperty("sadafVersionName") as? String)?.takeIf { it.isNotBlank() }
+    versionName = ciVersionName ?: "1.2.0"
     buildConfigField("long", "BUILD_TIME_MILLIS", "${System.currentTimeMillis()}L")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -58,6 +61,7 @@ android {
     }
   }
   compileOptions {
+    isCoreLibraryDesugaringEnabled = true
     sourceCompatibility = JavaVersion.VERSION_11
     targetCompatibility = JavaVersion.VERSION_11
   }
@@ -85,6 +89,7 @@ googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.W
 // Some unused dependencies are commented out below instead of being removed.
 // This makes it easy to add them back in the future if needed.
 dependencies {
+  coreLibraryDesugaring(libs.desugar.jdk.libs)
   implementation(platform(libs.androidx.compose.bom))
   implementation(platform(libs.firebase.bom))
   // implementation(libs.accompanist.permissions)
@@ -109,7 +114,7 @@ dependencies {
   // implementation(libs.androidx.room.runtime)
   implementation(libs.coil.compose)
   // implementation(libs.converter.moshi)
-  // implementation(libs.firebase.ai)
+  implementation(libs.firebase.ai)
   // Firestore & Firebase Auth + Google Sign-In via Credential Manager:
   implementation(libs.firebase.firestore)
   implementation(libs.firebase.auth)

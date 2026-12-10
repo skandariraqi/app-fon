@@ -46,6 +46,7 @@ import com.example.ui.theme.IslamicGreenPrimary
 @Composable
 fun AdhkarScreen(
     initialCategory: AdhkarCategory = AdhkarCategory.MORNING,
+    userPrefs: com.example.service.UserPreferencesRepository? = null,
     onShareAsCard: (text: String, source: String) -> Unit = { _, _ -> }
 ) {
     val context = LocalContext.current
@@ -56,8 +57,12 @@ fun AdhkarScreen(
     }
     var searchQuery by remember { mutableStateOf("") }
 
-    // Track completed counts per dhikr id in memory for the session
-    val countsMap = remember { mutableStateMapOf<Int, Int>() }
+    // Track completed counts per dhikr id and persist for today so tab switches keep progress
+    val countsMap = remember(userPrefs) {
+        mutableStateMapOf<Int, Int>().apply {
+            userPrefs?.getTodayAdhkarCounts()?.let { putAll(it) }
+        }
+    }
 
     val isSearching = searchQuery.isNotBlank()
     val searchResults = remember(searchQuery) {
@@ -83,6 +88,7 @@ fun AdhkarScreen(
         if (currentRemaining > 0) {
             val newRemaining = currentRemaining - 1
             countsMap[dhikr.id] = newRemaining
+            userPrefs?.setTodayAdhkarRemaining(dhikr.id, newRemaining)
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 val duration = if (newRemaining == 0) 80L else 25L
@@ -133,6 +139,7 @@ fun AdhkarScreen(
                         onClick = {
                             // Reset current category counts
                             currentDhikrs.forEach { dhikr -> countsMap[dhikr.id] = dhikr.count }
+                            userPrefs?.resetTodayAdhkarCounts(currentDhikrs.map { it.id })
                             Toast.makeText(context, "تمت إعادة ضبط العدادات", Toast.LENGTH_SHORT).show()
                         },
                         modifier = Modifier.testTag("reset_adhkar_button")

@@ -78,6 +78,9 @@ fun HomeScreen(
     onOpenKhatmahCircles: () -> Unit = {},
     onOpenLearningPaths: () -> Unit = {},
     onOpenHajjMiras: () -> Unit = {},
+    onOpenMaherVoice: () -> Unit = {},
+    onOpenTajweedCoach: () -> Unit = {},
+    onOpenIslamicQuiz: () -> Unit = {},
     onOpenSurah: (Int) -> Unit,
     onOpenPage: (Int) -> Unit = { page -> onOpenSurah(com.example.data.QuranData.getSurahForPage(page).id) },
     onOpenAdhkarCategory: (AdhkarCategory) -> Unit
@@ -113,16 +116,32 @@ fun HomeScreen(
         )
     }
 
+    var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            nowMillis = System.currentTimeMillis()
+            kotlinx.coroutines.delay(1000L)
+        }
+    }
+    val liveCountdown = remember(schedule, nowMillis) {
+        PrayerTimeCalculator.calculateLiveCountdown(schedule, nowMillis)
+    }
+
     val remoteDawahCards by SadafRemoteConfigStore.remoteDawahCards.collectAsState()
-    val todayHadith = remember { HadithData.nawawiHadiths.first() }
-    val todayCard = remember(remoteDawahCards) { remoteDawahCards.firstOrNull() ?: DawahCardsData.cards.first() }
-    val todayName = remember {
-        val dayOfYear = Calendar.getInstance().get(Calendar.DAY_OF_YEAR)
-        NamesOfAllahData.names[(dayOfYear - 1) % NamesOfAllahData.names.size]
+    val dayOfYearIndex = remember { (Calendar.getInstance().get(Calendar.DAY_OF_YEAR) - 1).coerceAtLeast(0) }
+    val todayHadith = remember(dayOfYearIndex) {
+        HadithData.nawawiHadiths[dayOfYearIndex % HadithData.nawawiHadiths.size]
+    }
+    val todayCard = remember(remoteDawahCards, dayOfYearIndex) {
+        val pool = if (remoteDawahCards.isNotEmpty()) remoteDawahCards else DawahCardsData.cards
+        pool[dayOfYearIndex % pool.size]
+    }
+    val todayName = remember(dayOfYearIndex) {
+        NamesOfAllahData.names[dayOfYearIndex % NamesOfAllahData.names.size]
     }
 
     val formattedDate = remember {
-        val sdf = SimpleDateFormat("EEEE، d MMMM yyyy", Locale("ar"))
+        val sdf = SimpleDateFormat("EEEE، d MMMM yyyy", Locale.forLanguageTag("ar"))
         sdf.format(Date())
     }
 
@@ -208,7 +227,7 @@ fun HomeScreen(
                             ).show()
                         },
                         modifier = Modifier
-                            .size(36.dp)
+                            .size(44.dp)
                             .clip(CircleShape)
                             .background(IslamicGoldLight)
                             .testTag("home_theme_toggle_btn")
@@ -217,7 +236,7 @@ fun HomeScreen(
                             imageVector = if (isCurrentlyDark) Icons.Filled.LightMode else Icons.Filled.DarkMode,
                             contentDescription = if (isCurrentlyDark) "التبديل إلى الوضع الفاتح" else "التبديل إلى الوضع الداكن",
                             tint = IslamicGoldDark,
-                            modifier = Modifier.size(19.dp)
+                            modifier = Modifier.size(20.dp)
                         )
                     }
 
@@ -226,7 +245,7 @@ fun HomeScreen(
                     IconButton(
                         onClick = { onNavigateDestination(MainDestination.SETTINGS) },
                         modifier = Modifier
-                            .size(36.dp)
+                            .size(44.dp)
                             .clip(CircleShape)
                             .background(IslamicGreenLight)
                             .testTag("home_settings_btn")
@@ -235,7 +254,7 @@ fun HomeScreen(
                             Icons.Filled.Settings,
                             contentDescription = "الإعدادات والضبط",
                             tint = IslamicGreenPrimary,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(21.dp)
                         )
                     }
                 }
@@ -507,7 +526,7 @@ fun HomeScreen(
             }
         }
 
-        // Hero Mosque Banner with Prayer Overlay
+        // Hero Mosque Banner with Live Prayer Countdown
         item {
             Card(
                 modifier = Modifier
@@ -524,7 +543,7 @@ fun HomeScreen(
                         contentDescription = "سَدْف",
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(210.dp),
+                            .height(224.dp),
                         contentScale = ContentScale.Crop
                     )
 
@@ -535,9 +554,9 @@ fun HomeScreen(
                             .background(
                                 Brush.verticalGradient(
                                     colors = listOf(
-                                        Color(0x3306251A),
+                                        Color(0x4006251A),
                                         Color(0xCC06251A),
-                                        Color(0xF206251A)
+                                        Color(0xF506251A)
                                     )
                                 )
                             )
@@ -550,27 +569,65 @@ fun HomeScreen(
                             .padding(16.dp)
                             .align(Alignment.BottomStart)
                     ) {
-                        Surface(
-                            color = IslamicGoldPrimary,
-                            shape = RoundedCornerShape(8.dp)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = "الصلاة القادمة: ${schedule.nextPrayerName}",
-                                color = Color.White,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
-                            )
+                            Surface(
+                                color = IslamicGoldPrimary,
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Text(
+                                    text = "الصلاة القادمة: ${liveCountdown.nextPrayerName}",
+                                    color = Color.White,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                            Surface(
+                                color = Color.White.copy(alpha = 0.16f),
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Text(
+                                    text = liveCountdown.clockFormatted,
+                                    color = Color(0xFFFDE68A),
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
                         }
+
                         Spacer(modifier = Modifier.height(6.dp))
+                        val readableRemaining = buildString {
+                            append("متبقي ")
+                            if (liveCountdown.hours > 0) {
+                                append("${liveCountdown.hours} ساعة و ")
+                            }
+                            append("${liveCountdown.minutes} دقيقة")
+                        }
                         Text(
-                            text = schedule.timeRemainingFormatted,
+                            text = readableRemaining,
                             color = Color.White,
-                            fontSize = 26.sp,
+                            fontSize = 24.sp,
                             fontWeight = FontWeight.Bold,
                             fontFamily = AmiriFontFamily,
                             maxLines = 1
+                        )
+
+                        Spacer(modifier = Modifier.height(6.dp))
+                        LinearProgressIndicator(
+                            progress = { liveCountdown.progressFraction },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(5.dp)
+                                .clip(RoundedCornerShape(4.dp)),
+                            color = Color(0xFFFDE68A),
+                            trackColor = Color.White.copy(alpha = 0.22f)
                         )
 
                         Spacer(modifier = Modifier.height(12.dp))
@@ -582,22 +639,22 @@ fun HomeScreen(
                             FilledTonalButton(
                                 onClick = onOpenNearestMosques,
                                 colors = ButtonDefaults.filledTonalButtonColors(
-                                    containerColor = Color.White.copy(alpha = 0.94f)
+                                    containerColor = Color.White.copy(alpha = 0.95f)
                                 ),
-                                shape = RoundedCornerShape(12.dp),
+                                shape = RoundedCornerShape(14.dp),
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(40.dp)
+                                    .heightIn(min = 48.dp)
                                     .testTag("hero_nearest_mosque_btn")
                             ) {
-                                Icon(Icons.Filled.Mosque, contentDescription = null, tint = Color(0xFF065F46), modifier = Modifier.size(16.dp))
+                                Icon(Icons.Filled.Mosque, contentDescription = null, tint = Color(0xFF065F46), modifier = Modifier.size(17.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
                                     text = "أقرب مسجد",
                                     color = Color(0xFF065F46),
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 12.sp,
+                                    fontSize = 12.5.sp,
                                     maxLines = 1,
                                     softWrap = false
                                 )
@@ -606,21 +663,22 @@ fun HomeScreen(
                             FilledTonalButton(
                                 onClick = onOpenPrayerTimes,
                                 colors = ButtonDefaults.filledTonalButtonColors(
-                                    containerColor = Color.White.copy(alpha = 0.94f)
+                                    containerColor = Color.White.copy(alpha = 0.95f)
                                 ),
-                                shape = RoundedCornerShape(12.dp),
+                                shape = RoundedCornerShape(14.dp),
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(40.dp)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("hero_prayer_times_btn")
                             ) {
-                                Icon(Icons.Filled.AccessTime, contentDescription = null, tint = Color(0xFF065F46), modifier = Modifier.size(16.dp))
+                                Icon(Icons.Filled.Explore, contentDescription = null, tint = Color(0xFF065F46), modifier = Modifier.size(17.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = "أوقات الصلاة",
+                                    text = "المواقيت والقبلة",
                                     color = Color(0xFF065F46),
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 12.sp,
+                                    fontSize = 12.5.sp,
                                     maxLines = 1,
                                     softWrap = false
                                 )
@@ -631,7 +689,7 @@ fun HomeScreen(
             }
         }
 
-        // 5 Daily Prayers Compact Horizontal Row
+        // Full-Width 6-Prayer Strip (all 6 times visible at a glance, 12h ص/م, live highlight)
         item {
             val prayers = listOf(
                 schedule.fajr,
@@ -641,41 +699,79 @@ fun HomeScreen(
                 schedule.maghrib,
                 schedule.isha
             )
+            val nowCal = remember(nowMillis) { Calendar.getInstance().apply { timeInMillis = nowMillis } }
+            val nowMinutes = nowCal.get(Calendar.HOUR_OF_DAY) * 60 + nowCal.get(Calendar.MINUTE)
 
-            LazyRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onOpenPrayerTimes)
+                    .testTag("home_prayers_strip_card"),
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
             ) {
-                items(prayers) { prayer ->
-                    Card(
-                        modifier = Modifier
-                            .width(84.dp)
-                            .clickable(onClick = onOpenPrayerTimes),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = if (prayer.isNext) IslamicGreenLight else MaterialTheme.colorScheme.surface
-                        ),
-                        border = if (prayer.isNext) CardDefaults.outlinedCardBorder().copy(brush = androidx.compose.ui.graphics.SolidColor(IslamicGoldPrimary)) else null
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 10.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 6.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    prayers.forEach { prayer ->
+                        val isLiveNext = prayer.arabicName == liveCountdown.nextPrayerName
+                        val prayerMinutes = prayer.hour24 * 60 + prayer.minute
+                        val isPassed = !isLiveNext && prayerMinutes <= nowMinutes
+                        val (time12, period) = PrayerTimeCalculator.format12HourArabic(prayer.hour24, prayer.minute)
+
+                        Surface(
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (isLiveNext) IslamicGreenPrimary else Color.Transparent,
+                            border = if (isLiveNext) BorderStroke(1.2.dp, IslamicGoldPrimary) else null
                         ) {
-                            Text(
-                                text = prayer.arabicName,
-                                fontSize = 12.sp,
-                                fontWeight = if (prayer.isNext) FontWeight.Bold else FontWeight.Medium,
-                                color = if (prayer.isNext) IslamicGreenPrimary else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = prayer.timeFormatted,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (prayer.isNext) IslamicGreenPrimary else MaterialTheme.colorScheme.onSurface
-                            )
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 8.dp, horizontal = 2.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = prayer.arabicName,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = if (isLiveNext) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                    color = when {
+                                        isLiveNext -> Color(0xFFFDE68A)
+                                        isPassed -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                                Text(
+                                    text = time12,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = when {
+                                        isLiveNext -> Color.White
+                                        isPassed -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+                                        else -> MaterialTheme.colorScheme.onSurface
+                                    },
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                                Text(
+                                    text = period,
+                                    fontSize = 9.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = when {
+                                        isLiveNext -> Color(0xFFA7F3D0)
+                                        isPassed -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                                        else -> IslamicGoldDark
+                                    },
+                                    maxLines = 1
+                                )
+                            }
                         }
                     }
                 }
@@ -856,214 +952,50 @@ fun HomeScreen(
             }
         }
 
-        // Quick Access Features Grid (6 Items)
+        // Organized Islamic Services Directory (3 clean thematic groups, zero duplication)
         item {
-            Text(
-                text = "الخدمات الإسلامية السريعة",
-                fontWeight = FontWeight.Bold,
-                fontSize = 17.sp,
-                color = MaterialTheme.colorScheme.primary
-            )
-            Spacer(modifier = Modifier.height(10.dp))
+            val currentHour = remember(nowMillis) {
+                Calendar.getInstance().apply { timeInMillis = nowMillis }.get(Calendar.HOUR_OF_DAY)
+            }
+            val isMorningWindow = currentHour in 4..14
 
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    QuickActionCard(
-                        title = "المسبحة",
-                        subtitle = "${settings.tasbihCount} تسبيحة",
-                        icon = Icons.Filled.SelfImprovement,
-                        color = IslamicGreenPrimary,
-                        modifier = Modifier.weight(1f),
-                        onClick = { onNavigateDestination(MainDestination.TASBEEH) }
-                    )
-                    QuickActionCard(
-                        title = "أذكار الصباح",
-                        subtitle = "حصنك اليومي",
-                        icon = Icons.Filled.WbSunny,
-                        color = IslamicGoldPrimary,
-                        modifier = Modifier.weight(1f),
-                        onClick = {
-                            onNavigateDestination(MainDestination.ADHKAR)
-                            onOpenAdhkarCategory(AdhkarCategory.MORNING)
-                        }
-                    )
-                }
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = "الخدمات الإسلامية الشاملة",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 17.sp,
+                    color = MaterialTheme.colorScheme.primary
+                )
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    QuickActionCard(
-                        title = "أذكار المساء",
-                        subtitle = "أمان وسكينة",
-                        icon = Icons.Filled.NightlightRound,
-                        color = Color(0xFF1E3A8A),
-                        modifier = Modifier.weight(1f),
-                        onClick = {
-                            onNavigateDestination(MainDestination.ADHKAR)
-                            onOpenAdhkarCategory(AdhkarCategory.EVENING)
-                        }
-                    )
-                    QuickActionCard(
-                        title = "القبلة والمواقيت",
-                        subtitle = "اتجاه الكعبة",
-                        icon = Icons.Filled.Explore,
-                        color = Color(0xFF047857),
-                        modifier = Modifier.weight(1f),
-                        onClick = onOpenPrayerTimes
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    QuickActionCard(
-                        title = "سماع القرآن",
-                        subtitle = "تلاوات خاشعة",
-                        icon = Icons.Filled.Headphones,
-                        color = Color(0xFFB45309),
-                        modifier = Modifier.weight(1f),
-                        onClick = { onNavigateDestination(MainDestination.QURAN) }
-                    )
-                    QuickActionCard(
-                        title = "أحكام التجويد",
-                        subtitle = "إتقان التلاوة",
-                        icon = Icons.Filled.AutoStories,
-                        color = Color(0xFF4338CA),
-                        modifier = Modifier.weight(1f),
-                        onClick = { onNavigateDestination(MainDestination.LIBRARY) }
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    QuickActionCard(
-                        title = "أقرب مسجد",
-                        subtitle = "رادار وخريطة GPS",
-                        icon = Icons.Filled.NearMe,
-                        color = Color(0xFF047857),
-                        modifier = Modifier.weight(1f),
-                        onClick = onOpenNearestMosques
-                    )
-                    QuickActionCard(
-                        title = "مخطط الختمة",
-                        subtitle = "الورد اليومي",
-                        icon = Icons.Filled.EventNote,
-                        color = Color(0xFFD97706),
-                        modifier = Modifier.weight(1f),
-                        onClick = onOpenKhatmahPlanner
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    if (remoteConfig.enableCardStudio) {
+                // Group 1: القرآن والحفظ والتجويد
+                ServiceGroupHeader(title = "القرآن والحفظ والتجويد", icon = Icons.Filled.AutoStories)
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
                         QuickActionCard(
-                            title = "مصمم البطاقات",
-                            subtitle = "كروت دعوية",
-                            icon = Icons.Filled.DesignServices,
-                            color = Color(0xFF9333EA),
-                            modifier = Modifier.weight(1f),
-                            onClick = onOpenCardCreator
+                            title = "التسميع الصوتي (ماهر)",
+                            subtitle = "تسميع وتصحيح فوري",
+                            icon = Icons.Filled.Mic,
+                            color = Color(0xFF047857),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("home_maher_voice_card"),
+                            onClick = onOpenMaherVoice
+                        )
+                        QuickActionCard(
+                            title = "معلّم التجويد التفاعلي",
+                            subtitle = "شرح وتلقين وتصحيح",
+                            icon = Icons.Filled.RecordVoiceOver,
+                            color = Color(0xFF4338CA),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("home_tajweed_coach_card"),
+                            onClick = onOpenTajweedCoach
                         )
                     }
-                    QuickActionCard(
-                        title = "الإعدادات",
-                        subtitle = "السحابة والتنبيهات",
-                        icon = Icons.Filled.Tune,
-                        color = Color(0xFF0F766E),
-                        modifier = Modifier.weight(1f),
-                        onClick = { onNavigateDestination(MainDestination.SETTINGS) }
-                    )
-                }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    QuickActionCard(
-                        title = "التحميل دون إنترنت",
-                        subtitle = "صفحات وتلاوات",
-                        icon = Icons.Filled.CloudDownload,
-                        color = Color(0xFF065F46),
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("home_offline_downloads_card"),
-                        onClick = onOpenOfflineDownloads
-                    )
-                    QuickActionCard(
-                        title = "دفتر التدبر",
-                        subtitle = "خواطر وPDF",
-                        icon = Icons.Filled.EditNote,
-                        color = Color(0xFFB45309),
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("home_tadabbur_journal_card"),
-                        onClick = onOpenTadabburJournal
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    QuickActionCard(
-                        title = "متابع العبادات",
-                        subtitle = "الصلوات والصيام",
-                        icon = Icons.Filled.FactCheck,
-                        color = Color(0xFF0F5132),
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("home_worship_tracker_card"),
-                        onClick = onOpenWorshipTracker
-                    )
-                    QuickActionCard(
-                        title = "الختمة الجماعية",
-                        subtitle = "مع العائلة والأصدقاء",
-                        icon = Icons.Filled.Groups,
-                        color = Color(0xFF0D9488),
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("home_khatmah_circles_card"),
-                        onClick = onOpenKhatmahCircles
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    QuickActionCard(
-                        title = "المسارات التعليمية",
-                        subtitle = "دروس وشهادات",
-                        icon = Icons.Filled.School,
-                        color = Color(0xFF1D4ED8),
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("home_learning_paths_card"),
-                        onClick = onOpenLearningPaths
-                    )
-                    QuickActionCard(
-                        title = "الحج والميراث",
-                        subtitle = "طواف وحاسبة فرائض",
-                        icon = Icons.Filled.Balance,
-                        color = Color(0xFFB47F28),
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("home_hajj_miras_card"),
-                        onClick = onOpenHajjMiras
-                    )
-                }
-
-                if (remoteConfig.enableHifzStudio || remoteConfig.enableZakatSeasons) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -1071,19 +1003,125 @@ fun HomeScreen(
                         if (remoteConfig.enableHifzStudio) {
                             QuickActionCard(
                                 title = "استوديو التحفيظ",
-                                subtitle = "تكرار ومراجعة ذكية",
+                                subtitle = "مراجعة وتكرار ذكي",
                                 icon = Icons.Filled.Psychology,
-                                color = Color(0xFF047857),
+                                color = Color(0xFF0F766E),
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag("home_hifz_studio_card"),
                                 onClick = onOpenHifzStudio
                             )
                         }
+                        QuickActionCard(
+                            title = "الختمة الجماعية",
+                            subtitle = "مع العائلة والأصدقاء",
+                            icon = Icons.Filled.Groups,
+                            color = Color(0xFF0D9488),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("home_khatmah_circles_card"),
+                            onClick = onOpenKhatmahCircles
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        QuickActionCard(
+                            title = "دفتر التدبر",
+                            subtitle = "خواطر وملاحظات",
+                            icon = Icons.Filled.EditNote,
+                            color = Color(0xFFB45309),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("home_tadabbur_journal_card"),
+                            onClick = onOpenTadabburJournal
+                        )
+                        QuickActionCard(
+                            title = "التحميل دون إنترنت",
+                            subtitle = "صفحات وتلاوات",
+                            icon = Icons.Filled.CloudDownload,
+                            color = Color(0xFF065F46),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("home_offline_downloads_card"),
+                            onClick = onOpenOfflineDownloads
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(2.dp))
+
+                // Group 2: العبادات والأحكام اليومية
+                ServiceGroupHeader(title = "العبادات والأحكام اليومية", icon = Icons.Filled.Mosque)
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        QuickActionCard(
+                            title = "أذكار الصباح",
+                            subtitle = if (isMorningWindow) "وقتها الآن • حصنك اليومي" else "حصنك اليومي",
+                            icon = Icons.Filled.WbSunny,
+                            color = IslamicGoldPrimary,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("home_morning_adhkar_card"),
+                            onClick = {
+                                onNavigateDestination(MainDestination.ADHKAR)
+                                onOpenAdhkarCategory(AdhkarCategory.MORNING)
+                            }
+                        )
+                        QuickActionCard(
+                            title = "أذكار المساء",
+                            subtitle = if (!isMorningWindow) "وقتها الآن • أمان وسكينة" else "أمان وسكينة",
+                            icon = Icons.Filled.NightlightRound,
+                            color = Color(0xFF1E3A8A),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("home_evening_adhkar_card"),
+                            onClick = {
+                                onNavigateDestination(MainDestination.ADHKAR)
+                                onOpenAdhkarCategory(AdhkarCategory.EVENING)
+                            }
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        QuickActionCard(
+                            title = "متابع العبادات",
+                            subtitle = "الصلوات والصيام",
+                            icon = Icons.Filled.FactCheck,
+                            color = Color(0xFF0F5132),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("home_worship_tracker_card"),
+                            onClick = onOpenWorshipTracker
+                        )
+                        QuickActionCard(
+                            title = "الورد اليومي",
+                            subtitle = "${settings.dailyWirdChecked.size}/6 اليوم • ${settings.dailyWirdStreakDays} يوم ثبات",
+                            icon = Icons.Filled.Insights,
+                            color = IslamicGreenPrimary,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("home_spiritual_wird_card"),
+                            onClick = onOpenSpiritualWird
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
                         if (remoteConfig.enableZakatSeasons) {
                             QuickActionCard(
                                 title = "الزكاة ومواسم الطاعات",
-                                subtitle = "حاسبة وهجري",
+                                subtitle = "حاسبة وتقويم هجري",
                                 icon = Icons.Filled.Calculate,
                                 color = Color(0xFF9A5B0B),
                                 modifier = Modifier
@@ -1092,19 +1130,63 @@ fun HomeScreen(
                                 onClick = onOpenZakatSeasons
                             )
                         }
+                        QuickActionCard(
+                            title = "الحج والميراث",
+                            subtitle = "مناسك وحاسبة فرائض",
+                            icon = Icons.Filled.Balance,
+                            color = Color(0xFFB47F28),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("home_hajj_miras_card"),
+                            onClick = onOpenHajjMiras
+                        )
                     }
                 }
 
-                QuickActionCard(
-                    title = "الورد اليومي والإحصائيات الإيمانية",
-                    subtitle = "أنجزت ${settings.dailyWirdChecked.size}/6 اليوم • سلسلة الثبات: ${settings.dailyWirdStreakDays} يوم",
-                    icon = Icons.Filled.Insights,
-                    color = IslamicGreenPrimary,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("home_spiritual_wird_card"),
-                    onClick = onOpenSpiritualWird
-                )
+                Spacer(modifier = Modifier.height(2.dp))
+
+                // Group 3: العلم الشرعي والدعوة
+                ServiceGroupHeader(title = "العلم الشرعي والدعوة", icon = Icons.Filled.School)
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        QuickActionCard(
+                            title = "المسارات التعليمية",
+                            subtitle = "دروس وشهادات إتمام",
+                            icon = Icons.Filled.School,
+                            color = Color(0xFF1D4ED8),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("home_learning_paths_card"),
+                            onClick = onOpenLearningPaths
+                        )
+                        QuickActionCard(
+                            title = "مسابقة التحدي الإسلامي",
+                            subtitle = "أسئلة ونقاط ومراتب",
+                            icon = Icons.Filled.EmojiEvents,
+                            color = Color(0xFFD97706),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("home_islamic_quiz_card"),
+                            onClick = onOpenIslamicQuiz
+                        )
+                    }
+
+                    if (remoteConfig.enableCardStudio) {
+                        QuickActionCard(
+                            title = "مصمم البطاقات الدعوية",
+                            subtitle = "صمّم وشارك الآيات والأحاديث بأجمل القوالب",
+                            icon = Icons.Filled.DesignServices,
+                            color = Color(0xFF9333EA),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("home_card_creator_card"),
+                            onClick = onOpenCardCreator
+                        )
+                    }
+                }
             }
         }
 
@@ -1361,6 +1443,31 @@ fun HomeScreen(
         item {
             Spacer(modifier = Modifier.height(24.dp))
         }
+    }
+}
+
+@Composable
+private fun ServiceGroupHeader(
+    title: String,
+    icon: ImageVector
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier.padding(top = 2.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = IslamicGoldDark,
+            modifier = Modifier.size(16.dp)
+        )
+        Text(
+            text = title,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
 

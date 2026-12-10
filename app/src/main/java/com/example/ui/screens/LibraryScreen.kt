@@ -96,6 +96,18 @@ fun LibraryScreen(
         )
     }
 
+    var showTajweedCoach by remember { mutableStateOf(false) }
+    var tajweedCoachRuleId by remember { mutableStateOf<String?>(null) }
+
+    if (showTajweedCoach) {
+        TajweedCoachScreen(
+            userPrefs = userPrefs,
+            initialRuleId = tajweedCoachRuleId,
+            onBack = { showTajweedCoach = false }
+        )
+        return
+    }
+
     if (showUpdatesDialog) {
         LibraryUpdatesDialog(
             onDismiss = { showUpdatesDialog = false }
@@ -272,7 +284,14 @@ fun LibraryScreen(
                         0 -> AqeedahTab(savedIds = savedIds, onToggleSave = onToggleSave)
                         1 -> FiqhTab(savedIds = savedIds, onToggleSave = onToggleSave)
                         2 -> HadithTab(savedIds = savedIds, onToggleSave = onToggleSave)
-                        3 -> TajweedTab(savedIds = savedIds, onToggleSave = onToggleSave)
+                        3 -> TajweedTab(
+                            savedIds = savedIds,
+                            onToggleSave = onToggleSave,
+                            onOpenTajweedCoach = { ruleId ->
+                                tajweedCoachRuleId = ruleId
+                                showTajweedCoach = true
+                            }
+                        )
                         4 -> QuranSciencesAndUsulTab(savedIds = savedIds, onToggleSave = onToggleSave)
                         5 -> ContemporaryFatwasTab(savedIds = savedIds, onToggleSave = onToggleSave)
                         6 -> SeerahAndTazkiyahTab(savedIds = savedIds, onToggleSave = onToggleSave)
@@ -1062,7 +1081,8 @@ fun HadithTab(
 @Composable
 fun TajweedTab(
     savedIds: Set<String> = emptySet(),
-    onToggleSave: (String) -> Unit = {}
+    onToggleSave: (String) -> Unit = {},
+    onOpenTajweedCoach: (String?) -> Unit = {}
 ) {
     val context = LocalContext.current
     val audioPlayer = remember { com.example.service.TajweedAudioPlayer.getInstance() }
@@ -1103,11 +1123,32 @@ fun TajweedTab(
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "شروح مفصلة، شواهد منظومتي تحفة الأطفال والجزرية، تنبيهات الأخطاء الشائعة، واستماع صوتي بصوت الشيخ الحصري.",
+                            text = "شروح مفصلة، شواهد تحفة الأطفال والجزرية، وتدريب صوتي تفاعلي مع القارئ وتصحيح فوري لأخطاء التجويد.",
                             fontSize = 12.sp,
                             lineHeight = 18.sp,
                             color = Color(0xFFD1FAE5)
                         )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Button(
+                            onClick = { onOpenTajweedCoach(null) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("library_open_tajweed_coach_btn"),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = IslamicGoldPrimary,
+                                contentColor = Color(0xFF1A1205)
+                            )
+                        ) {
+                            Icon(Icons.Filled.Mic, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "ابدأ المُعلِّم التفاعلي للتجويد (استمع واقرأ للتصحيح)",
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 13.sp
+                            )
+                        }
                     }
                 }
             }
@@ -1232,6 +1273,24 @@ fun TajweedTab(
                                 title = rule.title,
                                 fullText = "${rule.summary}. ${rule.detail}. ${rule.commonMistake}"
                             )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Button(
+                                onClick = { onOpenTajweedCoach(rule.id) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("tajweed_rule_practice_${rule.id}"),
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = IslamicGreenPrimary)
+                            ) {
+                                Icon(Icons.Filled.RecordVoiceOver, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "تدرّب على هذا الحكم بصوتك مع القارئ",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.sp
+                                )
+                            }
 
                             if (rule.poemVerse.isNotBlank()) {
                                 Spacer(modifier = Modifier.height(10.dp))

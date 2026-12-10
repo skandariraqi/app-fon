@@ -430,6 +430,22 @@ object PrayerTimeCalculator {
             progressFraction = progress
         )
     }
+
+    /**
+     * Formats 24h hour/minute into crisp 12-hour display plus Arabic period marker ("ص" / "م").
+     * Example: (5, 14) -> ("5:14", "ص"), (17, 5) -> ("5:05", "م"), (0, 30) -> ("12:30", "ص").
+     */
+    fun format12HourArabic(hour24: Int, minute: Int): Pair<String, String> {
+        val normHour = ((hour24 % 24) + 24) % 24
+        val normMin = minute.coerceIn(0, 59)
+        val period = if (normHour < 12) "ص" else "م"
+        val hour12 = when {
+            normHour == 0 -> 12
+            normHour > 12 -> normHour - 12
+            else -> normHour
+        }
+        return String.format(Locale.US, "%d:%02d", hour12, normMin) to period
+    }
 }
 
 data class SunnahNightTimes(

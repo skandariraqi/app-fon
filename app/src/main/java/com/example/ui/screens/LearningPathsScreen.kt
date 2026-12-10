@@ -19,6 +19,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -37,6 +39,8 @@ import androidx.core.content.FileProvider
 import com.example.data.IslamicLearningTrack
 import com.example.data.LearningLesson
 import com.example.data.LearningPathsData
+import com.example.service.LibraryAudioState
+import com.example.service.LibraryTtsController
 import com.example.service.UserPreferencesRepository
 import com.example.service.safeFirebaseAuthOrNull
 import com.example.ui.theme.AmiriFontFamily
@@ -60,20 +64,35 @@ fun LearningPathsScreen(
     val context = LocalContext.current
     val settings by userPrefs.settings.collectAsState()
     val completedLessons = settings.completedLearningLessons
-    val learnerName = remember(context) {
+    val defaultLearnerName = remember(context) {
         safeFirebaseAuthOrNull(context)?.currentUser?.displayName?.ifBlank { null } ?: "طالب العلم المبارك"
     }
+    var customCertificateName by remember(defaultLearnerName) { mutableStateOf(defaultLearnerName) }
 
     var selectedTrackId by remember { mutableStateOf<String?>(null) }
     var activeLesson by remember { mutableStateOf<LearningLesson?>(null) }
     var certificateTrack by remember { mutableStateOf<IslamicLearningTrack?>(null) }
 
     val selectedTrack = LearningPathsData.tracks.find { it.id == selectedTrackId }
+    val ttsState by LibraryTtsController.state.collectAsState()
+
+    DisposableEffect(Unit) {
+        onDispose {
+            LibraryTtsController.stop()
+        }
+    }
+
+    LaunchedEffect(activeLesson?.id) {
+        LibraryTtsController.stop()
+    }
 
     BackHandler {
         when {
             certificateTrack != null -> certificateTrack = null
-            activeLesson != null -> activeLesson = null
+            activeLesson != null -> {
+                LibraryTtsController.stop()
+                activeLesson = null
+            }
             selectedTrack != null -> selectedTrackId = null
             else -> onBack()
         }
@@ -85,12 +104,17 @@ fun LearningPathsScreen(
                 title = {
                     Column {
                         Text(
-                            text = selectedTrack?.title ?: "المسارات التعليمية الشرعية",
+                            text = activeLesson?.title ?: selectedTrack?.title ?: "المسارات التعليمية الشرعية",
                             fontWeight = FontWeight.Bold,
-                            fontSize = 17.sp
+                            fontSize = 16.5.sp,
+                            maxLines = 1
                         )
                         Text(
-                            text = if (selectedTrack != null) "${selectedTrack.durationLabel} • ${selectedTrack.levelLabel}" else "مناهج متدرجة موثّقة مع شهادات إتمام",
+                            text = when {
+                                activeLesson != null -> "اليوم ${activeLesson!!.dayNumber} • ${selectedTrack?.title.orEmpty()}"
+                                selectedTrack != null -> "${selectedTrack.durationLabel} • ${selectedTrack.levelLabel}"
+                                else -> "مناهج متدرجة موثّقة مع شهادات إتمام"
+                            },
                             fontSize = 11.sp,
                             color = IslamicGreenPrimary
                         )
@@ -99,17 +123,320 @@ fun LearningPathsScreen(
                 navigationIcon = {
                     IconButton(
                         onClick = {
-                            if (selectedTrack != null) selectedTrackId = null else onBack()
+                            when {
+                                activeLesson != null -> {
+                                    LibraryTtsController.stop()
+                                    activeLesson = null
+                                }
+                                selectedTrack != null -> selectedTrackId = null
+                                else -> onBack()
+                            }
                         },
                         modifier = Modifier.testTag("learning_paths_back_btn")
                     ) {
-                        Icon(Icons.Filled.ArrowForward, contentDescription = "رجوع")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "رجوع")
+                    }
+                },
+                actions = {
+                    activeLesson?.let { lesson ->
+                        val ttsItemId = "learning_lesson_${lesson.id}"
+                        val isReadingThis = ttsState.activeItemId == ttsItemId && ttsState.isSpeaking
+                        IconButton(
+                            onClick = {
+                                if (isReadingThis) {
+                                    LibraryTtsController.stop()
+                                } else {
+                                    val fullSpeech = "${lesson.title}. ${lesson.body}. الدليل الشرعي: ${lesson.evidence}. التطبيق العملي: ${lesson.actionStep}"
+                                    LibraryTtsController.speakRawText(context, ttsItemId, lesson.title, fullSpeech)
+                                }
+                            },
+                            modifier = Modifier.testTag("learning_lesson_tts_btn")
+                        ) {
+                            Icon(
+                                imageVector = if (isReadingThis) Icons.Filled.StopCircle else Icons.AutoMirrored.Filled.VolumeUp,
+                                contentDescription = if (isReadingThis) "إيقاف القراءة الصوتية" else "استمع للدرس صوتياً",
+                                tint = if (isReadingThis) Color(0xFFDC2626) else IslamicGreenPrimary
+                            )
+                        }
                     }
                 }
             )
         }
     ) { innerPadding ->
-        if (selectedTrack == null) {
+        if (activeLesson != null && selectedTrack != null) {
+            val lesson = activeLesson!!
+            var selectedAnswers by remember(lesson.id) { mutableStateOf<Map<Int, Int>>(emptyMap()) }
+            val allAnsweredCorrectly = lesson.checkpoints.indices.all { idx ->
+                selectedAnswers[idx] == lesson.checkpoints[idx].correctIndex
+            }
+            val alreadyDone = lesson.id in completedLessons
+            val currentIdx = selectedTrack.lessons.indexOfFirst { it.id == lesson.id }
+            val nextLesson = selectedTrack.lessons.getOrNull(currentIdx + 1)
+            val ttsItemId = "learning_lesson_${lesson.id}"
+            val isReadingThis = ttsState.activeItemId == ttsItemId && ttsState.isSpeaking
+
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+                contentPadding = PaddingValues(top = 12.dp, bottom = 32.dp)
+            ) {
+                item {
+                    Card(
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = IslamicGreenLight),
+                        border = BorderStroke(1.dp, IslamicGreenPrimary.copy(alpha = 0.25f))
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Surface(shape = RoundedCornerShape(8.dp), color = IslamicGreenPrimary) {
+                                    Text(
+                                        text = "درس اليوم ${lesson.dayNumber} من ${selectedTrack.lessons.size}",
+                                        color = Color.White,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
+                                FilledTonalButton(
+                                    onClick = {
+                                        if (isReadingThis) {
+                                            LibraryTtsController.stop()
+                                        } else {
+                                            val fullSpeech = "${lesson.title}. ${lesson.body}. الدليل الشرعي: ${lesson.evidence}. التطبيق العملي: ${lesson.actionStep}"
+                                            LibraryTtsController.speakRawText(context, ttsItemId, lesson.title, fullSpeech)
+                                        }
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                    shape = RoundedCornerShape(10.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (isReadingThis) Icons.Filled.Stop else Icons.AutoMirrored.Filled.VolumeUp,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text(if (isReadingThis) "إيقاف الصوت" else "استمع للدرس", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                            Text(
+                                text = lesson.title,
+                                fontFamily = AmiriFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 21.sp,
+                                color = IslamicGreenPrimary
+                            )
+                            Text(
+                                text = lesson.summary,
+                                fontSize = 13.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                lineHeight = 20.sp
+                            )
+                        }
+                    }
+                }
+
+                item {
+                    Card(
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text("شرح الدرس", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = IslamicGreenPrimary)
+                            Text(
+                                text = lesson.body,
+                                fontSize = 15.sp,
+                                lineHeight = 26.sp,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+
+                item {
+                    Surface(
+                        color = IslamicGoldLight.copy(alpha = 0.6f),
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(1.dp, IslamicGoldPrimary.copy(alpha = 0.45f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text("الدليل الشرعي", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = IslamicGoldDark)
+                            Text(
+                                text = lesson.evidence,
+                                fontFamily = AmiriFontFamily,
+                                fontSize = 17.sp,
+                                lineHeight = 28.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
+
+                item {
+                    Surface(
+                        color = IslamicGreenLight.copy(alpha = 0.7f),
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text("تطبيق عملي لليوم", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = IslamicGreenPrimary)
+                            Text(lesson.actionStep, fontSize = 13.5.sp, lineHeight = 21.sp)
+                        }
+                    }
+                }
+
+                item {
+                    HorizontalDivider()
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "اختبار الفهم السريع (أجب لإتمام الدرس)",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp,
+                        color = IslamicGreenPrimary
+                    )
+                }
+
+                items(lesson.checkpoints.size) { qIdx ->
+                    val q = lesson.checkpoints[qIdx]
+                    val chosen = selectedAnswers[qIdx]
+                    Card(
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text("${qIdx + 1}. ${q.question}", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            q.options.forEachIndexed { optIdx, optText ->
+                                val isSel = chosen == optIdx
+                                val isCorrect = optIdx == q.correctIndex
+                                val bg = when {
+                                    !isSel -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                                    isCorrect -> IslamicGreenPrimary
+                                    else -> Color(0xFFDC2626)
+                                }
+                                Surface(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .clickable { selectedAnswers = selectedAnswers + (qIdx to optIdx) },
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = bg
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = optText,
+                                            color = if (isSel) Color.White else MaterialTheme.colorScheme.onSurface,
+                                            fontSize = 13.5.sp,
+                                            fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        if (isSel) {
+                                            Icon(
+                                                imageVector = if (isCorrect) Icons.Filled.CheckCircle else Icons.Filled.Cancel,
+                                                contentDescription = null,
+                                                tint = Color.White,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            enabled = alreadyDone || allAnsweredCorrectly,
+                            onClick = {
+                                userPrefs.markLearningLessonCompleted(lesson.id)
+                                LibraryTtsController.stop()
+                                val updatedDone = completedLessons + lesson.id
+                                val trackNowComplete = selectedTrack.lessons.all { it.id in updatedDone }
+                                if (nextLesson != null) {
+                                    Toast.makeText(context, "أحسنت! تم إتمام اليوم ${lesson.dayNumber} — انتقال للدرس التالي ✨", Toast.LENGTH_SHORT).show()
+                                    activeLesson = nextLesson
+                                } else {
+                                    Toast.makeText(context, "ما شاء الله! أتممت المسار بالكامل 🏆", Toast.LENGTH_SHORT).show()
+                                    activeLesson = null
+                                    if (trackNowComplete) {
+                                        certificateTrack = selectedTrack
+                                    }
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = IslamicGreenPrimary),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 50.dp)
+                                .testTag("learning_lesson_complete_btn")
+                        ) {
+                            Icon(
+                                imageVector = if (nextLesson != null) Icons.Filled.CheckCircle else Icons.Filled.WorkspacePremium,
+                                contentDescription = null,
+                                modifier = Modifier.size(19.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = when {
+                                    alreadyDone && nextLesson != null -> "الانتقال إلى الدرس التالي (اليوم ${nextLesson.dayNumber})"
+                                    nextLesson != null -> "تأكيد الإتمام والانتقال لليوم ${nextLesson.dayNumber}"
+                                    alreadyDone -> "إتمام وعرض شهادة المسار 🏆"
+                                    else -> "تأكيد إتمام الدرس الأخير 🏆"
+                                },
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp
+                            )
+                        }
+                        if (!alreadyDone && !allAnsweredCorrectly) {
+                            Text(
+                                text = "اختر الإجابة الصحيحة في اختبار الفهم أعلاه لتفعيل زر إتمام الدرس.",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+                }
+            }
+        } else if (selectedTrack == null) {
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
@@ -364,172 +691,83 @@ fun LearningPathsScreen(
         }
     }
 
-    // Lesson Reader & Checkpoint Dialog
-    activeLesson?.let { lesson ->
-        var selectedAnswers by remember(lesson.id) { mutableStateOf<Map<Int, Int>>(emptyMap()) }
-        val allAnsweredCorrectly = lesson.checkpoints.indices.all { idx ->
-            selectedAnswers[idx] == lesson.checkpoints[idx].correctIndex
-        }
-        val alreadyDone = lesson.id in completedLessons
-
-        AlertDialog(
-            onDismissRequest = { activeLesson = null },
-            title = {
-                Column {
-                    Text("اليوم ${lesson.dayNumber}", fontSize = 12.sp, color = IslamicGoldDark, fontWeight = FontWeight.Bold)
-                    Text(lesson.title, fontWeight = FontWeight.Bold, fontSize = 16.5.sp)
-                }
-            },
-            text = {
-                LazyColumn(
-                    modifier = Modifier.heightIn(max = 420.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    item {
-                        Text(lesson.body, fontSize = 13.5.sp, lineHeight = 22.sp)
-                    }
-                    item {
-                        Surface(
-                            color = IslamicGoldLight.copy(alpha = 0.55f),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(modifier = Modifier.padding(10.dp)) {
-                                Text("الدليل الشرعي:", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = IslamicGoldDark)
-                                Text(lesson.evidence, fontFamily = AmiriFontFamily, fontSize = 14.5.sp, lineHeight = 22.sp)
-                            }
-                        }
-                    }
-                    item {
-                        Surface(
-                            color = IslamicGreenLight.copy(alpha = 0.65f),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(modifier = Modifier.padding(10.dp)) {
-                                Text("تطبيق عملي اليوم:", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = IslamicGreenPrimary)
-                                Text(lesson.actionStep, fontSize = 12.5.sp, lineHeight = 19.sp)
-                            }
-                        }
-                    }
-                    item {
-                        HorizontalDivider()
-                        Text("اختبار الفهم السريع:", fontWeight = FontWeight.Bold, fontSize = 13.5.sp, color = IslamicGreenPrimary)
-                    }
-                    items(lesson.checkpoints.size) { qIdx ->
-                        val q = lesson.checkpoints[qIdx]
-                        val chosen = selectedAnswers[qIdx]
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("${qIdx + 1}. ${q.question}", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                            q.options.forEachIndexed { optIdx, optText ->
-                                val isSel = chosen == optIdx
-                                val isCorrect = optIdx == q.correctIndex
-                                val bg = when {
-                                    !isSel -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                                    isCorrect -> IslamicGreenPrimary
-                                    else -> Color(0xFFDC2626)
-                                }
-                                Surface(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { selectedAnswers = selectedAnswers + (qIdx to optIdx) },
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = bg
-                                ) {
-                                    Text(
-                                        text = optText,
-                                        color = if (isSel) Color.White else MaterialTheme.colorScheme.onSurface,
-                                        fontSize = 12.5.sp,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                Button(
-                    enabled = alreadyDone || allAnsweredCorrectly,
-                    onClick = {
-                        userPrefs.markLearningLessonCompleted(lesson.id)
-                        Toast.makeText(context, "أحسنت! تم إتمام درس اليوم ${lesson.dayNumber} بنجاح ✨", Toast.LENGTH_SHORT).show()
-                        activeLesson = null
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = IslamicGreenPrimary)
-                ) {
-                    Text(if (alreadyDone) "تم الإتمام ✓" else "تأكيد إتمام الدرس")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { activeLesson = null }) { Text("إغلاق") }
-            }
-        )
-    }
-
-    // Ornate Shareable Completion Certificate Dialog
+    // Ornate Shareable Completion Certificate Dialog with Editable Student Name
     certificateTrack?.let { track ->
-        val dateText = remember { SimpleDateFormat("d MMMM yyyy", Locale("ar")).format(Date()) }
+        val dateText = remember { SimpleDateFormat("d MMMM yyyy", Locale.forLanguageTag("ar")).format(Date()) }
+        val finalName = customCertificateName.trim().ifBlank { "طالب العلم المبارك" }
         AlertDialog(
             onDismissRequest = { certificateTrack = null },
             title = { Text("شهادة إتمام المسار العلمي", fontWeight = FontWeight.Bold) },
             text = {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(
-                            Brush.linearGradient(listOf(Color(0xFF0A3D2C), Color(0xFF14532D)))
-                        )
-                        .border(2.5.dp, IslamicGoldPrimary, RoundedCornerShape(18.dp))
-                        .padding(18.dp)
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth()
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = customCertificateName,
+                        onValueChange = { customCertificateName = it.take(40) },
+                        label = { Text("الاسم الظاهر على الشهادة", fontSize = 12.sp) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("certificate_name_input")
+                    )
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(
+                                Brush.linearGradient(listOf(Color(0xFF0A3D2C), Color(0xFF14532D)))
+                            )
+                            .border(2.5.dp, IslamicGoldPrimary, RoundedCornerShape(18.dp))
+                            .padding(18.dp)
                     ) {
-                        Icon(Icons.Filled.WorkspacePremium, contentDescription = null, tint = Color(0xFFFDE68A), modifier = Modifier.size(44.dp))
-                        Text(
-                            text = "شَهَادَةُ إِتْمَامٍ وَتَقْدِير",
-                            fontFamily = AmiriFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 20.sp,
-                            color = Color(0xFFFDE68A)
-                        )
-                        Text(
-                            text = "يشهد تطبيق سَدْف الإسلامي بأن",
-                            fontSize = 12.sp,
-                            color = Color(0xFFD1FAE5)
-                        )
-                        Text(
-                            text = learnerName,
-                            fontFamily = AmiriFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 21.sp,
-                            color = Color.White,
-                            textAlign = TextAlign.Center
-                        )
-                        Text(
-                            text = "قد أتمّ بنجاح جميع دروس واختبارات\n«${track.title}» (${track.durationLabel})",
-                            fontSize = 12.5.sp,
-                            color = Color(0xFFE2E8F0),
-                            textAlign = TextAlign.Center,
-                            lineHeight = 19.sp
-                        )
-                        HorizontalDivider(color = IslamicGoldPrimary.copy(alpha = 0.5f))
-                        Text(
-                            text = "التاريخ: $dateText • سَدْف — زاد المسلم",
-                            fontSize = 11.sp,
-                            color = Color(0xFFFDE68A)
-                        )
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Filled.WorkspacePremium, contentDescription = null, tint = Color(0xFFFDE68A), modifier = Modifier.size(44.dp))
+                            Text(
+                                text = "شَهَادَةُ إِتْمَامٍ وَتَقْدِير",
+                                fontFamily = AmiriFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 20.sp,
+                                color = Color(0xFFFDE68A)
+                            )
+                            Text(
+                                text = "يشهد تطبيق سَدْف الإسلامي بأن",
+                                fontSize = 12.sp,
+                                color = Color(0xFFD1FAE5)
+                            )
+                            Text(
+                                text = finalName,
+                                fontFamily = AmiriFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 21.sp,
+                                color = Color.White,
+                                textAlign = TextAlign.Center
+                            )
+                            Text(
+                                text = "قد أتمّ بنجاح جميع دروس واختبارات\n«${track.title}» (${track.durationLabel})",
+                                fontSize = 12.5.sp,
+                                color = Color(0xFFE2E8F0),
+                                textAlign = TextAlign.Center,
+                                lineHeight = 19.sp
+                            )
+                            HorizontalDivider(color = IslamicGoldPrimary.copy(alpha = 0.5f))
+                            Text(
+                                text = "التاريخ: $dateText • سَدْف — زاد المسلم",
+                                fontSize = 11.sp,
+                                color = Color(0xFFFDE68A)
+                            )
+                        }
                     }
                 }
             },
             confirmButton = {
                 Button(
                     onClick = {
-                        shareCertificateImage(context, learnerName, track.title, track.durationLabel, dateText)
+                        shareCertificateImage(context, finalName, track.title, track.durationLabel, dateText)
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = IslamicGoldPrimary)
                 ) {

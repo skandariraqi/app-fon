@@ -23,6 +23,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -214,7 +216,7 @@ fun PrayerTimesScreen(
                         onClick = onBack,
                         modifier = Modifier.testTag("prayer_back_button")
                     ) {
-                        Icon(Icons.Filled.ArrowForward, contentDescription = "رجوع")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "رجوع")
                     }
                 },
                 actions = {
@@ -626,7 +628,7 @@ fun PrayerTimesScreen(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
-                                        imageVector = if (isAthanPlaying) Icons.Filled.GraphicEq else Icons.Filled.VolumeUp,
+                                        imageVector = if (isAthanPlaying) Icons.Filled.GraphicEq else Icons.AutoMirrored.Filled.VolumeUp,
                                         contentDescription = null,
                                         tint = if (isAthanPlaying) Color(0xFFDC2626) else IslamicGreenPrimary
                                     )
@@ -770,7 +772,7 @@ fun PrayerTimesScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             listOf(
-                                Triple("athan", "أذان صوتي", Icons.Filled.VolumeUp),
+                                Triple("athan", "أذان صوتي", Icons.AutoMirrored.Filled.VolumeUp),
                                 Triple("chime", "تنبيه هادئ", Icons.Filled.NotificationsActive),
                                 Triple("silent", "صامت", Icons.Filled.NotificationsOff)
                             ).forEach { (modeId, label, icon) ->

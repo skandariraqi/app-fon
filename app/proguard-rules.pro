@@ -31,6 +31,11 @@
 -keep class com.example.widget.SadafPrayerWidgetProvider { *; }
 -keep class com.example.service.PrayerReminderReceiver { *; }
 -keep class com.example.service.QuranMediaNotificationService { *; }
+-keep class com.example.service.AthanPlaybackService { *; }
+
+# Firebase AI Logic & App Check
+-keep class com.google.firebase.ai.** { *; }
+-keep class com.google.firebase.appcheck.** { *; }
 
 # Suppress harmless optional platform warnings from OkHttp / Coroutines
 -dontwarn okhttp3.**

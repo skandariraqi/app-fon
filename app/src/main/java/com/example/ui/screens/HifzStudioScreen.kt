@@ -12,7 +12,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -99,6 +99,25 @@ fun HifzStudioScreen(
     var mistakeMarkMode by remember { mutableStateOf(false) }
     var revealedAyahNumbers by remember(selectedSurah.id, maskMode) { mutableStateOf(setOf<Int>()) }
     var mutashabihatTargetAyah by remember { mutableStateOf<Ayah?>(null) }
+    var maherVoicePage by remember { mutableStateOf<Int?>(null) }
+    var showTajweedCoach by remember { mutableStateOf(false) }
+
+    if (maherVoicePage != null) {
+        MaherVoiceRecitationScreen(
+            userPrefs = userPrefs,
+            initialPage = maherVoicePage ?: selectedSurah.page,
+            onBack = { maherVoicePage = null }
+        )
+        return
+    }
+
+    if (showTajweedCoach) {
+        TajweedCoachScreen(
+            userPrefs = userPrefs,
+            onBack = { showTajweedCoach = false }
+        )
+        return
+    }
 
     val visibleAyat = remember(surahAyat, rangeStart, rangeEnd) {
         surahAyat.filter { it.number in rangeStart..rangeEnd }
@@ -128,10 +147,20 @@ fun HifzStudioScreen(
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack, modifier = Modifier.testTag("hifz_back_btn")) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "رجوع")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "رجوع")
                     }
                 },
                 actions = {
+                    IconButton(
+                        onClick = { maherVoicePage = selectedSurah.page },
+                        modifier = Modifier.testTag("hifz_open_maher_voice_top_btn")
+                    ) {
+                        Icon(
+                            Icons.Filled.Mic,
+                            contentDescription = "التسميع الصوتي المباشر",
+                            tint = IslamicGoldPrimary
+                        )
+                    }
                     IconButton(
                         onClick = { onOpenSurahInMushaf(selectedSurah.id) },
                         modifier = Modifier.testTag("hifz_open_mushaf_btn")
@@ -186,6 +215,179 @@ fun HifzStudioScreen(
                         contentPadding = PaddingValues(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
+                        // Flagship Maher Live Voice Recitation & Real-Time Error Detection Card
+                        item {
+                            Card(
+                                onClick = { maherVoicePage = selectedSurah.page },
+                                shape = RoundedCornerShape(20.dp),
+                                colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("hifz_launch_maher_voice_card")
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(
+                                            Brush.horizontalGradient(
+                                                listOf(Color(0xFF0E4D32), Color(0xFF1A3A4A))
+                                            )
+                                        )
+                                        .padding(16.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Surface(
+                                                shape = CircleShape,
+                                                color = IslamicGoldPrimary.copy(alpha = 0.22f),
+                                                border = BorderStroke(1.2.dp, IslamicGoldPrimary),
+                                                modifier = Modifier.size(50.dp)
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    Icon(
+                                                        Icons.Filled.GraphicEq,
+                                                        contentDescription = null,
+                                                        tint = IslamicGoldLight,
+                                                        modifier = Modifier.size(26.dp)
+                                                    )
+                                                }
+                                            }
+                                            Spacer(modifier = Modifier.width(12.dp))
+                                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    Text(
+                                                        text = "التسميع الصوتي المباشر",
+                                                        color = Color.White,
+                                                        fontWeight = FontWeight.ExtraBold,
+                                                        fontSize = 15.5.sp
+                                                    )
+                                                    Spacer(modifier = Modifier.width(6.dp))
+                                                    Surface(
+                                                        shape = RoundedCornerShape(8.dp),
+                                                        color = IslamicGoldPrimary
+                                                    ) {
+                                                        Text(
+                                                            text = "مباشر",
+                                                            color = Color(0xFF1A1205),
+                                                            fontSize = 10.sp,
+                                                            fontWeight = FontWeight.ExtraBold,
+                                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                        )
+                                                    }
+                                                }
+                                                Text(
+                                                    text = "اقرأ من حفظك لتظهر كلمات المصحف تلقائياً مع كشف الأخطاء وتصحيحها بالصوت (صفحة ${toArabicDigits(selectedSurah.page)} — ${selectedSurah.nameArabic})",
+                                                    color = Color.White.copy(alpha = 0.88f),
+                                                    fontSize = 11.5.sp,
+                                                    lineHeight = 17.sp
+                                                )
+                                            }
+                                        }
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = Color.White.copy(alpha = 0.16f),
+                                            modifier = Modifier.size(38.dp)
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Icon(
+                                                    Icons.Filled.Mic,
+                                                    contentDescription = "بدء التسميع الصوتي",
+                                                    tint = Color.White,
+                                                    modifier = Modifier.size(20.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(10.dp))
+
+                            // Interactive Tajweed Coach Card (Explain -> Listen -> Recite -> Correct)
+                            Card(
+                                onClick = { showTajweedCoach = true },
+                                shape = RoundedCornerShape(18.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                border = BorderStroke(1.2.dp, IslamicGoldPrimary.copy(alpha = 0.55f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("hifz_launch_tajweed_coach_card")
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = IslamicGoldLight,
+                                            modifier = Modifier.size(46.dp)
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Icon(
+                                                    Icons.Filled.RecordVoiceOver,
+                                                    contentDescription = null,
+                                                    tint = Color(0xFFB45309),
+                                                    modifier = Modifier.size(24.dp)
+                                                )
+                                            }
+                                        }
+                                        Spacer(modifier = Modifier.width(12.dp))
+                                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Text(
+                                                    text = "المُعلِّم التفاعلي للتجويد",
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 15.sp,
+                                                    color = MaterialTheme.colorScheme.onSurface
+                                                )
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                Surface(
+                                                    shape = RoundedCornerShape(6.dp),
+                                                    color = IslamicGreenLight
+                                                ) {
+                                                    Text(
+                                                        text = "١٢ حكماً",
+                                                        fontSize = 10.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = IslamicGreenPrimary,
+                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                    )
+                                                }
+                                            }
+                                            Text(
+                                                text = "يشرح الحكم • يُسمعك صوت القارئ • يستمع لقراءتك ويصحّح أخطاء التجويد ويعيد التلاوة الصحيحة",
+                                                fontSize = 11.5.sp,
+                                                lineHeight = 17.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Icon(
+                                        Icons.Filled.ChevronLeft,
+                                        contentDescription = "فتح المعلم التفاعلي للتجويد",
+                                        tint = IslamicGoldPrimary
+                                    )
+                                }
+                            }
+                        }
+
                         // Live Talqeen Silent Pause Banner
                         if (audioState.isInTalqeenPause) {
                             item {

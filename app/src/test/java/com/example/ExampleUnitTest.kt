@@ -808,4 +808,210 @@ class ExampleUnitTest {
     val invite = com.example.service.KhatmahCirclesRepository.generateInviteCode()
     assertTrue("Invite code must be 6 uppercase alphanumerics", Regex("^[A-Z0-9]{6}$").matches(invite))
   }
+
+  @Test
+  fun testSpiritualRemindersSchedulingHelpers() {
+    assertEquals(Pair(6, 0), com.example.service.PrayerReminderScheduler.parseHourMinute("06:00", 7, 30))
+    assertEquals(Pair(17, 45), com.example.service.PrayerReminderScheduler.parseHourMinute("17:45", 17, 0))
+    assertEquals(Pair(6, 0), com.example.service.PrayerReminderScheduler.parseHourMinute("invalid", 6, 0))
+
+    val wednesdayMorning = java.util.Calendar.getInstance().apply {
+      set(2026, java.util.Calendar.DECEMBER, 9, 8, 0, 0) // Wednesday
+      set(java.util.Calendar.MILLISECOND, 0)
+    }
+    val nextMorning = com.example.service.PrayerReminderScheduler.nextDailyTriggerMillis(6, 0, wednesdayMorning)
+    assertTrue("Past time today must schedule for tomorrow", nextMorning > wednesdayMorning.timeInMillis)
+
+    val nextFridayMillis = com.example.service.PrayerReminderScheduler.nextFridayTriggerMillis(9, 30, wednesdayMorning)
+    val fridayCal = java.util.Calendar.getInstance().apply { timeInMillis = nextFridayMillis }
+    assertEquals(java.util.Calendar.FRIDAY, fridayCal.get(java.util.Calendar.DAY_OF_WEEK))
+    assertEquals(9, fridayCal.get(java.util.Calendar.HOUR_OF_DAY))
+    assertEquals(30, fridayCal.get(java.util.Calendar.MINUTE))
+  }
+
+  @Test
+  fun testQuranRecitationMatcherAlignmentAndMistakes() {
+    val baqarah = com.example.data.QuranData.surahs.first { it.id == 2 }
+    val samplePage = com.example.data.MushafPageData(
+      pageNumber = 2,
+      juz = 1,
+      hizb = 1,
+      surahs = listOf(
+        com.example.data.SurahOnPage(
+          surah = baqarah,
+          isStartingOnThisPage = true,
+          ayat = listOf(
+            com.example.data.Ayah(1, "الٓمٓ", ""),
+            com.example.data.Ayah(2, "ذَٰلِكَ ٱلْكِتَٰبُ لَا رَيْبَ فِيهِ هُدًى لِّلْمُتَّقِينَ", "")
+          )
+        )
+      )
+    )
+
+    val initialSlots = com.example.service.QuranRecitationMatcher.buildWordSlotsForPage(samplePage)
+    assertEquals(8, initialSlots.size)
+
+    // 1. Muqatta'at spoken as "الف لام ميم" + accurate recitation of first 3 words of Ayah 2
+    val step1 = com.example.service.QuranRecitationMatcher.alignSpokenTranscript(
+      slots = initialSlots,
+      cursorIndex = 0,
+      spokenTranscript = "ألف لام ميم ذلك الكتاب لا",
+      isFinalResult = false
+    )
+    assertTrue(step1.matchedAnyWord)
+    assertEquals(4, step1.newCursorIndex)
+    assertEquals(com.example.service.WordRecitationStatus.REVEALED_CORRECT, step1.updatedSlots[0].status)
+    assertEquals(com.example.service.WordRecitationStatus.REVEALED_CORRECT, step1.updatedSlots[3].status)
+    assertTrue(step1.newMistakes.isEmpty())
+
+    // 2. Skip "ريب" and say "فيه" -> must flag "ريب" as SKIPPED_WORD mistake and reveal "فيه" as correct!
+    val step2 = com.example.service.QuranRecitationMatcher.alignSpokenTranscript(
+      slots = step1.updatedSlots,
+      cursorIndex = step1.newCursorIndex,
+      spokenTranscript = "فيه",
+      isFinalResult = true
+    )
+    assertEquals(6, step2.newCursorIndex)
+    assertEquals(com.example.service.WordRecitationStatus.REVEALED_MISTAKE, step2.updatedSlots[4].status)
+    assertEquals(com.example.service.WordRecitationStatus.REVEALED_CORRECT, step2.updatedSlots[5].status)
+    assertEquals(1, step2.newMistakes.size)
+    assertEquals(com.example.service.RecitationMistakeType.SKIPPED_WORD, step2.newMistakes.first().mistakeType)
+
+    // 3. Speak a wrong word on settled final result -> must flag WRONG_WORD mistake!
+    val step3 = com.example.service.QuranRecitationMatcher.alignSpokenTranscript(
+      slots = step2.updatedSlots,
+      cursorIndex = step2.newCursorIndex,
+      spokenTranscript = "نورا",
+      isFinalResult = true,
+      existingMistakeWordIndices = step2.newMistakes.map { it.globalWordIndex }.toSet()
+    )
+    assertEquals(com.example.service.WordRecitationStatus.REVEALED_MISTAKE, step3.updatedSlots[6].status)
+    assertEquals(1, step3.newMistakes.size)
+    assertEquals(com.example.service.RecitationMistakeType.WRONG_WORD, step3.newMistakes.first().mistakeType)
+
+    // 4. Uthmani orthography normalization check
+    assertTrue(
+      com.example.service.QuranRecitationMatcher.wordsMatch(
+        com.example.service.QuranRecitationMatcher.normalizeWord("ٱلصَّلَوٰةَ"),
+        com.example.service.QuranRecitationMatcher.normalizeWord("الصلاة")
+      )
+    )
+  }
+
+  @Test
+  fun testTajweedCoachCurriculumAndJsonParsing() {
+    val lessons = com.example.data.TajweedCoachCurriculum.lessons
+    assertEquals(12, lessons.size)
+    val reciters = com.example.data.TajweedCoachCurriculum.coachReciters
+    assertTrue("At least 4 EveryAyah coach reciters should be configured", reciters.size >= 4)
+
+    lessons.forEach { lesson ->
+      assertTrue("Lesson ${lesson.id} must have drills", lesson.drills.isNotEmpty())
+      assertTrue(lesson.explanation.isNotBlank())
+      assertTrue(lesson.howToPronounce.isNotBlank())
+      lesson.drills.forEach { drill ->
+        assertTrue(drill.surahId in 1..114)
+        assertTrue(drill.ayahNumber >= 1)
+        val audioUrl = reciters.first().getAyahAudioUrl(drill.surahId, drill.ayahNumber)
+        assertNotNull("EveryAyah URL must resolve for ${drill.id}", audioUrl)
+        assertTrue(audioUrl!!.startsWith("https://everyayah.com/data/"))
+      }
+    }
+
+    assertEquals(
+      7,
+      com.example.data.TajweedCoachCurriculum.findLessonIndexForRuleId("sifat_and_qalqalah")
+    )
+  }
+
+  @Test
+  fun testSpeechDeltaAudioCacheAndTajweedCategoryBadges() {
+    // 1. SpeechRecognizer cumulative partial -> delta extraction prevents duplicate matching
+    assertEquals(
+      "بسم الله",
+      com.example.service.QuranVoiceRecitationController.computeTranscriptDelta("", "بسم الله")
+    )
+    assertEquals(
+      "الرحمن الرحيم",
+      com.example.service.QuranVoiceRecitationController.computeTranscriptDelta(
+        "بسم الله",
+        "بسم الله الرحمن الرحيم"
+      )
+    )
+    assertEquals(
+      "",
+      com.example.service.QuranVoiceRecitationController.computeTranscriptDelta(
+        "بسم الله الرحمن الرحيم",
+        "بسم الله الرحمن الرحيم"
+      )
+    )
+    // Repeated Quranic words (e.g., "الرحمن") must still advance cleanly when appended
+    assertEquals(
+      "الرحيم",
+      com.example.service.QuranVoiceRecitationController.computeTranscriptDelta(
+        "الرحمن الرحيم الرحمن",
+        "الرحمن الرحيم الرحمن الرحيم"
+      )
+    )
+
+    // 2. TajweedAudioPlayer deterministic cache file naming
+    val urlA = "https://everyayah.com/data/Husary_128kbps/001001.mp3"
+    val urlB = "https://everyayah.com/data/Husary_128kbps/001002.mp3"
+    val cacheA1 = com.example.service.TajweedAudioPlayer.cacheFileNameForUrl(urlA)
+    val cacheA2 = com.example.service.TajweedAudioPlayer.cacheFileNameForUrl(urlA)
+    val cacheB = com.example.service.TajweedAudioPlayer.cacheFileNameForUrl(urlB)
+    assertEquals(cacheA1, cacheA2)
+    assertNotEquals(cacheA1, cacheB)
+    assertTrue(cacheA1.endsWith(".mp3"))
+
+    // 3. TajweedProgressCalculator category mastery badges
+    val allLessons = com.example.data.TajweedCoachCurriculum.lessons
+    val emptyBadges = com.example.ui.screens.TajweedProgressCalculator.buildCategoryBadges(allLessons, emptySet())
+    assertTrue(emptyBadges.size >= 4)
+    assertTrue(emptyBadges.all { !it.isEarned && it.masteredDrills == 0 })
+
+    // Master all drills in the first category -> only that badge is earned
+    val firstCategoryName = emptyBadges.first().categoryName
+    val firstCatDrillKeys = allLessons
+      .filter { it.category == firstCategoryName }
+      .flatMap { it.drills }
+      .map { "tajweed_drill_${it.id}" }
+      .toSet()
+    val partialBadges = com.example.ui.screens.TajweedProgressCalculator.buildCategoryBadges(allLessons, firstCatDrillKeys)
+    val firstBadge = partialBadges.first { it.categoryName == firstCategoryName }
+    assertTrue("Completing all drills in category must earn badge", firstBadge.isEarned)
+    assertEquals(firstBadge.totalDrills, firstBadge.masteredDrills)
+    assertEquals(1f, firstBadge.progress, 0.001f)
+  }
+
+  @Test
+  fun testHomePrayer12hFormatAdhkarPersistenceAndNawawiTrack() {
+    // 1. 12-hour Arabic prayer time formatting (ص / م)
+    assertEquals(Pair("12:30", "ص"), com.example.service.PrayerTimeCalculator.format12HourArabic(0, 30))
+    assertEquals(Pair("5:14", "ص"), com.example.service.PrayerTimeCalculator.format12HourArabic(5, 14))
+    assertEquals(Pair("12:00", "م"), com.example.service.PrayerTimeCalculator.format12HourArabic(12, 0))
+    assertEquals(Pair("5:05", "م"), com.example.service.PrayerTimeCalculator.format12HourArabic(17, 5))
+    assertEquals(Pair("11:59", "م"), com.example.service.PrayerTimeCalculator.format12HourArabic(23, 59))
+
+    // 2. Daily Adhkar counts serialization round-trip
+    val originalCounts = mapOf(101 to 0, 102 to 2, 205 to 33)
+    val encoded = com.example.service.UserPreferencesRepository.serializeAdhkarCounts(originalCounts)
+    val decoded = com.example.service.UserPreferencesRepository.parseAdhkarCounts(encoded)
+    assertEquals(originalCounts, decoded)
+    assertTrue(com.example.service.UserPreferencesRepository.parseAdhkarCounts(emptySet()).isEmpty())
+
+    // 3. Rewritten 14-lesson Nawawi Learning Track: authentic non-templated bodies & varied quizzes
+    val nawawiTrack = com.example.data.LearningPathsData.tracks.first { it.id == "track_nawawi_14" }
+    assertEquals(14, nawawiTrack.lessons.size)
+    assertEquals(14, nawawiTrack.lessons.map { it.body }.toSet().size)
+    assertEquals(14, nawawiTrack.lessons.map { it.actionStep }.toSet().size)
+    val allQuestions = nawawiTrack.lessons.flatMap { it.checkpoints }
+    assertTrue("Nawawi track should have at least 14 questions", allQuestions.size >= 14)
+    assertEquals(allQuestions.size, allQuestions.map { it.question }.toSet().size)
+    assertFalse("No templated boilerplate should remain in Nawawi track", nawawiTrack.lessons.any { it.body.contains("تأمل في ألفاظ هذا الحديث الجامع") })
+    val distinctCorrectIndices = allQuestions.map { it.correctIndex }.toSet()
+    assertTrue("Nawawi quiz answers must vary across option indices", distinctCorrectIndices.size >= 3)
+  }
 }
+
+

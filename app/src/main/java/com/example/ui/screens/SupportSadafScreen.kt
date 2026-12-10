@@ -16,8 +16,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import android.os.Build
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -73,11 +74,25 @@ fun SupportSadafScreen(
         .collectAsStateWithLifecycle(initialValue = safeFirebaseAuthOrNull(context)?.currentUser)
     val isOwnerAdmin = SadafAdminRepository.isOwnerAdminEmail(currentUser?.email)
 
+    val isInstalledFromPlayStore = remember(context) {
+        runCatching {
+            val installer = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                context.packageManager.getInstallSourceInfo(context.packageName).installingPackageName
+            } else {
+                @Suppress("DEPRECATION")
+                context.packageManager.getInstallerPackageName(context.packageName)
+            }
+            installer == "com.android.vending"
+        }.getOrDefault(false)
+    }
+
     val billingManager = remember(context) { SadafBillingManager(context) }
     val billingState by billingManager.uiState.collectAsStateWithLifecycle()
 
-    LaunchedEffect(billingManager) {
-        billingManager.connectAndQueryProducts()
+    LaunchedEffect(billingManager, isInstalledFromPlayStore, isOwnerAdmin) {
+        if (isInstalledFromPlayStore || isOwnerAdmin) {
+            billingManager.connectAndQueryProducts()
+        }
     }
     DisposableEffect(billingManager) {
         onDispose { billingManager.release() }
@@ -143,7 +158,7 @@ fun SupportSadafScreen(
                         onClick = onBack,
                         modifier = Modifier.testTag("support_back_btn")
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "رجوع")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "رجوع")
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -304,101 +319,136 @@ fun SupportSadafScreen(
             }
 
             // 4. Official Google Play Billing Voluntary Support Section
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+            // Shown automatically when installed via Google Play, when live products load, or for Owner Admin testing
+            val showPlayBillingSection = isInstalledFromPlayStore ||
+                billingState.loadedProductIds.isNotEmpty() ||
+                isOwnerAdmin
+
+            if (showPlayBillingSection) {
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                Icons.Filled.Verified,
+                                contentDescription = null,
+                                tint = IslamicGreenPrimary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "الدعم الرسمي عبر Google Play",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.5.sp,
+                                color = MaterialTheme.colorScheme.onBackground
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = when (billingState.connectionState) {
+                                PlayBillingConnectionState.READY -> IslamicGreenLight
+                                PlayBillingConnectionState.CONNECTING -> IslamicGoldLight
+                                else -> MaterialTheme.colorScheme.surfaceVariant
+                            }
+                        ) {
+                            Text(
+                                text = when (billingState.connectionState) {
+                                    PlayBillingConnectionState.READY -> "متصل بـ Play ✓"
+                                    PlayBillingConnectionState.CONNECTING -> "جاري الاتصال..."
+                                    else -> "جاهز للمتجر"
+                                },
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (billingState.connectionState == PlayBillingConnectionState.READY) {
+                                    IslamicGreenPrimary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                }
+
+                items(SadafBillingManager.SUPPORT_TIERS, key = { it.productId }) { tier ->
+                    val livePrice = billingState.livePrices[tier.productId]
+                    val isProductActive = tier.productId in billingState.loadedProductIds
+                    PlayBillingTierCard(
+                        tier = tier,
+                        displayPrice = livePrice ?: tier.suggestedPriceLabel,
+                        isLiveFromPlay = isProductActive,
+                        isBusy = billingState.isProcessingPurchase,
+                        onClick = {
+                            if (activity != null) {
+                                billingManager.launchSupportPurchase(activity, tier.productId)
+                            } else {
+                                Toast.makeText(context, "تعذر فتح نافذة Google Play من هذه الشاشة", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    )
+                }
+
+                if (!billingState.statusMessage.isNullOrBlank()) {
+                    item {
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("support_billing_status_banner"),
+                            shape = RoundedCornerShape(14.dp),
+                            color = IslamicGoldLight.copy(alpha = 0.5f),
+                            border = BorderStroke(1.dp, IslamicGoldPrimary.copy(alpha = 0.45f))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    Icons.Filled.Info,
+                                    contentDescription = null,
+                                    tint = IslamicGoldDark,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = billingState.statusMessage.orEmpty(),
+                                    fontSize = 12.sp,
+                                    lineHeight = 18.sp,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 4b. Direct Admin-managed support methods for direct (non-Play) installs
+            if (!isInstalledFromPlayStore && !isOwnerAdmin && supportMethods.isNotEmpty()) {
+                item {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
-                            Icons.Filled.Verified,
+                            Icons.Filled.AccountBalanceWallet,
                             contentDescription = null,
                             tint = IslamicGreenPrimary,
                             modifier = Modifier.size(20.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "الدعم الرسمي عبر Google Play",
+                            text = "وسائل المساهمة المباشرة المعتمدة",
                             fontWeight = FontWeight.Bold,
                             fontSize = 15.5.sp,
                             color = MaterialTheme.colorScheme.onBackground
                         )
                     }
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = when (billingState.connectionState) {
-                            PlayBillingConnectionState.READY -> IslamicGreenLight
-                            PlayBillingConnectionState.CONNECTING -> IslamicGoldLight
-                            else -> MaterialTheme.colorScheme.surfaceVariant
-                        }
-                    ) {
-                        Text(
-                            text = when (billingState.connectionState) {
-                                PlayBillingConnectionState.READY -> "متصل بـ Play ✓"
-                                PlayBillingConnectionState.CONNECTING -> "جاري الاتصال..."
-                                else -> "جاهز للمتجر"
-                            },
-                            fontSize = 10.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (billingState.connectionState == PlayBillingConnectionState.READY) {
-                                IslamicGreenPrimary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                        )
-                    }
                 }
-            }
-
-            items(SadafBillingManager.SUPPORT_TIERS, key = { it.productId }) { tier ->
-                val livePrice = billingState.livePrices[tier.productId]
-                val isProductActive = tier.productId in billingState.loadedProductIds
-                PlayBillingTierCard(
-                    tier = tier,
-                    displayPrice = livePrice ?: tier.suggestedPriceLabel,
-                    isLiveFromPlay = isProductActive,
-                    isBusy = billingState.isProcessingPurchase,
-                    onClick = {
-                        if (activity != null) {
-                            billingManager.launchSupportPurchase(activity, tier.productId)
-                        } else {
-                            Toast.makeText(context, "تعذر فتح نافذة Google Play من هذه الشاشة", Toast.LENGTH_SHORT).show()
-                        }
-                    }
-                )
-            }
-
-            if (!billingState.statusMessage.isNullOrBlank()) {
-                item {
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("support_billing_status_banner"),
-                        shape = RoundedCornerShape(14.dp),
-                        color = IslamicGoldLight.copy(alpha = 0.5f),
-                        border = BorderStroke(1.dp, IslamicGoldPrimary.copy(alpha = 0.45f))
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                Icons.Filled.Info,
-                                contentDescription = null,
-                                tint = IslamicGoldDark,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = billingState.statusMessage.orEmpty(),
-                                fontSize = 12.sp,
-                                lineHeight = 18.sp,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                    }
+                items(supportMethods, key = { "direct_${it.id}" }) { method ->
+                    SupportMethodCard(
+                        method = method,
+                        onCopyAccount = { copyToClipboard(method.title, method.accountNumber) },
+                        onOpenLink = { method.safeHttpsUrlOrNull()?.let { openSafeLink(it) } }
+                    )
                 }
             }
 

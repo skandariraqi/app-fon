@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -25,6 +26,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -98,7 +101,7 @@ object TasbihSequenceHelper {
 @Composable
 fun TasbeehScreen(
     userPrefs: UserPreferencesRepository,
-    onBack: () -> Unit = {}
+    onBack: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val settings by userPrefs.settings.collectAsState()
@@ -106,11 +109,26 @@ fun TasbeehScreen(
 
     var showDhikrDialog by remember { mutableStateOf(false) }
     var showCustomTargetDialog by remember { mutableStateOf(false) }
+    var showResetConfirmDialog by remember { mutableStateOf(false) }
     var isPressed by remember { mutableStateOf(false) }
     var isFocusMode by remember { mutableStateOf(false) }
     var isFatimahMode by remember { mutableStateOf(false) }
     var fatimahStageIdx by remember { mutableIntStateOf(0) }
     var fatimahCompletedBanner by remember { mutableStateOf(false) }
+
+    // Reusable single ToneGenerator released cleanly on dispose (prevents AudioTrack leak)
+    val tapToneGenerator = remember {
+        runCatching { ToneGenerator(AudioManager.STREAM_SYSTEM, 45) }.getOrNull()
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            runCatching { tapToneGenerator?.release() }
+        }
+    }
+
+    BackHandler(enabled = isFocusMode) {
+        isFocusMode = false
+    }
 
     val scale by animateFloatAsState(
         targetValue = if (isPressed) 0.93f else 1f,
@@ -155,8 +173,7 @@ fun TasbeehScreen(
         }
         if (settings.tasbihSound) {
             try {
-                val tone = ToneGenerator(AudioManager.STREAM_SYSTEM, if (isMilestone) 60 else 32)
-                tone.startTone(
+                tapToneGenerator?.startTone(
                     if (isMilestone) ToneGenerator.TONE_PROP_ACK else ToneGenerator.TONE_PROP_BEEP,
                     if (isMilestone) 90 else 28
                 )
@@ -302,11 +319,13 @@ fun TasbeehScreen(
             TopAppBar(
                 title = { Text("المسبحة الإلكترونية", fontWeight = FontWeight.Bold) },
                 navigationIcon = {
-                    IconButton(
-                        onClick = onBack,
-                        modifier = Modifier.testTag("tasbeeh_back_button")
-                    ) {
-                        Icon(Icons.Filled.ArrowForward, contentDescription = "رجوع")
+                    if (onBack != null) {
+                        IconButton(
+                            onClick = onBack,
+                            modifier = Modifier.testTag("tasbeeh_back_button")
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "رجوع")
+                        }
                     }
                 },
                 actions = {
@@ -325,7 +344,7 @@ fun TasbeehScreen(
                         modifier = Modifier.testTag("tasbih_sound_toggle_btn")
                     ) {
                         Icon(
-                            imageVector = if (settings.tasbihSound) Icons.Filled.VolumeUp else Icons.Filled.VolumeOff,
+                            imageVector = if (settings.tasbihSound) Icons.AutoMirrored.Filled.VolumeUp else Icons.Filled.VolumeOff,
                             contentDescription = "تبديل الصوت",
                             tint = if (settings.tasbihSound) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -381,6 +400,7 @@ fun TasbeehScreen(
                             fatimahStageIdx = 0
                             fatimahCompletedBanner = false
                             val first = TasbihSequenceHelper.fatimahStages.first()
+                            userPrefs.resetTasbihCount()
                             userPrefs.setCurrentDhikr(first.dhikrText)
                             userPrefs.setTasbihTarget(first.targetCount)
                         },
@@ -619,9 +639,12 @@ fun TasbeehScreen(
 
                     OutlinedButton(
                         onClick = {
-                            userPrefs.resetTasbihCount()
-                            if (isFatimahMode) fatimahStageIdx = 0
-                            fatimahCompletedBanner = false
+                            if (settings.tasbihCount > 0) {
+                                showResetConfirmDialog = true
+                            } else {
+                                if (isFatimahMode) fatimahStageIdx = 0
+                                fatimahCompletedBanner = false
+                            }
                         },
                         modifier = Modifier
                             .weight(1f)
@@ -755,6 +778,40 @@ fun TasbeehScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showCustomTargetDialog = false }) {
+                    Text("إلغاء")
+                }
+            }
+        )
+    }
+
+    // Reset Confirmation Dialog (prevents accidental count loss)
+    if (showResetConfirmDialog) {
+        AlertDialog(
+            onDismissRequest = { showResetConfirmDialog = false },
+            title = { Text("تأكيد تصفير العداد", fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    text = "هل تريد تصفير عداد التسبيح الحالي (${settings.tasbihCount})؟ سيبقى إجمالي اليوم والإجمالي الكلي محفوظَين.",
+                    fontSize = 14.sp,
+                    lineHeight = 21.sp
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        userPrefs.resetTasbihCount()
+                        if (isFatimahMode) fatimahStageIdx = 0
+                        fatimahCompletedBanner = false
+                        showResetConfirmDialog = false
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = IslamicGreenPrimary),
+                    modifier = Modifier.testTag("tasbih_confirm_reset_btn")
+                ) {
+                    Text("نعم، صفّر العداد")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetConfirmDialog = false }) {
                     Text("إلغاء")
                 }
             }

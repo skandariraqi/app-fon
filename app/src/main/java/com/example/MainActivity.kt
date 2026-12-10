@@ -62,6 +62,7 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        com.example.service.configureAppCheck(this, intent)
         enableEdgeToEdge()
 
         // Preload complete 6,236-Ayah offline Uthmani Quran & 604 Medina page map off the main thread
@@ -72,12 +73,15 @@ class MainActivity : ComponentActivity() {
             start()
         }
 
-        // Create notification channel & initialize audio/widget/prayer reminders
+        // Create notification channel & initialize audio/widget/prayer/adhkar reminders & Khushu recovery
         NotificationHelper.createNotificationChannel(this)
         QuranAudioController.getInstance().init(this)
-        PrayerReminderScheduler.scheduleNext(this)
+        com.example.service.AthanPlayerController.getInstance().attachContext(applicationContext)
+        com.example.service.KhushuSilentController.getInstance().restoreIfExpiredOnStartup(applicationContext)
+        PrayerReminderScheduler.scheduleAllReminders(this)
         SadafPrayerWidgetProvider.updateAllWidgets(this)
         SadafRemoteConfigStore.loadCachedSocialChannels(applicationContext)
+        SadafRemoteConfigStore.loadCachedAppConfig(applicationContext)
 
         val userPrefs = UserPreferencesRepository(this)
 
@@ -156,6 +160,9 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
     var isKhatmahCirclesOpen by remember { mutableStateOf(false) }
     var isLearningPathsOpen by remember { mutableStateOf(false) }
     var isHajjMirasOpen by remember { mutableStateOf(false) }
+    var isMaherVoiceOpen by remember { mutableStateOf(false) }
+    var isTajweedCoachOpen by remember { mutableStateOf(false) }
+    var isIslamicQuizOpen by remember { mutableStateOf(false) }
     var activeWhatsNewDialog by remember { mutableStateOf<com.example.service.ReleaseNotesConfig?>(null) }
     var showDawnSplash by remember { mutableStateOf(true) }
     var adhkarCategory by remember { mutableStateOf(AdhkarCategory.MORNING) }
@@ -166,12 +173,13 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
     LaunchedEffect(authUser?.uid) {
         if (authUser == null || safeFirebaseAuthOrNull(context) == null) {
             SadafRemoteConfigStore.reset()
+            SadafRemoteConfigStore.loadCachedAppConfig(context.applicationContext)
         } else {
             val adminRepo = runCatching { SadafAdminRepository(context.applicationContext) }.getOrNull()
             if (adminRepo != null) {
                 launch {
                     adminRepo.observeAppConfig().collect { config ->
-                        SadafRemoteConfigStore.updateAppConfig(config)
+                        SadafRemoteConfigStore.saveCachedAppConfig(context.applicationContext, config)
                         SadafUpdateChecker.evaluateAdminConfigUpdate(config)
                     }
                 }
@@ -288,7 +296,9 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
         isWorshipTrackerOpen ||
         isKhatmahCirclesOpen ||
         isLearningPathsOpen ||
-        isHajjMirasOpen
+        isHajjMirasOpen ||
+        isMaherVoiceOpen ||
+        isTajweedCoachOpen
 
     // Comprehensive BackHandler logic
     BackHandler(enabled = isAnySubScreenOpen || currentDestination != MainDestination.HOME) {
@@ -307,6 +317,8 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
             isKhatmahCirclesOpen -> isKhatmahCirclesOpen = false
             isLearningPathsOpen -> isLearningPathsOpen = false
             isHajjMirasOpen -> isHajjMirasOpen = false
+            isMaherVoiceOpen -> isMaherVoiceOpen = false
+            isTajweedCoachOpen -> isTajweedCoachOpen = false
             isHifzStudioOpen -> isHifzStudioOpen = false
             isZakatSeasonsOpen -> isZakatSeasonsOpen = false
             isSpiritualWirdOpen -> isSpiritualWirdOpen = false
@@ -570,6 +582,23 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
                     )
                 }
 
+                // Direct Maher Live Voice Recitation Screen
+                isMaherVoiceOpen -> {
+                    MaherVoiceRecitationScreen(
+                        userPrefs = userPrefs,
+                        initialPage = userPrefs.settings.value.bookmark?.pageNumber ?: 1,
+                        onBack = { isMaherVoiceOpen = false }
+                    )
+                }
+
+                // Direct Interactive Tajweed Coach Screen
+                isTajweedCoachOpen -> {
+                    TajweedCoachScreen(
+                        userPrefs = userPrefs,
+                        onBack = { isTajweedCoachOpen = false }
+                    )
+                }
+
                 // Main destinations
                 else -> {
                     when (currentDestination) {
@@ -594,6 +623,9 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
                                 onOpenKhatmahCircles = { isKhatmahCirclesOpen = true },
                                 onOpenLearningPaths = { isLearningPathsOpen = true },
                                 onOpenHajjMiras = { isHajjMirasOpen = true },
+                                onOpenMaherVoice = { isMaherVoiceOpen = true },
+                                onOpenTajweedCoach = { isTajweedCoachOpen = true },
+                                onOpenIslamicQuiz = { isIslamicQuizOpen = true },
                                 onOpenSurah = { surahId ->
                                     activePageForReading = null
                                     activeSurahForReading = surahId
@@ -635,6 +667,7 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
                         MainDestination.ADHKAR -> {
                             AdhkarScreen(
                                 initialCategory = adhkarCategory,
+                                userPrefs = userPrefs,
                                 onShareAsCard = { dhikrText, sourceLabel ->
                                     cardCreatorPrefill = dhikrText to sourceLabel
                                     isCardCreatorOpen = true
@@ -680,6 +713,14 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
         exit = fadeOut()
     ) {
         SadafDawnSplashOverlay(onDismiss = { showDawnSplash = false })
+    }
+
+    // Direct Islamic Quiz Game Dialog (launched from Home)
+    if (isIslamicQuizOpen) {
+        IslamicQuizGameDialog(
+            userPrefs = userPrefs,
+            onDismiss = { isIslamicQuizOpen = false }
+        )
     }
 
     // What's New Release Notes Dialog (auto-shown once per published version)

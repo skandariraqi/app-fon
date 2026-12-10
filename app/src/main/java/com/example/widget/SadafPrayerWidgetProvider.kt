@@ -79,8 +79,8 @@ class SadafPrayerWidgetProvider : AppWidgetProvider() {
 
             val readPages = maxOf(settings.khatmahPagesRead, settings.mushafReadPages.size).coerceIn(0, 604)
             val khatmahPct = ((readPages.toFloat() / 604f) * 100f).toInt().coerceIn(0, 100)
-            val wirdDone = settings.dailyWirdChecked.size
-            val wirdLine = "الختمة $khatmahPct% • ورد اليوم $wirdDone/7 • تسبيح اليوم ${settings.tasbihDailyCount}"
+            val wirdDone = settings.dailyWirdChecked.size.coerceAtMost(6)
+            val wirdLine = "الختمة $khatmahPct% • ورد اليوم $wirdDone/6 • تسبيح اليوم ${settings.tasbihDailyCount}"
 
             val dayOfYear = Calendar.getInstance().get(Calendar.DAY_OF_YEAR)
             return SadafWidgetSnapshot(

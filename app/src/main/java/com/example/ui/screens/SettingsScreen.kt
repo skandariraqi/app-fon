@@ -17,6 +17,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -202,7 +205,7 @@ fun SettingsScreen(
                             onClick = onBack,
                             modifier = Modifier.testTag("settings_back_button")
                         ) {
-                            Icon(Icons.Filled.ArrowForward, contentDescription = "رجوع")
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "رجوع")
                         }
                     }
                 },
@@ -459,7 +462,7 @@ fun SettingsScreen(
                         }
 
                         Spacer(modifier = Modifier.height(16.dp))
-                        Divider()
+                        HorizontalDivider()
                         Spacer(modifier = Modifier.height(14.dp))
 
                         // Accent Color Choices
@@ -500,7 +503,7 @@ fun SettingsScreen(
                         }
 
                         Spacer(modifier = Modifier.height(16.dp))
-                        Divider()
+                        HorizontalDivider()
                         Spacer(modifier = Modifier.height(14.dp))
 
                         // Default Mushaf Paper Palette
@@ -544,7 +547,7 @@ fun SettingsScreen(
                         }
 
                         Spacer(modifier = Modifier.height(8.dp))
-                        Divider()
+                        HorizontalDivider()
                         Spacer(modifier = Modifier.height(14.dp))
 
                         // Default Mushaf View Mode
@@ -608,11 +611,11 @@ fun SettingsScreen(
                                 )
                             }
                             Spacer(modifier = Modifier.width(8.dp))
-                            Icon(Icons.Filled.ArrowBack, contentDescription = null, tint = IslamicGoldPrimary)
+                            Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = IslamicGoldPrimary)
                         }
 
                         Spacer(modifier = Modifier.height(14.dp))
-                        Divider()
+                        HorizontalDivider()
                         Spacer(modifier = Modifier.height(14.dp))
 
                         // Calculation Method & Asr Madhab Row
@@ -638,7 +641,7 @@ fun SettingsScreen(
                         }
 
                         Spacer(modifier = Modifier.height(14.dp))
-                        Divider()
+                        HorizontalDivider()
                         Spacer(modifier = Modifier.height(14.dp))
 
                         // Muadhin Voice Row with Preview
@@ -664,7 +667,7 @@ fun SettingsScreen(
                                 }
                             ) {
                                 Icon(
-                                    imageVector = if (isAthanPlaying && activeMuadhin.id == currentMuadhin.id) Icons.Filled.Stop else Icons.Filled.VolumeUp,
+                                    imageVector = if (isAthanPlaying && activeMuadhin.id == currentMuadhin.id) Icons.Filled.Stop else Icons.AutoMirrored.Filled.VolumeUp,
                                     contentDescription = "استماع للأذان",
                                     tint = IslamicGreenPrimary
                                 )
@@ -672,7 +675,7 @@ fun SettingsScreen(
                         }
 
                         Spacer(modifier = Modifier.height(14.dp))
-                        Divider()
+                        HorizontalDivider()
                         Spacer(modifier = Modifier.height(14.dp))
 
                         // Pre-Prayer 10-Minute Reminder
@@ -684,7 +687,7 @@ fun SettingsScreen(
                         )
 
                         Spacer(modifier = Modifier.height(14.dp))
-                        Divider()
+                        HorizontalDivider()
                         Spacer(modifier = Modifier.height(14.dp))
 
                         Text(
@@ -723,7 +726,7 @@ fun SettingsScreen(
                         )
 
                         Spacer(modifier = Modifier.height(12.dp))
-                        Divider()
+                        HorizontalDivider()
                         Spacer(modifier = Modifier.height(12.dp))
 
                         SettingToggleRow(
@@ -734,7 +737,7 @@ fun SettingsScreen(
                         )
 
                         Spacer(modifier = Modifier.height(12.dp))
-                        Divider()
+                        HorizontalDivider()
                         Spacer(modifier = Modifier.height(12.dp))
 
                         SettingToggleRow(
@@ -745,7 +748,7 @@ fun SettingsScreen(
                         )
 
                         Spacer(modifier = Modifier.height(12.dp))
-                        Divider()
+                        HorizontalDivider()
                         Spacer(modifier = Modifier.height(12.dp))
 
                         SettingToggleRow(
@@ -777,7 +780,7 @@ fun SettingsScreen(
                         )
 
                         Spacer(modifier = Modifier.height(12.dp))
-                        Divider()
+                        HorizontalDivider()
                         Spacer(modifier = Modifier.height(12.dp))
 
                         SettingToggleRow(
@@ -788,7 +791,7 @@ fun SettingsScreen(
                         )
 
                         Spacer(modifier = Modifier.height(12.dp))
-                        Divider()
+                        HorizontalDivider()
                         Spacer(modifier = Modifier.height(12.dp))
 
                         SettingToggleRow(
@@ -799,7 +802,7 @@ fun SettingsScreen(
                         )
 
                         Spacer(modifier = Modifier.height(14.dp))
-                        Divider()
+                        HorizontalDivider()
                         Spacer(modifier = Modifier.height(14.dp))
 
                         Row(
@@ -870,7 +873,7 @@ fun SettingsScreen(
                         }
 
                         Spacer(modifier = Modifier.height(14.dp))
-                        Divider()
+                        HorizontalDivider()
                         Spacer(modifier = Modifier.height(14.dp))
 
                         Row(
@@ -958,7 +961,7 @@ fun SettingsScreen(
                         )
 
                         Spacer(modifier = Modifier.height(16.dp))
-                        Divider()
+                        HorizontalDivider()
                         Spacer(modifier = Modifier.height(12.dp))
 
                         // In-App Update Status & Check Button

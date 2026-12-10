@@ -74,7 +74,27 @@ jobs:
           fi
 
       - name: Build Debug APK
-        run: gradle :app:assembleDebug --no-daemon --stacktrace
+        run: |
+          SADAF_VERSION_CODE=$((GITHUB_RUN_NUMBER + 10))
+          SADAF_VERSION_NAME="1.2.${GITHUB_RUN_NUMBER}"
+          echo "SADAF_VERSION_CODE=${SADAF_VERSION_CODE}" >> "$GITHUB_ENV"
+          echo "SADAF_VERSION_NAME=${SADAF_VERSION_NAME}" >> "$GITHUB_ENV"
+          gradle :app:assembleDebug -PsadafVersionCode="${SADAF_VERSION_CODE}" -PsadafVersionName="${SADAF_VERSION_NAME}" --no-daemon --stacktrace
+
+      - name: Generate Release Version Manifest
+        run: |
+          NOW_ISO=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+          COMMIT_MSG=$(git log -1 --pretty=%s | tr '"' "'" | tr '\n' ' ')
+          cat > version.json <<EOF
+          {
+            "versionName": "${SADAF_VERSION_NAME}",
+            "versionCode": ${SADAF_VERSION_CODE},
+            "downloadUrl": "https://github.com/skandariraqi/app-fon/releases/download/latest-debug/app-debug.apk",
+            "releasePageUrl": "https://skandariraqi.github.io/app-fon/",
+            "releaseNotes": "الإصدار ${SADAF_VERSION_NAME}: ${COMMIT_MSG}",
+            "updatedAtIso": "${NOW_ISO}"
+          }
+          EOF
 
       - name: Upload Debug APK Artifact
         uses: actions/upload-artifact@v4
@@ -83,12 +103,19 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
 
-      - name: Publish Direct APK to GitHub Releases
+      - name: Publish Direct APK and Manifest to GitHub Releases
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create latest-debug app/build/outputs/apk/debug/app-debug.apk \
-            --title "Sadaf - سَدْف (Debug APK)" \
-            --notes "نسخة تجريبية من تطبيق سَدْف جاهزة للتثبيت المباشر على هاتف أندرويد" \
-            --prerelease \
-            || gh release upload latest-debug app/build/outputs/apk/debug/app-debug.apk --clobber
+          COMMIT_MSG=$(git log -1 --pretty=%s)
+          RELEASE_TITLE="Sadaf - سَدْف (v${SADAF_VERSION_NAME})"
+          RELEASE_NOTES="الإصدار v${SADAF_VERSION_NAME} (بناء #${SADAF_VERSION_CODE}) — ${COMMIT_MSG}"
+          if gh release view latest-debug >/dev/null 2>&1; then
+            gh release edit latest-debug --title "$RELEASE_TITLE" --notes "$RELEASE_NOTES"
+            gh release upload latest-debug app/build/outputs/apk/debug/app-debug.apk version.json --clobber
+          else
+            gh release create latest-debug app/build/outputs/apk/debug/app-debug.apk version.json \
+              --title "$RELEASE_TITLE" \
+              --notes "$RELEASE_NOTES" \
+              --prerelease
+          fi

@@ -45,7 +45,7 @@ data class SadafAppConfig(
     val enableCardStudio: Boolean = true,
     val enableMosqueFinder: Boolean = true,
     val enableSupportPage: Boolean = true,
-    val minRecommendedVersion: String = "1.0.0",
+    val minRecommendedVersion: String = "1.2.0",
     val updatedBy: String = "",
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
@@ -290,6 +290,51 @@ object SadafRemoteConfigStore {
 
     fun updateSocialChannels(config: SadafSocialChannelsConfig) {
         _socialChannels.value = config
+    }
+
+    private const val APP_CONFIG_PREFS_NAME = "sadaf_app_config_cache"
+
+    fun loadCachedAppConfig(context: Context) {
+        val prefs = context.getSharedPreferences(APP_CONFIG_PREFS_NAME, Context.MODE_PRIVATE)
+        if (!prefs.contains("has_saved_app_config")) return
+        _appConfig.value = SadafAppConfig(
+            announcementActive = prefs.getBoolean("announcementActive", false),
+            announcementTitle = prefs.getString("announcementTitle", "").orEmpty(),
+            announcementBody = prefs.getString("announcementBody", "").orEmpty(),
+            announcementBadge = prefs.getString("announcementBadge", "إعلان سَدْف").orEmpty(),
+            announcementLinkUrl = prefs.getString("announcementLinkUrl", "").orEmpty(),
+            maintenanceNotice = prefs.getString("maintenanceNotice", "").orEmpty(),
+            dailyWisdomMessage = prefs.getString("dailyWisdomMessage", "").orEmpty(),
+            enableQuizGame = prefs.getBoolean("enableQuizGame", true),
+            enableHifzStudio = prefs.getBoolean("enableHifzStudio", true),
+            enableZakatSeasons = prefs.getBoolean("enableZakatSeasons", true),
+            enableCardStudio = prefs.getBoolean("enableCardStudio", true),
+            enableMosqueFinder = prefs.getBoolean("enableMosqueFinder", true),
+            enableSupportPage = prefs.getBoolean("enableSupportPage", true),
+            minRecommendedVersion = prefs.getString("minRecommendedVersion", "1.2.0").orEmpty()
+        )
+    }
+
+    fun saveCachedAppConfig(context: Context, config: SadafAppConfig) {
+        _appConfig.value = config
+        context.getSharedPreferences(APP_CONFIG_PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean("has_saved_app_config", true)
+            .putBoolean("announcementActive", config.announcementActive)
+            .putString("announcementTitle", config.announcementTitle)
+            .putString("announcementBody", config.announcementBody)
+            .putString("announcementBadge", config.announcementBadge)
+            .putString("announcementLinkUrl", config.announcementLinkUrl)
+            .putString("maintenanceNotice", config.maintenanceNotice)
+            .putString("dailyWisdomMessage", config.dailyWisdomMessage)
+            .putBoolean("enableQuizGame", config.enableQuizGame)
+            .putBoolean("enableHifzStudio", config.enableHifzStudio)
+            .putBoolean("enableZakatSeasons", config.enableZakatSeasons)
+            .putBoolean("enableCardStudio", config.enableCardStudio)
+            .putBoolean("enableMosqueFinder", config.enableMosqueFinder)
+            .putBoolean("enableSupportPage", config.enableSupportPage)
+            .putString("minRecommendedVersion", config.minRecommendedVersion)
+            .apply()
     }
 
     fun updateAppConfig(config: SadafAppConfig) {

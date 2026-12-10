@@ -161,4 +161,25 @@ class ExampleRobolectricTest {
     assertEquals(1, nominatimMosques.size)
     assertEquals("مسجد النور", nominatimMosques.first().name)
   }
+
+  @Test
+  fun `verify tajweed coach evaluation json parsing`() {
+    val mistakeJson = """
+      {
+        "passed": false,
+        "score": 58,
+        "heardSummary": "قرأت الآية بشكل صحيح مع تقصير الغنة.",
+        "ruleVerdict": "تحتاج إطالة الغنة حركتين.",
+        "mistakeFocusWord": "لَيُنبَذَنَّ",
+        "mistakeDetail": "أظهرت النون قبل الباء بدل قلبها ميماً مخفاة بغنة.",
+        "correctionStep": "لامس الشفتين بلطف مع غنة حركتين من الخيشوم.",
+        "replaySheikhRecommended": true
+      }
+    """.trimIndent()
+    val parsed = com.example.service.TajweedCoachViewModel.parseTajweedEvaluationJson(mistakeJson)
+    assertEquals(false, parsed.passed)
+    assertEquals(58, parsed.score)
+    assertEquals("لَيُنبَذَنَّ", parsed.mistakeFocusWord)
+    assertTrue(parsed.replaySheikhRecommended)
+  }
 }

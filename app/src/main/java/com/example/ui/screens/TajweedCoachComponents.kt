@@ -1,0 +1,578 @@
+package com.example.ui.screens
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.data.TajweedCoachLesson
+import com.example.service.TajweedEvaluationFeedback
+import com.example.ui.theme.AmiriFontFamily
+import com.example.ui.theme.IslamicGoldLight
+import com.example.ui.theme.IslamicGoldPrimary
+import com.example.ui.theme.IslamicGreenLight
+import com.example.ui.theme.IslamicGreenPrimary
+
+/**
+ * 4-step visual coaching progress indicator:
+ * 1. افهم الحكم -> 2. استمع للقارئ -> 3. اقرأ بصوتك -> 4. التصحيح والإتقان
+ */
+@Composable
+fun TajweedCoachStepBar(
+    activeStep: Int,
+    modifier: Modifier = Modifier
+) {
+    val steps = listOf(
+        "١. افهم",
+        "٢. استمع",
+        "٣. اقرأ",
+        "٤. صحّح"
+    )
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        steps.forEachIndexed { idx, label ->
+            val stepNum = idx + 1
+            val isCompleted = stepNum < activeStep
+            val isCurrent = stepNum == activeStep
+            val bgColor = when {
+                isCurrent -> IslamicGreenPrimary
+                isCompleted -> IslamicGreenPrimary.copy(alpha = 0.16f)
+                else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+            }
+            val textColor = when {
+                isCurrent -> Color.White
+                isCompleted -> IslamicGreenPrimary
+                else -> MaterialTheme.colorScheme.onSurfaceVariant
+            }
+            Surface(
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(10.dp),
+                color = bgColor
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 7.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (isCompleted) {
+                        Icon(
+                            Icons.Filled.CheckCircle,
+                            contentDescription = null,
+                            tint = IslamicGreenPrimary,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Spacer(modifier = Modifier.width(3.dp))
+                    }
+                    Text(
+                        text = label,
+                        fontSize = 11.5.sp,
+                        fontWeight = if (isCurrent || isCompleted) FontWeight.Bold else FontWeight.Medium,
+                        color = textColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Live 9-bar voice amplitude visualizer while the reciter is speaking into the microphone.
+ */
+@Composable
+fun TajweedLiveWaveform(
+    amplitude: Float,
+    isRecording: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val weights = listOf(0.35f, 0.55f, 0.78f, 0.95f, 1.0f, 0.92f, 0.75f, 0.52f, 0.35f)
+    Row(
+        modifier = modifier.height(34.dp),
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        weights.forEachIndexed { i, factor ->
+            val rawTarget = if (isRecording) {
+                val modulation = if (i % 2 == 0) 1.0f else 0.72f
+                (0.18f + amplitude * factor * modulation).coerceIn(0.15f, 1.0f)
+            } else {
+                0.15f
+            }
+            val barFraction by animateFloatAsState(
+                targetValue = rawTarget,
+                animationSpec = tween(durationMillis = 110),
+                label = "wave_bar_$i"
+            )
+            Box(
+                modifier = Modifier
+                    .width(4.dp)
+                    .fillMaxHeight(barFraction)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(
+                        if (isRecording) IslamicGreenPrimary else MaterialTheme.colorScheme.outlineVariant
+                    )
+            )
+        }
+    }
+}
+
+/**
+ * Feedback & instant correction card shown after evaluating the user's audio recitation.
+ * Lets the user hear the Sheikh's correct recitation, compare with their own voice,
+ * retry immediately, or advance to the next training drill/lesson.
+ */
+@Composable
+fun TajweedEvaluationResultCard(
+    feedback: TajweedEvaluationFeedback,
+    hasOwnRecording: Boolean,
+    isPlayingSheikh: Boolean,
+    isPlayingOwnVoice: Boolean,
+    hasNextDrillOrLesson: Boolean,
+    nextActionLabel: String,
+    onReplaySheikh: () -> Unit,
+    onToggleOwnRecording: () -> Unit,
+    onRetryRecitation: () -> Unit,
+    onAdvanceNext: () -> Unit
+) {
+    val accentColor = if (feedback.passed) Color(0xFF059669) else Color(0xFFD97706)
+    val containerColor = if (feedback.passed) {
+        Color(0xFFECFDF5)
+    } else {
+        Color(0xFFFFFBEB)
+    }
+    val borderColor = accentColor.copy(alpha = 0.45f)
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("tajweed_coach_result_card"),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = containerColor),
+        border = BorderStroke(1.2.dp, borderColor)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = if (feedback.passed) Icons.Filled.Verified else Icons.Filled.AutoFixHigh,
+                        contentDescription = null,
+                        tint = accentColor,
+                        modifier = Modifier.size(24.dp)
+                    )
+                    Text(
+                        text = if (feedback.passed) "أحسنتَ! أتقنتَ تطبيق الحكم" else "تنبيه وتصحيح للحكم",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp,
+                        color = Color(0xFF1F2937)
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = accentColor
+                ) {
+                    Text(
+                        text = "${toArabicDigits(feedback.score)}٪",
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+            }
+
+            if (feedback.ruleVerdict.isNotBlank()) {
+                Text(
+                    text = feedback.ruleVerdict,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color(0xFF111827),
+                    lineHeight = 21.sp
+                )
+            }
+
+            if (feedback.heardSummary.isNotBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = Color.White.copy(alpha = 0.8f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(10.dp)) {
+                        Text(
+                            text = "ما سُمع من تلاوتك:",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF4B5563)
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = feedback.heardSummary,
+                            fontSize = 13.sp,
+                            color = Color(0xFF1F2937),
+                            lineHeight = 19.sp
+                        )
+                    }
+                }
+            }
+
+            if (!feedback.passed && (feedback.mistakeFocusWord.isNotBlank() || feedback.mistakeDetail.isNotBlank())) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = Color(0xFFFEF2F2),
+                    border = BorderStroke(1.dp, Color(0xFFFCA5A5)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        if (feedback.mistakeFocusWord.isNotBlank()) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    Icons.Filled.ErrorOutline,
+                                    contentDescription = null,
+                                    tint = Color(0xFFDC2626),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = "موضع التصحيح: ${feedback.mistakeFocusWord}",
+                                    fontFamily = AmiriFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 17.sp,
+                                    color = Color(0xFF991B1B)
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(4.dp))
+                        }
+                        if (feedback.mistakeDetail.isNotBlank()) {
+                            Text(
+                                text = feedback.mistakeDetail,
+                                fontSize = 13.sp,
+                                color = Color(0xFF7F1D1D),
+                                lineHeight = 20.sp
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (feedback.correctionStep.isNotBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (feedback.passed) IslamicGreenLight.copy(alpha = 0.7f) else IslamicGoldLight,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(11.dp),
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            Icons.Filled.Lightbulb,
+                            contentDescription = null,
+                            tint = if (feedback.passed) IslamicGreenPrimary else Color(0xFFB45309),
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Column {
+                            Text(
+                                text = if (feedback.passed) "نصيحة للثبات والإتقان:" else "كيف تصحّح القراءة الآن:",
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (feedback.passed) IslamicGreenPrimary else Color(0xFF92400E)
+                            )
+                            Text(
+                                text = feedback.correctionStep,
+                                fontSize = 13.sp,
+                                color = Color(0xFF1F2937),
+                                lineHeight = 19.sp
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Listen to correct Qari recitation vs own recording
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onReplaySheikh,
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("tajweed_result_replay_sheikh_btn"),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, IslamicGreenPrimary),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                ) {
+                    Icon(
+                        imageVector = if (isPlayingSheikh) Icons.Filled.Stop else Icons.Filled.VolumeUp,
+                        contentDescription = null,
+                        tint = IslamicGreenPrimary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = if (isPlayingSheikh) "إيقاف القارئ" else "اسمع القراءة الصحيحة",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = IslamicGreenPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                if (hasOwnRecording) {
+                    OutlinedButton(
+                        onClick = onToggleOwnRecording,
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("tajweed_result_replay_own_btn"),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, Color(0xFF6B7280)),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (isPlayingOwnVoice) Icons.Filled.Stop else Icons.Filled.GraphicEq,
+                            contentDescription = null,
+                            tint = Color(0xFF374151),
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = if (isPlayingOwnVoice) "إيقاف صوتك" else "اسمع تلاوتك",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color(0xFF374151),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+
+            // Primary next action (Retry if not passed, Advance if passed)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Button(
+                    onClick = onRetryRecitation,
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("tajweed_result_retry_btn"),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (feedback.passed) Color(0xFF374151) else IslamicGreenPrimary
+                    )
+                ) {
+                    Icon(Icons.Filled.Mic, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = if (feedback.passed) "أعِد التمرين" else "أعِد القراءة للتصحيح",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp
+                    )
+                }
+
+                if (hasNextDrillOrLesson && feedback.passed) {
+                    Button(
+                        onClick = onAdvanceNext,
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("tajweed_result_next_btn"),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = IslamicGreenPrimary)
+                    ) {
+                        Text(
+                            text = nextActionLabel,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowForward,
+                            contentDescription = null,
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Curriculum Bottom Sheet allowing the user to pick any of the 12 Tajweed lessons
+ * and see mastered drills count per rule.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TajweedLessonsPickerSheet(
+    lessons: List<TajweedCoachLesson>,
+    currentLessonIndex: Int,
+    completedLessonKeys: Set<String>,
+    onSelectLesson: (Int) -> Unit,
+    onDismiss: () -> Unit
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 24.dp)
+        ) {
+            Text(
+                text = "منهج المُعلِّم التفاعلي للتجويد",
+                fontWeight = FontWeight.Bold,
+                fontSize = 18.sp,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "اختر الحكم الذي تريد تعلّمه والتدرّب على تلاوته بصوتك",
+                fontSize = 12.5.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+
+            LazyColumn(
+                modifier = Modifier.heightIn(max = 460.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                itemsIndexed(lessons, key = { _, l -> l.id }) { idx, lesson ->
+                    val masteredInLesson = lesson.drills.count { "tajweed_drill_${it.id}" in completedLessonKeys }
+                    val isAllMastered = masteredInLesson == lesson.drills.size
+                    val isCurrent = idx == currentLessonIndex
+
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                onSelectLesson(idx)
+                                onDismiss()
+                            }
+                            .testTag("tajweed_picker_lesson_${lesson.id}"),
+                        shape = RoundedCornerShape(14.dp),
+                        color = when {
+                            isCurrent -> IslamicGreenPrimary.copy(alpha = 0.12f)
+                            else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                        },
+                        border = if (isCurrent) BorderStroke(1.2.dp, IslamicGreenPrimary) else null
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        when {
+                                            isAllMastered -> Color(0xFF059669)
+                                            isCurrent -> IslamicGreenPrimary
+                                            else -> MaterialTheme.colorScheme.surface
+                                        }
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (isAllMastered) {
+                                    Icon(
+                                        Icons.Filled.Check,
+                                        contentDescription = "مُتقَن",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                } else {
+                                    Text(
+                                        text = toArabicDigits(lesson.order),
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.sp,
+                                        color = if (isCurrent) Color.White else MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = lesson.title,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 14.5.sp,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "${lesson.category} • ${toArabicDigits(masteredInLesson)}/${toArabicDigits(lesson.drills.size)} أمثلة",
+                                    fontSize = 11.5.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Start
+                                )
+                            }
+                            if (isCurrent) {
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = IslamicGoldLight
+                                ) {
+                                    Text(
+                                        text = "الحالي",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = IslamicGoldPrimary,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

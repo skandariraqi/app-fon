@@ -29,6 +29,9 @@ object NotificationHelper {
     const val CHANNEL_ID_BROADCAST = "sadaf_admin_broadcasts"
     const val CHANNEL_NAME_BROADCAST = "تنبيهات المواسم وإدارة سَدْف"
 
+    const val CHANNEL_ID_ATHAN_PLAYBACK = "sadaf_athan_foreground_playback"
+    const val CHANNEL_NAME_ATHAN_PLAYBACK = "رفع الأذان الحي والتحكم بالصوت"
+
     fun createNotificationChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val notificationManager =
@@ -84,6 +87,18 @@ object NotificationHelper {
                 setShowBadge(false)
             }
             notificationManager.createNotificationChannel(mediaChannel)
+
+            val athanPlaybackChannel = NotificationChannel(
+                CHANNEL_ID_ATHAN_PLAYBACK,
+                CHANNEL_NAME_ATHAN_PLAYBACK,
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "عرض إشعار الأذان مع زر إيقاف الأذان الفوري من شاشة القفل"
+                setSound(null, null)
+                enableVibration(true)
+                vibrationPattern = longArrayOf(0, 220, 140, 220)
+            }
+            notificationManager.createNotificationChannel(athanPlaybackChannel)
 
             val broadcastChannel = NotificationChannel(
                 CHANNEL_ID_BROADCAST,

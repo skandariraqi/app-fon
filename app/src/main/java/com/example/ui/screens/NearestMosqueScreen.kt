@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.Accessible
 import androidx.compose.material.icons.outlined.DirectionsCar
@@ -356,7 +357,7 @@ fun NearestMosqueScreen(
                         onClick = onBack,
                         modifier = Modifier.testTag("mosque_back_btn")
                     ) {
-                        Icon(Icons.Filled.ArrowForward, contentDescription = "رجوع")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "رجوع")
                     }
                 },
                 actions = {

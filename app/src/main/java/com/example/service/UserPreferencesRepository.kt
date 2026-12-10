@@ -129,7 +129,8 @@ data class UserSettings(
 )
 
 class UserPreferencesRepository(context: Context) {
-    private val prefs: SharedPreferences = context.getSharedPreferences("zad_al_muslim_prefs", Context.MODE_PRIVATE)
+    private val appContext: Context = context.applicationContext
+    private val prefs: SharedPreferences = appContext.getSharedPreferences("zad_al_muslim_prefs", Context.MODE_PRIVATE)
 
     private val _settings = MutableStateFlow(loadSettings())
     val settings: StateFlow<UserSettings> = _settings.asStateFlow()
@@ -461,8 +462,30 @@ class UserPreferencesRepository(context: Context) {
     }
 
     fun setCurrentDhikr(dhikr: String) {
-        prefs.edit().putString("current_dhikr", dhikr).apply()
+        prefs.edit()
+            .putString("current_dhikr", dhikr)
+            .putInt("tasbih_count", 0)
+            .apply()
         _settings.value = _settings.value.copy(currentDhikr = dhikr, tasbihCount = 0)
+    }
+
+    fun getTodayAdhkarCounts(): Map<Int, Int> {
+        val raw = prefs.getStringSet("adhkar_counts_${todayKey()}", emptySet()) ?: emptySet()
+        return parseAdhkarCounts(raw)
+    }
+
+    fun setTodayAdhkarRemaining(dhikrId: Int, remaining: Int) {
+        val key = "adhkar_counts_${todayKey()}"
+        val updated = getTodayAdhkarCounts().toMutableMap()
+        updated[dhikrId] = remaining.coerceAtLeast(0)
+        prefs.edit().putStringSet(key, serializeAdhkarCounts(updated)).apply()
+    }
+
+    fun resetTodayAdhkarCounts(dhikrIds: Collection<Int>) {
+        val key = "adhkar_counts_${todayKey()}"
+        val updated = getTodayAdhkarCounts().toMutableMap()
+        dhikrIds.forEach { updated.remove(it) }
+        prefs.edit().putStringSet(key, serializeAdhkarCounts(updated)).apply()
     }
 
     fun toggleTasbihVibration(enabled: Boolean) {
@@ -547,21 +570,25 @@ class UserPreferencesRepository(context: Context) {
     fun setPrayerNotifications(enabled: Boolean) {
         prefs.edit().putBoolean("prayer_notifs", enabled).apply()
         _settings.value = _settings.value.copy(prayerNotifications = enabled)
+        PrayerReminderScheduler.scheduleNextPrayerReminder(appContext)
     }
 
     fun setMorningReminder(enabled: Boolean) {
         prefs.edit().putBoolean("morning_adhkar_rem", enabled).apply()
         _settings.value = _settings.value.copy(morningAdhkarReminder = enabled)
+        PrayerReminderScheduler.scheduleDailySpiritualReminders(appContext)
     }
 
     fun setEveningReminder(enabled: Boolean) {
         prefs.edit().putBoolean("evening_adhkar_rem", enabled).apply()
         _settings.value = _settings.value.copy(eveningAdhkarReminder = enabled)
+        PrayerReminderScheduler.scheduleDailySpiritualReminders(appContext)
     }
 
     fun setFridayReminder(enabled: Boolean) {
         prefs.edit().putBoolean("friday_kahf_rem", enabled).apply()
         _settings.value = _settings.value.copy(fridayKahfReminder = enabled)
+        PrayerReminderScheduler.scheduleDailySpiritualReminders(appContext)
     }
 
     fun updateMemorizationStatus(surahId: Int, status: MemorizeStatus) {
@@ -641,16 +668,19 @@ class UserPreferencesRepository(context: Context) {
     fun setMorningReminderTime(time: String) {
         prefs.edit().putString("morning_reminder_time", time).apply()
         _settings.value = _settings.value.copy(morningReminderTime = time)
+        PrayerReminderScheduler.scheduleDailySpiritualReminders(appContext)
     }
 
     fun setEveningReminderTime(time: String) {
         prefs.edit().putString("evening_reminder_time", time).apply()
         _settings.value = _settings.value.copy(eveningReminderTime = time)
+        PrayerReminderScheduler.scheduleDailySpiritualReminders(appContext)
     }
 
     fun setKhatmahReminder(enabled: Boolean) {
         prefs.edit().putBoolean("khatmah_reminder", enabled).apply()
         _settings.value = _settings.value.copy(khatmahReminder = enabled)
+        PrayerReminderScheduler.scheduleDailySpiritualReminders(appContext)
     }
 
     fun setTasbihMilestoneVibration(enabled: Boolean) {
@@ -836,6 +866,24 @@ class UserPreferencesRepository(context: Context) {
             .apply()
         _settings.value = _settings.value.copy(hifzMistakeMarks = updated)
         return nextSeverity
+    }
+
+    /**
+     * Explicitly sets or clears a Hifz word mistake marker ("amber", "red", or null to remove).
+     * Used by the live voice recitation engine to automatically log detected mistakes.
+     */
+    fun setHifzWordMistake(surahId: Int, ayahNumber: Int, wordIndex: Int, severity: String?) {
+        val key = "$surahId:$ayahNumber:$wordIndex"
+        val updated = _settings.value.hifzMistakeMarks.toMutableMap()
+        if (severity.isNullOrBlank()) {
+            updated.remove(key)
+        } else {
+            updated[key] = severity
+        }
+        prefs.edit()
+            .putStringSet("hifz_mistake_marks", serializeHifzMistakeMarks(updated))
+            .apply()
+        _settings.value = _settings.value.copy(hifzMistakeMarks = updated)
     }
 
     fun clearHifzMistakesForSurah(surahId: Int) {
@@ -1255,6 +1303,25 @@ class UserPreferencesRepository(context: Context) {
                 val parts = entry.split("|")
                 if (parts.size == 2 && parts[0].isNotBlank() && (parts[1] == "amber" || parts[1] == "red")) {
                     map[parts[0]] = parts[1]
+                }
+            }
+            return map
+        }
+
+        fun serializeAdhkarCounts(counts: Map<Int, Int>): Set<String> {
+            return counts.entries.map { (id, remaining) -> "$id:${remaining.coerceAtLeast(0)}" }.toSet()
+        }
+
+        fun parseAdhkarCounts(rawSet: Set<String>): Map<Int, Int> {
+            val map = mutableMapOf<Int, Int>()
+            rawSet.forEach { entry ->
+                val parts = entry.split(":")
+                if (parts.size == 2) {
+                    val id = parts[0].toIntOrNull()
+                    val rem = parts[1].toIntOrNull()
+                    if (id != null && rem != null && rem >= 0) {
+                        map[id] = rem
+                    }
                 }
             }
             return map
