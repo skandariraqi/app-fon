@@ -78,6 +78,12 @@ fun TajweedCoachScreen(
         lessons.sumOf { l -> l.drills.count { "tajweed_drill_${it.id}" in settings.completedLearningLessons } }
     }
 
+    // Ensure full 604-page Quran is loaded for Free-Ayah practice mode
+    val isFullQuranLoaded by QuranData.fullQuranLoaded.collectAsState()
+    LaunchedEffect(Unit) {
+        QuranData.ensureFullQuranLoaded(context.applicationContext)
+    }
+
     // 0 = Structured Curriculum, 1 = Free Any-Ayah Practice, 2 = Badges & Smart Review
     var coachModeTab by remember { mutableIntStateOf(0) }
     var lessonIndex by remember(initialRuleId) {
@@ -89,17 +95,18 @@ fun TajweedCoachScreen(
     var showRuleDetails by remember { mutableStateOf(true) }
     var autoReplayOnMistake by remember { mutableStateOf(true) }
     var hasListenedToSheikh by remember(lessonIndex, drillIndex) { mutableStateOf(false) }
+    var hasReviewedRule by remember(lessonIndex) { mutableStateOf(false) }
     var showLessonsSheet by remember { mutableStateOf(false) }
-    var needsReviewLessonIds by remember { mutableStateOf(setOf<String>()) }
+    val needsReviewLessonIds = settings.tajweedReviewLessonIds
 
     // Free-Ayah mode state
     var freeSurah by remember { mutableStateOf(QuranData.surahs.first()) }
     var freeAyahNumber by remember { mutableIntStateOf(1) }
-    val freeSurahAyat = remember(freeSurah.id) { QuranData.getAyatForSurah(freeSurah.id) }
+    val freeSurahAyat = remember(freeSurah.id, isFullQuranLoaded) { QuranData.getAyatForSurah(freeSurah.id) }
     val freeAyahText = remember(freeSurahAyat, freeAyahNumber) {
         freeSurahAyat.find { it.number == freeAyahNumber }?.text
             ?: freeSurahAyat.firstOrNull()?.text
-            ?: "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ"
+            ?: "جاري تحميل نص الآية..."
     }
 
     val currentLesson = lessons[lessonIndex.coerceIn(0, lessons.lastIndex)]
@@ -142,7 +149,7 @@ fun TajweedCoachScreen(
                 drill = activeDrill,
                 onMastered = {
                     resolvedPrefs.markLearningLessonCompleted("tajweed_drill_${activeDrill.id}")
-                    needsReviewLessonIds = needsReviewLessonIds - activeLesson.id
+                    resolvedPrefs.clearTajweedLessonNeedsReview(activeLesson.id)
                 }
             )
         }
@@ -195,7 +202,7 @@ fun TajweedCoachScreen(
         val result = evalState as? TajweedEvalUiState.Result ?: return@LaunchedEffect
         if (!result.feedback.passed) {
             if (coachModeTab == 0) {
-                needsReviewLessonIds = needsReviewLessonIds + currentLesson.id
+                resolvedPrefs.markTajweedLessonNeedsReview(currentLesson.id)
             }
             if (result.feedback.replaySheikhRecommended && autoReplayOnMistake) {
                 playSheikhAyah()
@@ -212,10 +219,14 @@ fun TajweedCoachScreen(
     }
 
     BackHandler {
-        tajweedAudio.stop()
-        LibraryTtsController.stop()
-        recorder.release()
-        onBack()
+        if (showLessonsSheet) {
+            showLessonsSheet = false
+        } else {
+            tajweedAudio.stop()
+            LibraryTtsController.stop()
+            recorder.release()
+            onBack()
+        }
     }
 
     fun startUserRecording() {
@@ -284,7 +295,8 @@ fun TajweedCoachScreen(
         evalState is TajweedEvalUiState.Result -> 4
         recorderState.isRecording || evalState is TajweedEvalUiState.Evaluating -> 3
         hasListenedToSheikh -> 3
-        else -> 2
+        hasReviewedRule || !showRuleDetails || isSpeakingRule -> 2
+        else -> 1
     }
 
     val micScale by animateFloatAsState(
@@ -439,12 +451,13 @@ fun TajweedCoachScreen(
                     // ==================== MODE 0: 12-Lesson Structured Curriculum ====================
                     TajweedCoachStepBar(activeStep = activeStep)
 
-                    Row(
+                    LazyRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        currentLesson.drills.forEachIndexed { idx, drill ->
+                        items(currentLesson.drills.size) { idx ->
+                            val drill = currentLesson.drills[idx]
                             val done = "tajweed_drill_${drill.id}" in settings.completedLearningLessons
                             val selected = idx == drillIndex
                             FilterChip(
@@ -454,7 +467,9 @@ fun TajweedCoachScreen(
                                 label = {
                                     Text(
                                         text = "مثال ${toArabicDigits(idx + 1)} (${drill.surahName})",
-                                        fontSize = 12.sp
+                                        fontSize = 12.sp,
+                                        softWrap = false,
+                                        maxLines = 1
                                     )
                                 },
                                 leadingIcon = if (done) {
@@ -551,7 +566,7 @@ fun TajweedCoachScreen(
                                     }
                                     Surface(
                                         shape = RoundedCornerShape(12.dp),
-                                        color = Color(0xFFFEF2F2),
+                                        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f),
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Row(
@@ -562,20 +577,21 @@ fun TajweedCoachScreen(
                                             Icon(
                                                 Icons.Filled.WarningAmber,
                                                 contentDescription = null,
-                                                tint = Color(0xFFB91C1C),
+                                                tint = MaterialTheme.colorScheme.error,
                                                 modifier = Modifier.size(17.dp)
                                             )
                                             Text(
                                                 text = "احذر: ${currentLesson.commonMistake}",
                                                 fontSize = 12.sp,
                                                 lineHeight = 18.sp,
-                                                color = Color(0xFF7F1D1D)
+                                                color = MaterialTheme.colorScheme.onErrorContainer
                                             )
                                         }
                                     }
 
                                     OutlinedButton(
                                         onClick = {
+                                            hasReviewedRule = true
                                             tajweedAudio.stop()
                                             if (isSpeakingRule) {
                                                 LibraryTtsController.stop()
@@ -769,13 +785,13 @@ fun TajweedCoachScreen(
                             audioUiState.errorMessage?.let { err ->
                                 Surface(
                                     shape = RoundedCornerShape(10.dp),
-                                    color = Color(0xFFFEF2F2),
+                                    color = MaterialTheme.colorScheme.errorContainer,
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Text(
                                         text = err,
                                         fontSize = 12.sp,
-                                        color = Color(0xFF991B1B),
+                                        color = MaterialTheme.colorScheme.onErrorContainer,
                                         modifier = Modifier.padding(10.dp)
                                     )
                                 }
@@ -947,8 +963,8 @@ fun TajweedCoachScreen(
                                     .fillMaxWidth()
                                     .testTag("tajweed_coach_error_card"),
                                 shape = RoundedCornerShape(16.dp),
-                                colors = CardDefaults.cardColors(containerColor = Color(0xFFFEF2F2)),
-                                border = BorderStroke(1.dp, Color(0xFFFCA5A5))
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f))
                             ) {
                                 Column(
                                     modifier = Modifier.padding(14.dp),
@@ -958,18 +974,18 @@ fun TajweedCoachScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        Icon(Icons.Filled.WifiOff, contentDescription = null, tint = Color(0xFFDC2626))
+                                        Icon(Icons.Filled.WifiOff, contentDescription = null, tint = MaterialTheme.colorScheme.error)
                                         Text(
                                             text = "تعذر إكمال التحليل الصوتي",
                                             fontWeight = FontWeight.Bold,
                                             fontSize = 14.5.sp,
-                                            color = Color(0xFF991B1B)
+                                            color = MaterialTheme.colorScheme.onErrorContainer
                                         )
                                     }
                                     Text(
                                         text = currentEval.message,
                                         fontSize = 13.sp,
-                                        color = Color(0xFF7F1D1D),
+                                        color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.9f),
                                         lineHeight = 19.sp
                                     )
                                     OutlinedButton(

@@ -31,6 +31,7 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -111,10 +112,10 @@ fun TasbeehScreen(
     var showCustomTargetDialog by remember { mutableStateOf(false) }
     var showResetConfirmDialog by remember { mutableStateOf(false) }
     var isPressed by remember { mutableStateOf(false) }
-    var isFocusMode by remember { mutableStateOf(false) }
-    var isFatimahMode by remember { mutableStateOf(false) }
-    var fatimahStageIdx by remember { mutableIntStateOf(0) }
-    var fatimahCompletedBanner by remember { mutableStateOf(false) }
+    var isFocusMode by rememberSaveable { mutableStateOf(false) }
+    var isFatimahMode by rememberSaveable { mutableStateOf(false) }
+    var fatimahStageIdx by rememberSaveable { mutableIntStateOf(0) }
+    var fatimahCompletedBanner by rememberSaveable { mutableStateOf(false) }
 
     // Reusable single ToneGenerator released cleanly on dispose (prevents AudioTrack leak)
     val tapToneGenerator = remember {
@@ -151,7 +152,9 @@ fun TasbeehScreen(
     val targetOptions = listOf(33, 34, 100, 1000)
 
     fun triggerFeedback(isMilestone: Boolean) {
-        if (settings.tasbihVibration) {
+        val shouldVibrateMilestone = isMilestone && settings.tasbihMilestoneVibration
+        val shouldVibrateTap = settings.tasbihVibration
+        if (shouldVibrateMilestone || shouldVibrateTap) {
             try {
                 val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     val vm = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager
@@ -161,12 +164,21 @@ fun TasbeehScreen(
                     context.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
                 }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    val duration = if (isMilestone) 115L else 28L
-                    val amplitude = if (isMilestone) 220 else 120
-                    vibrator.vibrate(VibrationEffect.createOneShot(duration, amplitude))
+                    if (shouldVibrateMilestone) {
+                        // Distinct celebratory double-pulse when completing a round (33 / 34 / 100)
+                        vibrator.vibrate(
+                            VibrationEffect.createWaveform(
+                                longArrayOf(0L, 90L, 70L, 140L),
+                                intArrayOf(0, 210, 0, 255),
+                                -1
+                            )
+                        )
+                    } else {
+                        vibrator.vibrate(VibrationEffect.createOneShot(28L, 120))
+                    }
                 } else {
                     @Suppress("DEPRECATION")
-                    vibrator.vibrate(if (isMilestone) 115L else 28L)
+                    vibrator.vibrate(if (shouldVibrateMilestone) 140L else 28L)
                 }
             } catch (_: Exception) {
             }
@@ -196,9 +208,10 @@ fun TasbeehScreen(
 
     fun onTasbihTap() {
         fatimahCompletedBanner = false
-        val newCount = settings.tasbihCount + 1
-        val isMilestone = activeTarget > 0 && newCount % activeTarget == 0
         userPrefs.incrementTasbih()
+        // Read authoritative incremented count directly from repository to avoid rapid-tap drift
+        val newCount = userPrefs.settings.value.tasbihCount
+        val isMilestone = activeTarget > 0 && newCount % activeTarget == 0
         triggerFeedback(isMilestone)
 
         if (isFatimahMode) {
@@ -206,11 +219,16 @@ fun TasbeehScreen(
             if (completedAll) {
                 fatimahStageIdx = 0
                 fatimahCompletedBanner = true
+                val firstStage = TasbihSequenceHelper.fatimahStages.first()
                 userPrefs.resetTasbihCount()
+                userPrefs.setCurrentDhikr(firstStage.dhikrText)
+                userPrefs.setTasbihTarget(firstStage.targetCount)
             } else if (nextStage != fatimahStageIdx) {
                 fatimahStageIdx = nextStage
-                userPrefs.setCurrentDhikr(TasbihSequenceHelper.fatimahStages[nextStage].dhikrText)
-                userPrefs.setTasbihTarget(TasbihSequenceHelper.fatimahStages[nextStage].targetCount)
+                val stage = TasbihSequenceHelper.fatimahStages[nextStage]
+                userPrefs.resetTasbihCount()
+                userPrefs.setCurrentDhikr(stage.dhikrText)
+                userPrefs.setTasbihTarget(stage.targetCount)
             }
         }
 

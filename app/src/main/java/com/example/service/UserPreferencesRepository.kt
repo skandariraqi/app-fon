@@ -125,7 +125,13 @@ data class UserSettings(
     val quranWeeklyMinutesHistory: List<Pair<String, Int>> = emptyList(),
     val hifzDailyNewPagesTarget: Int = 1,
     val hifzNearReviewPages: Int = 5,
-    val hifzFarReviewPages: Int = 10
+    val hifzFarReviewPages: Int = 10,
+    val tajweedReviewLessonIds: Set<String> = emptySet(),
+    val hifzDailyPlanDone: Set<String> = emptySet(),
+    val khatmahDailyPrayersDone: Set<String> = emptySet(),
+    val hajjModeIsTawaf: Boolean = true,
+    val hajjTawafRound: Int = 0,
+    val hajjSaiRound: Int = 0
 )
 
 class UserPreferencesRepository(context: Context) {
@@ -315,7 +321,13 @@ class UserPreferencesRepository(context: Context) {
             quranWeeklyMinutesHistory = buildWeeklyQuranMetricHistory("quran_mins_day"),
             hifzDailyNewPagesTarget = prefs.getInt("hifz_plan_new_pages", 1).coerceIn(1, 5),
             hifzNearReviewPages = prefs.getInt("hifz_plan_near_pages", 5).coerceIn(1, 20),
-            hifzFarReviewPages = prefs.getInt("hifz_plan_far_pages", 10).coerceIn(2, 40)
+            hifzFarReviewPages = prefs.getInt("hifz_plan_far_pages", 10).coerceIn(2, 40),
+            tajweedReviewLessonIds = prefs.getStringSet("tajweed_review_lessons", emptySet())?.toSet() ?: emptySet(),
+            hifzDailyPlanDone = prefs.getStringSet("hifz_plan_done_${todayKey()}", emptySet())?.toSet() ?: emptySet(),
+            khatmahDailyPrayersDone = prefs.getStringSet("khatmah_prayers_${todayKey()}", emptySet())?.toSet() ?: emptySet(),
+            hajjModeIsTawaf = prefs.getBoolean("hajj_mode_is_tawaf", true),
+            hajjTawafRound = prefs.getInt("hajj_tawaf_round", 0).coerceIn(0, 7),
+            hajjSaiRound = prefs.getInt("hajj_sai_round", 0).coerceIn(0, 7)
         )
     }
 
@@ -324,6 +336,29 @@ class UserPreferencesRepository(context: Context) {
         val next = _settings.value.completedLearningLessons + lessonId
         prefs.edit().putStringSet("completed_learning_lessons", next).apply()
         _settings.value = _settings.value.copy(completedLearningLessons = next)
+    }
+
+    fun markTajweedLessonNeedsReview(lessonId: String) {
+        if (lessonId.isBlank()) return
+        val next = _settings.value.tajweedReviewLessonIds + lessonId
+        prefs.edit().putStringSet("tajweed_review_lessons", next).apply()
+        _settings.value = _settings.value.copy(tajweedReviewLessonIds = next)
+    }
+
+    fun clearTajweedLessonNeedsReview(lessonId: String) {
+        if (lessonId.isBlank()) return
+        val next = _settings.value.tajweedReviewLessonIds - lessonId
+        prefs.edit().putStringSet("tajweed_review_lessons", next).apply()
+        _settings.value = _settings.value.copy(tajweedReviewLessonIds = next)
+    }
+
+    fun toggleHifzDailyPlanPillar(pillarId: String) {
+        if (pillarId.isBlank()) return
+        val key = "hifz_plan_done_${todayKey()}"
+        val current = _settings.value.hifzDailyPlanDone
+        val next = if (pillarId in current) current - pillarId else current + pillarId
+        prefs.edit().putStringSet(key, next).apply()
+        _settings.value = _settings.value.copy(hifzDailyPlanDone = next)
     }
 
     fun markBroadcastSeen(broadcastId: String) {
@@ -408,6 +443,38 @@ class UserPreferencesRepository(context: Context) {
         val current = (_settings.value.khatmahPagesRead + count).coerceAtMost(604)
         prefs.edit().putInt("khatmah_pages_read", current).apply()
         _settings.value = _settings.value.copy(khatmahPagesRead = current)
+        markDailyWirdItemCompleted("quran_wird")
+    }
+
+    fun toggleKhatmahPrayerDone(prayerName: String): Boolean {
+        val key = "khatmah_prayers_${todayKey()}"
+        val updated = _settings.value.khatmahDailyPrayersDone.toMutableSet()
+        val nowChecked = if (prayerName in updated) {
+            updated.remove(prayerName)
+            false
+        } else {
+            updated.add(prayerName)
+            true
+        }
+        prefs.edit().putStringSet(key, updated).apply()
+        _settings.value = _settings.value.copy(khatmahDailyPrayersDone = updated)
+        return nowChecked
+    }
+
+    fun setHajjModeIsTawaf(isTawaf: Boolean) {
+        prefs.edit().putBoolean("hajj_mode_is_tawaf", isTawaf).apply()
+        _settings.value = _settings.value.copy(hajjModeIsTawaf = isTawaf)
+    }
+
+    fun setHajjRound(isTawaf: Boolean, round: Int) {
+        val clamped = round.coerceIn(0, 7)
+        if (isTawaf) {
+            prefs.edit().putInt("hajj_tawaf_round", clamped).apply()
+            _settings.value = _settings.value.copy(hajjTawafRound = clamped)
+        } else {
+            prefs.edit().putInt("hajj_sai_round", clamped).apply()
+            _settings.value = _settings.value.copy(hajjSaiRound = clamped)
+        }
     }
 
     fun incrementTasbih() {
@@ -430,6 +497,9 @@ class UserPreferencesRepository(context: Context) {
             tasbihLifetimeCount = lifetime,
             tasbihWeeklyHistory = buildWeeklyTasbihHistory(daily)
         )
+        if (daily >= 33) {
+            markDailyWirdItemCompleted("tasbih_wird")
+        }
     }
 
     fun decrementTasbih() {
@@ -507,6 +577,8 @@ class UserPreferencesRepository(context: Context) {
             selectedCityId = cityId,
             useAutoLocation = false
         )
+        PrayerReminderScheduler.scheduleNextPrayerReminder(appContext)
+        com.example.widget.SadafPrayerWidgetProvider.updateAllWidgets(appContext)
     }
 
     fun saveAutoDetectedLocation(resolved: ResolvedLocation) {
@@ -535,16 +607,22 @@ class UserPreferencesRepository(context: Context) {
     fun setUseAutoLocation(enabled: Boolean) {
         prefs.edit().putBoolean("use_auto_location", enabled).apply()
         _settings.value = _settings.value.copy(useAutoLocation = enabled)
+        PrayerReminderScheduler.scheduleNextPrayerReminder(appContext)
+        com.example.widget.SadafPrayerWidgetProvider.updateAllWidgets(appContext)
     }
 
     fun setCalculationMethod(methodId: String) {
         prefs.edit().putString("prayer_calc_method", methodId).apply()
         _settings.value = _settings.value.copy(calculationMethodId = methodId)
+        PrayerReminderScheduler.scheduleNextPrayerReminder(appContext)
+        com.example.widget.SadafPrayerWidgetProvider.updateAllWidgets(appContext)
     }
 
     fun setAsrMadhab(madhabId: String) {
         prefs.edit().putString("prayer_asr_madhab", madhabId).apply()
         _settings.value = _settings.value.copy(asrMadhabId = madhabId)
+        PrayerReminderScheduler.scheduleNextPrayerReminder(appContext)
+        com.example.widget.SadafPrayerWidgetProvider.updateAllWidgets(appContext)
     }
 
     fun resolveActiveCity(current: UserSettings = _settings.value): IslamicCity {
@@ -611,6 +689,7 @@ class UserPreferencesRepository(context: Context) {
     fun setSelectedMuadhin(muadhinId: String) {
         prefs.edit().putString("selected_muadhin_id", muadhinId).apply()
         _settings.value = _settings.value.copy(selectedMuadhinId = muadhinId)
+        PrayerReminderScheduler.scheduleNextPrayerReminder(appContext)
     }
 
     fun setPrayerAthan(prayerName: String, enabled: Boolean) {
@@ -636,23 +715,27 @@ class UserPreferencesRepository(context: Context) {
                 _settings.value = _settings.value.copy(athanIsha = enabled)
             }
         }
+        PrayerReminderScheduler.scheduleNextPrayerReminder(appContext)
     }
 
     fun setPrePrayerReminder(enabled: Boolean) {
         prefs.edit().putBoolean("pre_prayer_rem", enabled).apply()
         _settings.value = _settings.value.copy(prePrayerReminder = enabled)
+        PrayerReminderScheduler.scheduleNextPrayerReminder(appContext)
     }
 
     fun setPrePrayerLeadMinutes(minutes: Int) {
         val clamped = minutes.coerceIn(5, 30)
         prefs.edit().putInt("pre_prayer_lead_min", clamped).apply()
         _settings.value = _settings.value.copy(prePrayerLeadMinutes = clamped)
+        PrayerReminderScheduler.scheduleNextPrayerReminder(appContext)
     }
 
     fun setPrayerAlertMode(mode: String) {
         val safe = if (mode in listOf("athan", "chime", "silent")) mode else "athan"
         prefs.edit().putString("prayer_alert_mode", safe).apply()
         _settings.value = _settings.value.copy(prayerAlertMode = safe)
+        PrayerReminderScheduler.scheduleNextPrayerReminder(appContext)
     }
 
     fun setThemeMode(mode: String) {
@@ -689,8 +772,18 @@ class UserPreferencesRepository(context: Context) {
     }
 
     fun resetKhatmahProgress() {
-        prefs.edit().putInt("khatmah_pages_read", 0).apply()
-        _settings.value = _settings.value.copy(khatmahPagesRead = 0)
+        val todayPrayersKey = "khatmah_prayers_${todayKey()}"
+        prefs.edit()
+            .putInt("khatmah_pages_read", 0)
+            .remove(todayPrayersKey)
+            .putStringSet("mushaf_read_pages", emptySet())
+            .apply()
+        _settings.value = _settings.value.copy(
+            khatmahPagesRead = 0,
+            khatmahDailyPrayersDone = emptySet(),
+            mushafReadPages = emptySet()
+        )
+        saveBookmark(1, 1, 1)
     }
 
     fun resetTasbihLifetime() {
@@ -819,6 +912,9 @@ class UserPreferencesRepository(context: Context) {
             mushafReadPages = currentSet.toSet(),
             khatmahPagesRead = newKhatmahCount
         )
+        if (added) {
+            markDailyWirdItemCompleted("quran_wird")
+        }
         return added
     }
 
@@ -911,6 +1007,7 @@ class UserPreferencesRepository(context: Context) {
         _settings.value = _settings.value.copy(
             quranWeeklyPagesHistory = buildWeeklyQuranMetricHistory("quran_pages_day", nextPages)
         )
+        markDailyWirdItemCompleted("quran_wird")
     }
 
     fun updateHifzDailyPlan(newPages: Int, nearPages: Int, farPages: Int) {
@@ -993,15 +1090,21 @@ class UserPreferencesRepository(context: Context) {
     }
 
     fun toggleDailyWirdItem(itemId: String): Boolean {
+        val isCurrentlyChecked = itemId in _settings.value.dailyWirdChecked
+        return setDailyWirdItemCompleted(itemId, !isCurrentlyChecked)
+    }
+
+    fun markDailyWirdItemCompleted(itemId: String) {
+        if (itemId !in _settings.value.dailyWirdChecked) {
+            setDailyWirdItemCompleted(itemId, true)
+        }
+    }
+
+    fun setDailyWirdItemCompleted(itemId: String, completed: Boolean): Boolean {
         val today = todayKey()
         val updated = _settings.value.dailyWirdChecked.toMutableSet()
-        val nowChecked = if (itemId in updated) {
-            updated.remove(itemId)
-            false
-        } else {
-            updated.add(itemId)
-            true
-        }
+        val changed = if (completed) updated.add(itemId) else updated.remove(itemId)
+        if (!changed) return completed
         val count = updated.size
         prefs.edit()
             .putStringSet("wird_checked_$today", updated)
@@ -1012,7 +1115,7 @@ class UserPreferencesRepository(context: Context) {
             dailyWirdWeeklyHistory = buildWeeklyWirdHistory(count),
             dailyWirdStreakDays = computeWirdStreak(count)
         )
-        return nowChecked
+        return completed
     }
 
     fun restoreFromCloudSnapshot(

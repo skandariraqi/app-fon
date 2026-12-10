@@ -78,6 +78,9 @@ object TajweedColorizer {
 
     private val qalqalahLetters = setOf('ق', 'ط', 'ب', 'ج', 'د')
     private val heavyLetters = setOf('خ', 'ص', 'ض', 'غ', 'ط', 'ق', 'ظ')
+    private val idghamNoGhunnahLetters = setOf('ل', 'ر')
+    private val izharMutlaqLetters = setOf('ي', 'و')
+    private val hamzaLetters = setOf('ء', 'أ', 'إ', 'آ')
     private val ghunnahFollowing = setOf(
         'ت', 'ث', 'ج', 'د', 'ذ', 'ز', 'س', 'ش', 'ص', 'ض', 'ط', 'ظ', 'ف', 'ق', 'ك',
         'ي', 'ن', 'م', 'و', 'ب'
@@ -101,7 +104,10 @@ object TajweedColorizer {
         val hasSukun: Boolean get() = raw.indexOf(SUKUN) >= 0 || raw.indexOf(SMALL_HIGH_DOTLESS_HEAD_OF_KHAH) >= 0
         val hasMaddah: Boolean get() = raw.indexOf(MADDAH_ABOVE) >= 0 || raw.indexOf(SMALL_HIGH_MADDA) >= 0
         val hasTanween: Boolean get() = raw.any { it == FATHATAN || it == DAMMATAN || it == KASRATAN }
-        val hasFathaOrDamma: Boolean get() = raw.any { it == FATHA || it == DAMMA || it == FATHATAN || it == DAMMATAN }
+        val hasFatha: Boolean get() = raw.indexOf(FATHA) >= 0 || raw.indexOf(FATHATAN) >= 0
+        val hasDamma: Boolean get() = raw.indexOf(DAMMA) >= 0 || raw.indexOf(DAMMATAN) >= 0
+        val hasKasra: Boolean get() = raw.indexOf(KASRA) >= 0 || raw.indexOf(KASRATAN) >= 0
+        val hasFathaOrDamma: Boolean get() = hasFatha || hasDamma
         val hasAnyVowel: Boolean get() = raw.any {
             it == FATHA || it == DAMMA || it == KASRA || it == FATHATAN || it == DAMMATAN || it == KASRATAN || it == SHADDAH
         }
@@ -125,8 +131,15 @@ object TajweedColorizer {
         return clusters
     }
 
-    private fun nextNonSpaceCluster(clusters: List<CharCluster>, fromIndex: Int): CharCluster? {
+    private fun nextNonSpaceIndex(clusters: List<CharCluster>, fromIndex: Int): Int {
         for (j in (fromIndex + 1) until clusters.size) {
+            if (!clusters[j].base.isWhitespace()) return j
+        }
+        return -1
+    }
+
+    private fun prevNonSpaceCluster(clusters: List<CharCluster>, fromIndex: Int): CharCluster? {
+        for (j in (fromIndex - 1) downTo 0) {
             if (!clusters[j].base.isWhitespace()) return clusters[j]
         }
         return null
@@ -136,8 +149,39 @@ object TajweedColorizer {
         return idx == clusters.lastIndex || clusters[idx + 1].base.isWhitespace()
     }
 
+    private fun isSameWord(clusters: List<CharCluster>, idxA: Int, idxB: Int): Boolean {
+        if (idxA < 0 || idxB < 0 || idxB <= idxA) return false
+        for (k in (idxA + 1) until idxB) {
+            if (clusters[k].base.isWhitespace()) return false
+        }
+        return true
+    }
+
     /**
-     * Colorizes a single Arabic Ayah string with Wahy-style Tajweed highlights.
+     * Checks if cluster [i] is the shaddah-bearing second Lam of Lafz Al-Jalalah (اللَّه / لِلَّهِ)
+     * and whether it should be pronounced heavy (Tafkheem) based on the preceding vowel.
+     */
+    private fun isHeavyLafzAlJalalahLam(clusters: List<CharCluster>, i: Int): Boolean {
+        val c = clusters[i]
+        if (c.base != 'ل' || !c.hasShaddah) return false
+        val prev = clusters.getOrNull(i - 1) ?: return false
+        val next = clusters.getOrNull(i + 1) ?: return false
+        if (prev.base != 'ل' || next.base != 'ه') return false
+        // Determine vowel right before Lafz Al-Jalalah
+        val beforeWordStartIdx = if (i - 2 >= 0 && (clusters[i - 2].base == 'ا' || clusters[i - 2].base == ALIF_WASLA)) {
+            i - 2
+        } else {
+            i - 1
+        }
+        // If "لِلَّهِ" (first Lam has kasra), always light (Tarqeeq)
+        if (prev.hasKasra) return false
+        val preceding = prevNonSpaceCluster(clusters, beforeWordStartIdx)
+        // At start of verse ("اللَّهُ") -> heavy; after kasra ("بِسْمِ اللَّهِ") -> light; after fatha/damma -> heavy
+        return preceding == null || !preceding.hasKasra
+    }
+
+    /**
+     * Colorizes a single Arabic Ayah string with Wahy-style Tajweed highlights (Hafs 'an 'Asim).
      */
     fun colorize(
         text: String,
@@ -152,50 +196,86 @@ object TajweedColorizer {
         val colorSilent = if (isNight) Color(0xFF6B7280) else Color(0xFF9CA3AF)
 
         val clusters = clusterize(text)
-        // Find index of the last real Arabic letter (for Madd Arid lil-Sukun detection at end of verse)
         val lastLetterIdx = clusters.indexOfLast { it.base in '\u0621'..'\u064A' || it.base == ALIF_WASLA }
 
         return buildAnnotatedString {
             for (i in clusters.indices) {
                 val c = clusters[i]
-                val next = nextNonSpaceCluster(clusters, i)
+                val nextIdx = nextNonSpaceIndex(clusters, i)
+                val next = if (nextIdx >= 0) clusters[nextIdx] else null
                 val prev = if (i > 0) clusters[i - 1] else null
+
+                // For Tanween Fath followed by trailing silent Alif/Alif-Maqsura (e.g. "خَيْرًا يَرَهُ"),
+                // skip the silent seat to inspect the first letter of the next word.
+                val effectiveAfterTanween: CharCluster? = if (c.hasTanween && next != null && nextIdx >= 0) {
+                    if ((next.base == 'ا' || next.base == 'ى') && !next.hasAnyVowel && isEndOfWord(clusters, nextIdx)) {
+                        val afterSeatIdx = nextNonSpaceIndex(clusters, nextIdx)
+                        if (afterSeatIdx >= 0) clusters[afterSeatIdx] else null
+                    } else {
+                        next
+                    }
+                } else {
+                    next
+                }
+
+                // True Madd letter (bare ا/و/ي with matching preceding vowel)
+                val isBareMaddLetter = !c.hasAnyVowel && !c.hasSukun && (
+                    (c.base == 'ا' && (prev == null || prev.hasFatha || !prev.hasAnyVowel)) ||
+                        (c.base == 'و' && prev != null && prev.hasDamma) ||
+                        (c.base == 'ي' && prev != null && prev.hasKasra)
+                    )
+                val isStructuralMadd = isBareMaddLetter && next != null && nextIdx >= 0 && (
+                    // Madd Wajib Muttasil or Ja'iz Munfasil (Madd letter followed by Hamza)
+                    next.base in hamzaLetters ||
+                        // Madd Lazim Kalimi Muthaqqal (Madd letter followed by Shaddah in the SAME word, e.g. الضَّالِّينَ / الْحَاقَّةُ)
+                        (next.hasShaddah && isSameWord(clusters, i, nextIdx))
+                    )
+
+                // Noon Sakinah helper (exclude Izhar Mutlaq like الدُّنْيَا / بُنْيَانٌ / صِنْوَانٌ / قِنْوَانٌ where ي/و is in same word)
+                val isNoonSakinah = c.base == 'ن' && (c.hasSukun || c.hasSmallMeem || !c.hasAnyVowel)
+                val isNoonGhunnah = isNoonSakinah && next != null && nextIdx >= 0 &&
+                    next.base in ghunnahFollowing &&
+                    !(next.base in izharMutlaqLetters && isSameWord(clusters, i, nextIdx))
+                val isNoonIdghamWithoutGhunnah = isNoonSakinah && next != null && next.base in idghamNoGhunnahLetters
 
                 val chosenColor: Color? = when {
                     c.base.isWhitespace() -> null
 
-                    // 1. Madd Lazim / Wajib / Ja'iz (explicit Maddah mark)
-                    c.hasMaddah -> colorMadd
+                    // 1. Madd Lazim / Wajib / Ja'iz (explicit Maddah mark OR structural Madd before Hamza/Shaddah)
+                    c.hasMaddah || isStructuralMadd -> colorMadd
 
                     // 2. Ghunnah on Noon/Meem Mushaddadah
                     (c.base == 'ن' || c.base == 'م') && c.hasShaddah -> colorGhunnah
 
-                    // 3. Noon Sakinah / Iqlab / Ikhfa / Idgham with Ghunnah
-                    c.base == 'ن' && (c.hasSukun || c.hasSmallMeem || !c.hasAnyVowel) &&
-                        next != null && next.base in ghunnahFollowing -> colorGhunnah
+                    // 3. Noon Sakinah with Idgham without Ghunnah (ل / ر) -> assimilated silent Noon
+                    isNoonIdghamWithoutGhunnah -> colorSilent
 
-                    // 4. Tanween followed by Ikhfa / Idgham / Iqlab letter
-                    c.hasTanween && next != null && next.base in ghunnahFollowing -> colorGhunnah
+                    // 4. Noon Sakinah Iqlab / Ikhfa / Idgham with Ghunnah (respects Izhar Mutlaq)
+                    isNoonGhunnah -> colorGhunnah
 
-                    // 5. Meem Sakinah followed by Meem or Ba (Idgham Shafawi / Ikhfa Shafawi)
+                    // 5. Tanween followed by Ikhfa / Idgham with Ghunnah / Iqlab (handles Tanween Fath + silent Alif)
+                    c.hasTanween && effectiveAfterTanween != null && effectiveAfterTanween.base in ghunnahFollowing -> colorGhunnah
+
+                    // 6. Meem Sakinah followed by Meem or Ba (Idgham Shafawi / Ikhfa Shafawi)
                     c.base == 'م' && (c.hasSukun || !c.hasAnyVowel) &&
                         next != null && (next.base == 'م' || next.base == 'ب') -> colorGhunnah
 
-                    // 6. Silent letters: Hamzat al-Wasl mid-phrase, rounded zero, silent Alif after Waw al-Jama'ah
+                    // 7. Silent letters: Hamzat al-Wasl mid-phrase, rounded zero, silent Alif after Waw al-Jama'ah
                     c.base == ALIF_WASLA && i > 0 -> colorSilent
                     c.hasRoundedZero -> colorSilent
                     c.base == 'ا' && !c.hasAnyVowel && prev?.base == 'و' && isEndOfWord(clusters, i) -> colorSilent
 
-                    // 7. Madd Arid lil-Sukun (long vowel immediately before last letter of the Ayah)
+                    // 8. Madd Arid lil-Sukun (long vowel immediately before last letter of the Ayah)
                     lastLetterIdx > 1 && i == lastLetterIdx - 1 &&
                         (c.base in maddLetters || c.hasDaggerAlif) && !c.hasFathaOrDamma -> colorArid
 
-                    // 8. Qalqalah on sukun or on the final stopping letter of the Ayah
+                    // 9. Qalqalah on sukun or on the final stopping letter of the Ayah
                     c.base in qalqalahLetters && (c.hasSukun || i == lastLetterIdx) -> colorQalqalah
 
-                    // 9. Tafkheem (heavy letters & heavy Ra with fatha/damma)
+                    // 10. Tafkheem (heavy letters, heavy Raa, Raa Sakinah after Fatha/Damma, heavy Lafz Al-Jalalah Lam)
                     c.base in heavyLetters -> colorHeavy
-                    c.base == 'ر' && c.hasFathaOrDamma -> colorHeavy
+                    c.base == 'ر' && (c.hasFathaOrDamma || (c.hasSukun && prev != null && prev.hasFathaOrDamma)) -> colorHeavy
+                    isHeavyLafzAlJalalahLam(clusters, i) -> colorHeavy
 
                     else -> null
                 }

@@ -159,22 +159,26 @@ fun PrayerTimesScreen(
         }
     }
 
-    val schedule = remember(selectedCity, requestedMethod, asrMadhab) {
-        PrayerTimeCalculator.calculateTimes(
-            city = selectedCity,
-            method = requestedMethod,
-            asrMadhab = asrMadhab
-        )
-    }
-    val sunnahTimes = remember(schedule) {
-        PrayerTimeCalculator.calculateSunnahNightTimes(schedule)
-    }
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
         while (true) {
             nowMillis = System.currentTimeMillis()
             kotlinx.coroutines.delay(1000L)
         }
+    }
+    val currentDayOfYear = remember(nowMillis / 60_000L) {
+        java.util.Calendar.getInstance().apply { timeInMillis = nowMillis }.get(java.util.Calendar.DAY_OF_YEAR)
+    }
+    val schedule = remember(selectedCity, requestedMethod, asrMadhab, currentDayOfYear) {
+        PrayerTimeCalculator.calculateTimes(
+            city = selectedCity,
+            date = java.util.Date(nowMillis),
+            method = requestedMethod,
+            asrMadhab = asrMadhab
+        )
+    }
+    val sunnahTimes = remember(schedule) {
+        PrayerTimeCalculator.calculateSunnahNightTimes(schedule)
     }
     val liveCountdown = remember(schedule, nowMillis) {
         PrayerTimeCalculator.calculateLiveCountdown(schedule, nowMillis)
@@ -417,13 +421,14 @@ fun PrayerTimesScreen(
 
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     prayers.forEach { prayer ->
+                        val isLiveNext = prayer.arabicName == liveCountdown.nextPrayerName
                         Card(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(16.dp),
                             colors = CardDefaults.cardColors(
-                                containerColor = if (prayer.isNext) IslamicGreenLight else MaterialTheme.colorScheme.surface
+                                containerColor = if (isLiveNext) IslamicGreenLight else MaterialTheme.colorScheme.surface
                             ),
-                            border = if (prayer.isNext) CardDefaults.outlinedCardBorder().copy(brush = Brush.horizontalGradient(listOf(IslamicGreenPrimary, IslamicGoldPrimary))) else null
+                            border = if (isLiveNext) CardDefaults.outlinedCardBorder().copy(brush = Brush.horizontalGradient(listOf(IslamicGreenPrimary, IslamicGoldPrimary))) else null
                         ) {
                             Row(
                                 modifier = Modifier
@@ -443,16 +448,16 @@ fun PrayerTimesScreen(
                                             else -> Icons.Filled.Bedtime
                                         },
                                         contentDescription = null,
-                                        tint = if (prayer.isNext) IslamicGreenPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                                        tint = if (isLiveNext) IslamicGreenPrimary else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                     Spacer(modifier = Modifier.width(12.dp))
                                     Text(
                                         text = prayer.arabicName,
-                                        fontWeight = if (prayer.isNext) FontWeight.Bold else FontWeight.Medium,
+                                        fontWeight = if (isLiveNext) FontWeight.Bold else FontWeight.Medium,
                                         fontSize = 16.sp,
-                                        color = if (prayer.isNext) IslamicGreenPrimary else MaterialTheme.colorScheme.onSurface
+                                        color = if (isLiveNext) IslamicGreenPrimary else MaterialTheme.colorScheme.onSurface
                                     )
-                                    if (prayer.isNext) {
+                                    if (isLiveNext) {
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Surface(
                                             color = IslamicGreenPrimary,
@@ -767,23 +772,23 @@ fun PrayerTimesScreen(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Spacer(modifier = Modifier.height(6.dp))
-                        Row(
+                        LazyRow(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            listOf(
-                                Triple("athan", "أذان صوتي", Icons.AutoMirrored.Filled.VolumeUp),
-                                Triple("chime", "تنبيه هادئ", Icons.Filled.NotificationsActive),
-                                Triple("silent", "صامت", Icons.Filled.NotificationsOff)
-                            ).forEach { (modeId, label, icon) ->
+                            items(
+                                listOf(
+                                    Triple("athan", "أذان صوتي", Icons.AutoMirrored.Filled.VolumeUp),
+                                    Triple("chime", "تنبيه هادئ", Icons.Filled.NotificationsActive),
+                                    Triple("silent", "صامت", Icons.Filled.NotificationsOff)
+                                )
+                            ) { (modeId, label, icon) ->
                                 FilterChip(
                                     selected = settings.prayerAlertMode == modeId,
                                     onClick = { userPrefs.setPrayerAlertMode(modeId) },
-                                    label = { Text(label, fontSize = 11.5.sp, maxLines = 1, softWrap = false) },
-                                    leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(14.dp)) },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("prayer_alert_mode_$modeId")
+                                    label = { Text(label, fontSize = 12.sp, maxLines = 1, softWrap = false) },
+                                    leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                                    modifier = Modifier.testTag("prayer_alert_mode_$modeId")
                                 )
                             }
                         }

@@ -64,6 +64,7 @@ import java.util.Locale
 fun HomeScreen(
     userPrefs: UserPreferencesRepository,
     onNavigateDestination: (MainDestination) -> Unit,
+    onOpenNamesOfAllah: () -> Unit = { onNavigateDestination(MainDestination.LIBRARY) },
     onOpenPrayerTimes: () -> Unit,
     onOpenNearestMosques: () -> Unit,
     onOpenKhatmahPlanner: () -> Unit,
@@ -108,14 +109,6 @@ fun HomeScreen(
         userPrefs.resolveActiveCity(settings)
     }
 
-    val schedule = remember(selectedCity, settings.calculationMethodId, settings.asrMadhabId) {
-        PrayerTimeCalculator.calculateTimes(
-            city = selectedCity,
-            method = PrayerCalculationMethod.fromId(settings.calculationMethodId),
-            asrMadhab = AsrMadhab.fromId(settings.asrMadhabId)
-        )
-    }
-
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -123,9 +116,21 @@ fun HomeScreen(
             kotlinx.coroutines.delay(1000L)
         }
     }
+    val currentDayOfYear = remember(nowMillis / 60_000L) {
+        Calendar.getInstance().apply { timeInMillis = nowMillis }.get(Calendar.DAY_OF_YEAR)
+    }
+    val schedule = remember(selectedCity, settings.calculationMethodId, settings.asrMadhabId, currentDayOfYear) {
+        PrayerTimeCalculator.calculateTimes(
+            city = selectedCity,
+            date = Date(nowMillis),
+            method = PrayerCalculationMethod.fromId(settings.calculationMethodId),
+            asrMadhab = AsrMadhab.fromId(settings.asrMadhabId)
+        )
+    }
     val liveCountdown = remember(schedule, nowMillis) {
         PrayerTimeCalculator.calculateLiveCountdown(schedule, nowMillis)
     }
+    var showKhatmahCompletedDialog by remember { mutableStateOf(false) }
 
     val remoteDawahCards by SadafRemoteConfigStore.remoteDawahCards.collectAsState()
     val dayOfYearIndex = remember { (Calendar.getInstance().get(Calendar.DAY_OF_YEAR) - 1).coerceAtLeast(0) }
@@ -227,7 +232,7 @@ fun HomeScreen(
                             ).show()
                         },
                         modifier = Modifier
-                            .size(44.dp)
+                            .size(48.dp)
                             .clip(CircleShape)
                             .background(IslamicGoldLight)
                             .testTag("home_theme_toggle_btn")
@@ -245,7 +250,7 @@ fun HomeScreen(
                     IconButton(
                         onClick = { onNavigateDestination(MainDestination.SETTINGS) },
                         modifier = Modifier
-                            .size(44.dp)
+                            .size(48.dp)
                             .clip(CircleShape)
                             .background(IslamicGreenLight)
                             .testTag("home_settings_btn")
@@ -885,7 +890,7 @@ fun HomeScreen(
                         onClick = { onOpenPage(currentPage) },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(44.dp),
+                            .height(48.dp),
                         shape = RoundedCornerShape(12.dp),
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = IslamicGreenPrimary)
@@ -893,7 +898,7 @@ fun HomeScreen(
                         Icon(Icons.Filled.AutoStories, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "متابعة القراءة (صفحة $currentPage)",
+                            text = if (currentPage >= 604) "مراجعة صفحة الختم (604)" else "متابعة القراءة (صفحة $currentPage)",
                             fontWeight = FontWeight.Bold,
                             fontSize = 13.sp,
                             maxLines = 1,
@@ -910,7 +915,7 @@ fun HomeScreen(
                             onClick = onOpenKhatmahPlanner,
                             modifier = Modifier
                                 .weight(1f)
-                                .height(42.dp),
+                                .height(48.dp),
                             shape = RoundedCornerShape(12.dp),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
                         ) {
@@ -927,26 +932,82 @@ fun HomeScreen(
 
                         OutlinedButton(
                             onClick = {
-                                userPrefs.recordPageRead()
-                                val next = (currentPage + 1).coerceAtMost(604)
-                                userPrefs.savePageBookmark(next)
+                                if (currentPage >= 604) {
+                                    showKhatmahCompletedDialog = true
+                                } else {
+                                    userPrefs.recordPageRead()
+                                    val next = (currentPage + 1).coerceAtMost(604)
+                                    userPrefs.savePageBookmark(next)
+                                    if (next >= 604) {
+                                        showKhatmahCompletedDialog = true
+                                    }
+                                }
                             },
                             modifier = Modifier
                                 .weight(1f)
-                                .height(42.dp),
+                                .height(48.dp),
                             shape = RoundedCornerShape(12.dp),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
                         ) {
-                            Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(
+                                imageVector = if (currentPage >= 604) Icons.Filled.EmojiEvents else Icons.Filled.Add,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                                tint = if (currentPage >= 604) IslamicGoldPrimary else MaterialTheme.colorScheme.primary
+                            )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "تسجيل صفحة",
+                                text = if (currentPage >= 604) "ختمة جديدة" else "تسجيل صفحة",
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
                                 softWrap = false
                             )
                         }
+                    }
+
+                    if (showKhatmahCompletedDialog) {
+                        AlertDialog(
+                            onDismissRequest = { showKhatmahCompletedDialog = false },
+                            icon = {
+                                Icon(
+                                    Icons.Filled.EmojiEvents,
+                                    contentDescription = null,
+                                    tint = IslamicGoldPrimary,
+                                    modifier = Modifier.size(36.dp)
+                                )
+                            },
+                            title = {
+                                Text(
+                                    text = "مبارك! أتممت ختمة القرآن الكريم 🌟",
+                                    fontWeight = FontWeight.Bold,
+                                    textAlign = TextAlign.Center
+                                )
+                            },
+                            text = {
+                                Text(
+                                    text = "تقبّل الله منك تلاوتك وجعل القرآن ربيع قلبك ونور صدرك. هل ترغب في بدء ختمة مباركة جديدة من الصفحة الأولى الآن؟",
+                                    lineHeight = 22.sp
+                                )
+                            },
+                            confirmButton = {
+                                Button(
+                                    onClick = {
+                                        userPrefs.resetKhatmahProgress()
+                                        showKhatmahCompletedDialog = false
+                                        Toast.makeText(context, "بدأت ختمة جديدة مباركة من سورة الفاتحة 📖", Toast.LENGTH_SHORT).show()
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = IslamicGreenPrimary)
+                                ) {
+                                    Text("بدء ختمة جديدة", fontWeight = FontWeight.Bold)
+                                }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = { showKhatmahCompletedDialog = false }) {
+                                    Text("لاحقاً")
+                                }
+                            }
+                        )
                     }
                 }
             }
@@ -1195,7 +1256,7 @@ fun HomeScreen(
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { onNavigateDestination(MainDestination.LIBRARY) }
+                    .clickable(onClick = onOpenNamesOfAllah)
                     .testTag("home_name_of_allah"),
                 shape = RoundedCornerShape(20.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
@@ -1248,8 +1309,9 @@ fun HomeScreen(
 
                     Spacer(modifier = Modifier.width(12.dp))
                     FilledTonalButton(
-                        onClick = { onNavigateDestination(MainDestination.LIBRARY) },
-                        shape = RoundedCornerShape(10.dp)
+                        onClick = onOpenNamesOfAllah,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.heightIn(min = 48.dp)
                     ) {
                         Text("الـ 99 اسماً", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }

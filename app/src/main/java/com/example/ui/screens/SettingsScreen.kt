@@ -678,9 +678,9 @@ fun SettingsScreen(
                         HorizontalDivider()
                         Spacer(modifier = Modifier.height(14.dp))
 
-                        // Pre-Prayer 10-Minute Reminder
+                        // Pre-Prayer Early Reminder (reflects dynamic user lead minutes)
                         SettingToggleRow(
-                            title = "تنبيه قبل الصلاة بـ 10 دقائق",
+                            title = "تنبيه قبل الصلاة بـ ${settings.prePrayerLeadMinutes} دقائق",
                             subtitle = "تذكير بالاستعداد والوضوء والذهاب للمسجد",
                             checked = settings.prePrayerReminder,
                             onCheckedChange = { userPrefs.setPrePrayerReminder(it) }
@@ -720,7 +720,7 @@ fun SettingsScreen(
                     Column(modifier = Modifier.padding(16.dp)) {
                         SettingToggleRow(
                             title = "تذكير أذكار الصباح",
-                            subtitle = "حصنك اليومي عند الشروق (06:30 ص)",
+                            subtitle = "حصنك اليومي عند الشروق (${formatArabicReminderTime(settings.morningReminderTime)})",
                             checked = settings.morningAdhkarReminder,
                             onCheckedChange = { userPrefs.setMorningReminder(it) }
                         )
@@ -731,7 +731,7 @@ fun SettingsScreen(
 
                         SettingToggleRow(
                             title = "تذكير أذكار المساء",
-                            subtitle = "أمان وسكينة قبل الغروب (05:30 م)",
+                            subtitle = "أمان وسكينة قبل الغروب (${formatArabicReminderTime(settings.eveningReminderTime)})",
                             checked = settings.eveningAdhkarReminder,
                             onCheckedChange = { userPrefs.setEveningReminder(it) }
                         )
@@ -1912,3 +1912,17 @@ fun AccentColorChip(
         }
     }
 }
+
+private fun formatArabicReminderTime(time24: String): String {
+    val parts = time24.trim().split(":")
+    val hour = parts.getOrNull(0)?.toIntOrNull()?.takeIf { it in 0..23 } ?: 6
+    val minute = parts.getOrNull(1)?.toIntOrNull()?.takeIf { it in 0..59 } ?: 30
+    val period = if (hour < 12) "ص" else "م"
+    val hour12 = when {
+        hour == 0 -> 12
+        hour > 12 -> hour - 12
+        else -> hour
+    }
+    return String.format(java.util.Locale.US, "%02d:%02d %s", hour12, minute, period)
+}
+

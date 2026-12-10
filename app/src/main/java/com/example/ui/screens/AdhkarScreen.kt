@@ -90,6 +90,19 @@ fun AdhkarScreen(
             countsMap[dhikr.id] = newRemaining
             userPrefs?.setTodayAdhkarRemaining(dhikr.id, newRemaining)
 
+            // Auto-check Daily Wird when all Morning or Evening Adhkar are completed
+            if (newRemaining == 0 && userPrefs != null) {
+                if (dhikr.category == AdhkarCategory.MORNING) {
+                    val morningAllDone = AdhkarData.getByCategory(AdhkarCategory.MORNING)
+                        .all { (countsMap[it.id] ?: it.count) == 0 }
+                    if (morningAllDone) userPrefs.markDailyWirdItemCompleted("morning_adhkar")
+                } else if (dhikr.category == AdhkarCategory.EVENING) {
+                    val eveningAllDone = AdhkarData.getByCategory(AdhkarCategory.EVENING)
+                        .all { (countsMap[it.id] ?: it.count) == 0 }
+                    if (eveningAllDone) userPrefs.markDailyWirdItemCompleted("evening_adhkar")
+                }
+            }
+
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 val duration = if (newRemaining == 0) 80L else 25L
                 vibrator?.vibrate(VibrationEffect.createOneShot(duration, VibrationEffect.DEFAULT_AMPLITUDE))
@@ -135,16 +148,19 @@ fun AdhkarScreen(
                     )
                 },
                 actions = {
-                    IconButton(
-                        onClick = {
-                            // Reset current category counts
-                            currentDhikrs.forEach { dhikr -> countsMap[dhikr.id] = dhikr.count }
-                            userPrefs?.resetTodayAdhkarCounts(currentDhikrs.map { it.id })
-                            Toast.makeText(context, "تمت إعادة ضبط العدادات", Toast.LENGTH_SHORT).show()
-                        },
-                        modifier = Modifier.testTag("reset_adhkar_button")
-                    ) {
-                        Icon(Icons.Filled.RestartAlt, contentDescription = "إعادة ضبط الأذكار")
+                    if (!isSearching) {
+                        IconButton(
+                            onClick = {
+                                // Reset ONLY current category counts (never across other categories during search)
+                                val categoryDhikrs = AdhkarData.getByCategory(selectedCategory)
+                                categoryDhikrs.forEach { dhikr -> countsMap[dhikr.id] = dhikr.count }
+                                userPrefs?.resetTodayAdhkarCounts(categoryDhikrs.map { it.id })
+                                Toast.makeText(context, "تمت إعادة ضبط عدادات ${selectedCategory.title}", Toast.LENGTH_SHORT).show()
+                            },
+                            modifier = Modifier.testTag("reset_adhkar_button")
+                        ) {
+                            Icon(Icons.Filled.RestartAlt, contentDescription = "إعادة ضبط أذكار القسم الحالي")
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -253,7 +269,7 @@ fun AdhkarScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "التقدم في ${selectedCategory.title}",
+                                text = if (isSearching) "التقدم في نتائج البحث" else "التقدم في ${selectedCategory.title}",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 14.sp
                             )
@@ -434,7 +450,7 @@ fun AdhkarScreen(
                             onClick = { onDhikrTap(dhikr) },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(46.dp)
+                                .height(48.dp)
                                 .testTag("dhikr_counter_button_${dhikr.id}"),
                             shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.buttonColors(

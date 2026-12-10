@@ -13,6 +13,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,11 +49,11 @@ fun KhatmahPlannerScreen(
     LaunchedEffect(settings.khatmahDays) {
         selectedDays = settings.khatmahDays
     }
-    var strategyMode by remember { mutableStateOf("prayers") } // "prayers" or "single"
+    var strategyMode by rememberSaveable { mutableStateOf("prayers") } // "prayers" or "single"
     var showResetDialog by remember { mutableStateOf(false) }
 
-    // Completed prayers today in this session
-    val prayersChecked = remember { mutableStateMapOf<String, Boolean>() }
+    // Persisted completed prayers today across navigation & restarts
+    val prayersChecked = settings.khatmahDailyPrayersDone
 
     val currentPage = settings.bookmark?.pageNumber ?: 1
     val pagesReadTotal = maxOf(settings.khatmahPagesRead, currentPage)
@@ -417,14 +418,13 @@ fun KhatmahPlannerScreen(
                     ) {
                         Column(modifier = Modifier.padding(14.dp)) {
                             prayerNames.forEach { (name, label) ->
-                                val isChecked = prayersChecked[name] == true
+                                val isChecked = name in prayersChecked
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clickable {
-                                            val newVal = !isChecked
-                                            prayersChecked[name] = newVal
-                                            if (newVal) {
+                                            val nowChecked = userPrefs.toggleKhatmahPrayerDone(name)
+                                            if (nowChecked) {
                                                 userPrefs.recordPagesRead(perPrayerPages)
                                             }
                                         }
@@ -439,8 +439,10 @@ fun KhatmahPlannerScreen(
                                         Checkbox(
                                             checked = isChecked,
                                             onCheckedChange = { checked ->
-                                                prayersChecked[name] = checked
-                                                if (checked) userPrefs.recordPagesRead(perPrayerPages)
+                                                if (checked != isChecked) {
+                                                    val nowChecked = userPrefs.toggleKhatmahPrayerDone(name)
+                                                    if (nowChecked) userPrefs.recordPagesRead(perPrayerPages)
+                                                }
                                             },
                                             colors = CheckboxDefaults.colors(checkedColor = IslamicGreenPrimary)
                                         )
@@ -519,7 +521,6 @@ fun KhatmahPlannerScreen(
                 Button(
                     onClick = {
                         userPrefs.resetKhatmahProgress()
-                        prayersChecked.clear()
                         showResetDialog = false
                         Toast.makeText(context, "تمت إعادة ضبط الختمة بنجاح، تقبل الله منا ومنكم", Toast.LENGTH_SHORT).show()
                     },

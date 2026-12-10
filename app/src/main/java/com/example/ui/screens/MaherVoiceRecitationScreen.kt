@@ -39,13 +39,19 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import android.speech.SpeechRecognizer
+import androidx.compose.foundation.border
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.QuranData
+import com.example.service.MaherAiRecitationUiState
+import com.example.service.MaherAiRecitationViewModel
 import com.example.service.QuranAudioController
 import com.example.service.QuranRecitationMatcher
 import com.example.service.QuranVoiceRecitationController
 import com.example.service.RecitationMistakeRecord
 import com.example.service.RecitationMistakeType
 import com.example.service.RecitationWordSlot
+import com.example.service.TajweedAudioRecorder
 import com.example.service.UserPreferencesRepository
 import com.example.service.WordRecitationStatus
 import com.example.ui.theme.AmiriFontFamily
@@ -78,24 +84,22 @@ fun MaherVoiceRecitationScreen(
         else -> isSystemInDarkTheme()
     }
 
-    BackHandler(onBack = onBack)
-
-    // Ensure full 604-page Mushaf JSON is loaded
-    var quranLoadedTick by remember { mutableIntStateOf(0) }
+    // Observe full 604-page Mushaf JSON loading reactively without wiping active recitation progress
+    val isFullQuranLoaded by QuranData.fullQuranLoaded.collectAsState()
     LaunchedEffect(Unit) {
         QuranData.ensureFullQuranLoaded(context.applicationContext)
-        quranLoadedTick++
     }
 
     var currentPage by remember(initialPage) { mutableIntStateOf(initialPage.coerceIn(1, 604)) }
-    val pageData = remember(currentPage, quranLoadedTick) { QuranData.getPageData(currentPage) }
+    val pageData = remember(currentPage, isFullQuranLoaded) { QuranData.getPageData(currentPage) }
 
-    var wordSlots by remember(currentPage, quranLoadedTick) {
+    var wordSlots by remember(currentPage) {
         mutableStateOf(QuranRecitationMatcher.buildWordSlotsForPage(pageData))
     }
-    var cursorIndex by remember(currentPage, quranLoadedTick) { mutableIntStateOf(0) }
-    var lastMatchedIndex by remember(currentPage, quranLoadedTick) { mutableStateOf<Int?>(null) }
+    var cursorIndex by remember(currentPage) { mutableIntStateOf(0) }
+    var lastMatchedIndex by remember(currentPage) { mutableStateOf<Int?>(null) }
     var lastMistakeFlashMillis by remember { mutableLongStateOf(0L) }
+    var isMistakeFlashing by remember { mutableStateOf(false) }
     var mistakes by remember(currentPage) { mutableStateOf<List<RecitationMistakeRecord>>(emptyList()) }
     var revealAllTemporarily by remember(currentPage) { mutableStateOf(false) }
     var elapsedSeconds by remember(currentPage) { mutableIntStateOf(0) }
@@ -104,61 +108,183 @@ fun MaherVoiceRecitationScreen(
     var showDeepTajweedSheet by remember { mutableStateOf(false) }
     var selectedMistakeForQuickCard by remember { mutableStateOf<RecitationMistakeRecord?>(null) }
 
-    // Keep latest mutable state references accessible cleanly from SpeechRecognizer callbacks
+    // Populate slots once full Quran finishes loading ONLY if the page was empty/unstarted
+    LaunchedEffect(isFullQuranLoaded, currentPage) {
+        val freshSlots = QuranRecitationMatcher.buildWordSlotsForPage(pageData)
+        val hasProgress = wordSlots.any { it.status != WordRecitationStatus.HIDDEN }
+        if (wordSlots.isEmpty() || (!hasProgress && freshSlots.size != wordSlots.size)) {
+            wordSlots = freshSlots
+            cursorIndex = 0
+            lastMatchedIndex = null
+        }
+    }
+
+    // Clear mistake flash red dot automatically after 1.8 seconds
+    LaunchedEffect(lastMistakeFlashMillis) {
+        if (lastMistakeFlashMillis > 0L) {
+            isMistakeFlashing = true
+            delay(1800L)
+            isMistakeFlashing = false
+        }
+    }
+
+    // Dual Voice Recitation Engine: Live SpeechRecognizer + Gemini AI Smart Audio Mode (automatic fallback!)
+    val aiRecitationViewModel: MaherAiRecitationViewModel = viewModel()
+    val aiUiState by aiRecitationViewModel.uiState.collectAsState()
+    val hasOnDeviceStt = remember(context) {
+        runCatching { SpeechRecognizer.isRecognitionAvailable(context) }.getOrDefault(false)
+    }
+    // Automatically default to AI Smart Mode if on-device SpeechRecognizer is unavailable
+    var useAiSmartMode by remember { mutableStateOf(!hasOnDeviceStt) }
+    var aiStatusNote by remember(currentPage) { mutableStateOf<String?>(null) }
+
+    // Keep latest mutable state references accessible cleanly from SpeechRecognizer & AI callbacks
     val latestSlots by rememberUpdatedState(wordSlots)
     val latestCursor by rememberUpdatedState(cursorIndex)
     val latestMistakes by rememberUpdatedState(mistakes)
+    val latestPageData by rememberUpdatedState(pageData)
 
-    val voiceController = remember(context) {
-        QuranVoiceRecitationController(
-            context = context,
-            onTranscript = { transcript, isFinal ->
-                val existingIdx = latestMistakes.map { it.globalWordIndex }.toSet()
-                val outcome = QuranRecitationMatcher.alignSpokenTranscript(
-                    slots = latestSlots,
-                    cursorIndex = latestCursor,
-                    spokenTranscript = transcript,
-                    isFinalResult = isFinal,
-                    existingMistakeWordIndices = existingIdx
-                )
-                if (outcome.updatedSlots != latestSlots || outcome.newCursorIndex != latestCursor) {
-                    wordSlots = outcome.updatedSlots
-                    cursorIndex = outcome.newCursorIndex
-                }
-                if (outcome.lastMatchedIndex != null) {
-                    lastMatchedIndex = outcome.lastMatchedIndex
-                }
-                if (outcome.newMistakes.isNotEmpty()) {
-                    mistakes = outcome.newMistakes + latestMistakes
-                    lastMistakeFlashMillis = System.currentTimeMillis()
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    // Persist caught mistakes into user's Hifz Mistake Marks automatically
-                    outcome.newMistakes.forEach { m ->
-                        val severity = if (m.mistakeType == RecitationMistakeType.WRONG_WORD) "red" else "amber"
-                        userPrefs.setHifzWordMistake(m.surahId, m.ayahNumber, m.wordIndexInAyah, severity)
+    fun applySpokenHypotheses(hypotheses: List<String>, isFinal: Boolean): Boolean {
+        val existingIdx = latestMistakes.map { it.globalWordIndex }.toSet()
+        val outcome = QuranRecitationMatcher.alignBestHypothesis(
+            slots = latestSlots,
+            cursorIndex = latestCursor,
+            hypotheses = hypotheses,
+            isFinalResult = isFinal,
+            existingMistakeWordIndices = existingIdx
+        )
+        if (outcome.updatedSlots != latestSlots || outcome.newCursorIndex != latestCursor) {
+            wordSlots = outcome.updatedSlots
+            cursorIndex = outcome.newCursorIndex
+        }
+        if (outcome.lastMatchedIndex != null) {
+            lastMatchedIndex = outcome.lastMatchedIndex
+        }
+        if (outcome.newMistakes.isNotEmpty()) {
+            mistakes = outcome.newMistakes + latestMistakes
+            lastMistakeFlashMillis = System.currentTimeMillis()
+            selectedMistakeForQuickCard = outcome.newMistakes.first()
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            // Persist caught mistakes into user's Hifz Mistake Marks automatically
+            outcome.newMistakes.forEach { m ->
+                val severity = if (m.mistakeType == RecitationMistakeType.WRONG_WORD) "red" else "amber"
+                userPrefs.setHifzWordMistake(m.surahId, m.ayahNumber, m.wordIndexInAyah, severity)
+            }
+        }
+        return outcome.matchedAnyWord || outcome.consumedSpokenPrefix || outcome.newMistakes.isNotEmpty()
+    }
+
+    fun submitRecordedAudioToAi(audioBytes: ByteArray) {
+        val slots = latestSlots
+        val startIdx = latestCursor.coerceIn(0, slots.size)
+        val upcomingWindow = slots.drop(startIdx).take(45).joinToString(" ") { it.displayText }
+        val surahName = latestPageData.surahs.firstOrNull()?.surah?.nameArabic ?: "القرآن الكريم"
+        aiStatusNote = "جاري تحليل تلاوتك وإظهار الكلمات وتصحيح الأخطاء..."
+        aiRecitationViewModel.transcribeRecitationSegment(
+            audioBytes = audioBytes,
+            expectedUpcomingText = upcomingWindow.ifBlank { slots.joinToString(" ") { it.displayText } },
+            surahName = surahName,
+            onTranscribed = { result ->
+                if (!result.heardSpeech || result.literalTranscript.isBlank()) {
+                    aiStatusNote = "لم يُسمع صوت تلاوة واضح في التسجيل — قرّب الميكروفون واقرأ بوضوح ثم اضغط إيقاف."
+                } else {
+                    val matched = applySpokenHypotheses(listOf(result.literalTranscript), isFinal = true)
+                    aiStatusNote = when {
+                        result.summaryNote.isNotBlank() -> "${result.summaryNote} • سُمِع: ${result.literalTranscript.take(60)}"
+                        matched -> "تم كشف كلماتك تلقائياً: ${result.literalTranscript.take(60)}"
+                        else -> "تم سماع: «${result.literalTranscript.take(60)}»"
                     }
                 }
             }
         )
     }
+
+    val voiceController = remember(context) {
+        QuranVoiceRecitationController(
+            context = context,
+            onTranscriptHypotheses = { hypotheses, isFinal ->
+                applySpokenHypotheses(hypotheses, isFinal)
+            }
+        )
+    }
     val voiceState by voiceController.state.collectAsState()
 
-    DisposableEffect(voiceController) {
-        onDispose { voiceController.release() }
+    val aiAudioRecorder = remember(context) {
+        TajweedAudioRecorder(
+            context = context,
+            onMaxDurationReached = { bytes ->
+                submitRecordedAudioToAi(bytes)
+            }
+        )
+    }
+    val aiRecorderState by aiAudioRecorder.state.collectAsState()
+
+    val isCurrentlyActiveListening = if (useAiSmartMode) aiRecorderState.isRecording else voiceState.isListening
+    val liveMicAmplitude = if (useAiSmartMode) aiRecorderState.amplitude else voiceState.rmsDb
+
+    // Auto-switch seamlessly to AI Smart Mode if on-device SpeechRecognizer reports permanently unavailable
+    LaunchedEffect(voiceState.isSpeechAvailable) {
+        if (!voiceState.isSpeechAvailable && !useAiSmartMode) {
+            voiceController.stopListening()
+            useAiSmartMode = true
+            aiStatusNote = "تم التفعيل التلقائي للتسميع الذكي الدقيق (AI) — اضغط الميكروفون واقرأ ثم اضغط إيقاف"
+        }
     }
 
-    // Pause speech recognition when user switches pages
+    BackHandler {
+        when {
+            showMistakesSheet -> showMistakesSheet = false
+            showSurahPagePicker -> showSurahPagePicker = false
+            showDeepTajweedSheet -> showDeepTajweedSheet = false
+            selectedMistakeForQuickCard != null -> selectedMistakeForQuickCard = null
+            else -> {
+                voiceController.stopListening()
+                aiAudioRecorder.clearClip()
+                aiRecitationViewModel.cancelActiveAnalysis()
+                onBack()
+            }
+        }
+    }
+
+    DisposableEffect(voiceController, aiAudioRecorder) {
+        onDispose {
+            voiceController.release()
+            aiAudioRecorder.release()
+            aiRecitationViewModel.cancelActiveAnalysis()
+        }
+    }
+
+    // Stop active listening/recording cleanly when user switches pages
     LaunchedEffect(currentPage) {
         if (voiceState.isListening) {
             voiceController.stopListening()
         }
+        if (aiRecorderState.isRecording) {
+            aiAudioRecorder.clearClip()
+        }
+        aiRecitationViewModel.cancelActiveAnalysis()
+        aiStatusNote = null
     }
 
-    // Live recitation session timer
-    LaunchedEffect(voiceState.isListening, currentPage) {
-        while (voiceState.isListening) {
+    // Live recitation session timer (runs in both Live & AI Smart modes)
+    LaunchedEffect(isCurrentlyActiveListening, currentPage) {
+        while (isCurrentlyActiveListening) {
             delay(1000L)
             elapsedSeconds += 1
+        }
+    }
+
+    fun startActiveVoiceMode() {
+        aiRecitationViewModel.clearError()
+        if (useAiSmartMode) {
+            voiceController.stopListening()
+            val started = aiAudioRecorder.startRecording()
+            if (started) {
+                aiStatusNote = "جاري التسجيل... اقرأ آية أو أكثر ثم اضغط إيقاف لإظهار الكلمات وتصحيح الأخطاء"
+            }
+        } else {
+            aiAudioRecorder.clearClip()
+            voiceController.startListening()
         }
     }
 
@@ -167,7 +293,7 @@ fun MaherVoiceRecitationScreen(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) {
-            voiceController.startListening()
+            startActiveVoiceMode()
         } else {
             Toast.makeText(
                 context,
@@ -178,18 +304,43 @@ fun MaherVoiceRecitationScreen(
     }
 
     fun toggleListeningWithPermission() {
-        if (voiceState.isListening) {
+        if (useAiSmartMode) {
+            if (aiUiState is MaherAiRecitationUiState.Analyzing) return
+            if (aiRecorderState.isRecording) {
+                val bytes = aiAudioRecorder.stopRecordingAndGetAudioBytes()
+                if (bytes != null) {
+                    submitRecordedAudioToAi(bytes)
+                } else {
+                    aiStatusNote = "التسجيل قصير جداً — اضغط الميكروفون واقرأ بصوت واضح لمدة ثانيتين على الأقل."
+                }
+                return
+            }
+        } else if (voiceState.isListening) {
             voiceController.stopListening()
             return
         }
+
         val hasMic = ContextCompat.checkSelfPermission(
             context,
             Manifest.permission.RECORD_AUDIO
         ) == PackageManager.PERMISSION_GRANTED
         if (hasMic) {
-            voiceController.startListening()
+            startActiveVoiceMode()
         } else {
             micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
+    fun switchRecitationMode(toAiMode: Boolean) {
+        if (useAiSmartMode == toAiMode) return
+        voiceController.stopListening()
+        aiAudioRecorder.clearClip()
+        aiRecitationViewModel.cancelActiveAnalysis()
+        useAiSmartMode = toAiMode
+        aiStatusNote = if (toAiMode) {
+            "التسميع الذكي الدقيق (AI): اضغط الميكروفون واقرأ ثم اضغط إيقاف لتظهر كلماتك وتُلوَّن الأخطاء بالأحمر"
+        } else {
+            null
         }
     }
 
@@ -224,6 +375,8 @@ fun MaherVoiceRecitationScreen(
 
     fun restartCurrentPage() {
         voiceController.stopListening()
+        aiAudioRecorder.clearClip()
+        aiRecitationViewModel.cancelActiveAnalysis()
         wordSlots = QuranRecitationMatcher.buildWordSlotsForPage(pageData)
         cursorIndex = 0
         lastMatchedIndex = null
@@ -231,6 +384,7 @@ fun MaherVoiceRecitationScreen(
         elapsedSeconds = 0
         revealAllTemporarily = false
         selectedMistakeForQuickCard = null
+        aiStatusNote = null
     }
 
     // Derived progress metrics
@@ -272,6 +426,8 @@ fun MaherVoiceRecitationScreen(
                         IconButton(
                             onClick = {
                                 voiceController.stopListening()
+                                aiAudioRecorder.clearClip()
+                                aiRecitationViewModel.cancelActiveAnalysis()
                                 onBack()
                             },
                             modifier = Modifier
@@ -361,6 +517,8 @@ fun MaherVoiceRecitationScreen(
                         IconButton(
                             onClick = {
                                 voiceController.stopListening()
+                                aiAudioRecorder.clearClip()
+                                aiRecitationViewModel.cancelActiveAnalysis()
                                 showDeepTajweedSheet = true
                             },
                             modifier = Modifier
@@ -374,7 +532,7 @@ fun MaherVoiceRecitationScreen(
                                 modifier = Modifier.size(19.dp)
                             )
                         }
-                        if (voiceState.isListening) {
+                        if (isCurrentlyActiveListening) {
                             Spacer(modifier = Modifier.width(4.dp))
                             Box(
                                 modifier = Modifier
@@ -395,8 +553,62 @@ fun MaherVoiceRecitationScreen(
                     .background(paperBg)
                     .navigationBarsPadding()
             ) {
-                // Subtle whisper strip & Mistake/Hint feedback right above the dock
-                AnimatedVisibility(visible = voiceState.isListening || !voiceState.statusMessage.isNullOrBlank()) {
+                // Live status / AI analysis strip + One-tap fallback banner if Live STT stalls
+                val showStallSwitchBanner = !useAiSmartMode && (
+                    voiceState.speechEngineStalled ||
+                        (voiceState.isListening && elapsedSeconds >= 7 && recitedCount == 0 && voiceState.partialTranscript.isBlank())
+                    )
+                AnimatedVisibility(visible = showStallSwitchBanner) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (isDark) Color(0xFF132E22) else IslamicGreenLight,
+                        border = BorderStroke(1.dp, IslamicGreenPrimary.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 4.dp)
+                            .clickable { switchRecitationMode(toAiMode = true) }
+                            .testTag("maher_switch_to_ai_banner")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.AutoAwesome,
+                                contentDescription = null,
+                                tint = IslamicGreenPrimary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "محرك الصوت المباشر بطيء هنا؟ اضغط للتحويل للتسميع الذكي الدقيق (AI)",
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = IslamicGreenPrimary,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Icon(
+                                imageVector = Icons.Filled.ChevronLeft,
+                                contentDescription = null,
+                                tint = IslamicGreenPrimary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+
+                val activeStatusBannerText = when {
+                    aiUiState is MaherAiRecitationUiState.Analyzing ->
+                        "جاري تحليل صوتك بالذكاء الاصطناعي وإظهار الكلمات..."
+                    aiUiState is MaherAiRecitationUiState.Error ->
+                        (aiUiState as MaherAiRecitationUiState.Error).message
+                    useAiSmartMode ->
+                        aiRecorderState.errorMessage ?: aiStatusNote
+                    else ->
+                        voiceState.partialTranscript.ifBlank { voiceState.statusMessage }
+                }
+
+                AnimatedVisibility(visible = isCurrentlyActiveListening || !activeStatusBannerText.isNullOrBlank()) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -404,13 +616,19 @@ fun MaherVoiceRecitationScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        if (aiUiState is MaherAiRecitationUiState.Analyzing) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(14.dp),
+                                strokeWidth = 2.dp,
+                                color = IslamicGreenPrimary
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                        }
                         Text(
-                            text = voiceState.partialTranscript.ifBlank {
-                                voiceState.statusMessage ?: "ابدأ التلاوة بصوت واضح..."
-                            },
+                            text = activeStatusBannerText ?: "ابدأ التلاوة بصوت واضح...",
                             fontSize = 12.sp,
-                            color = mutedSlate,
-                            maxLines = 1,
+                            color = if (aiUiState is MaherAiRecitationUiState.Error) Color(0xFFDC2626) else mutedSlate,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
                         )
@@ -449,8 +667,9 @@ fun MaherVoiceRecitationScreen(
                 // Centered subtle pulse dot above mic (exact Maher visual signature)
                 val dotColor by animateColorAsState(
                     targetValue = when {
-                        System.currentTimeMillis() - lastMistakeFlashMillis < 1800L -> Color(0xFFEF4444)
-                        voiceState.isListening -> Color(0xFFF4978E)
+                        isMistakeFlashing -> Color(0xFFEF4444)
+                        aiUiState is MaherAiRecitationUiState.Analyzing -> IslamicGoldPrimary
+                        isCurrentlyActiveListening -> Color(0xFF22C55E)
                         else -> Color.Transparent
                     },
                     label = "maher_pulse_dot"
@@ -524,7 +743,7 @@ fun MaherVoiceRecitationScreen(
 
                     // 3. Prominent Center Mic / Stop Recording Button with Voice-Amplitude Halo
                     val micScale by animateFloatAsState(
-                        targetValue = if (voiceState.isListening) 1f + (voiceState.rmsDb * 0.14f) else 1f,
+                        targetValue = if (isCurrentlyActiveListening) 1f + (liveMicAmplitude * 0.16f) else 1f,
                         animationSpec = spring(stiffness = 380f),
                         label = "mic_halo_scale"
                     )
@@ -538,13 +757,17 @@ fun MaherVoiceRecitationScreen(
                                 .scale(micScale)
                                 .clip(CircleShape)
                                 .background(
-                                    if (voiceState.isListening) primaryDockAccent.copy(alpha = 0.18f)
+                                    if (isCurrentlyActiveListening) Color(0xFFDC2626).copy(alpha = 0.20f)
                                     else IslamicGreenPrimary.copy(alpha = 0.14f)
                                 )
                         )
                         Surface(
                             shape = CircleShape,
-                            color = if (voiceState.isListening) primaryDockAccent else IslamicGreenPrimary,
+                            color = when {
+                                aiUiState is MaherAiRecitationUiState.Analyzing -> IslamicGoldPrimary
+                                isCurrentlyActiveListening -> Color(0xFFDC2626)
+                                else -> IslamicGreenPrimary
+                            },
                             shadowElevation = 4.dp,
                             modifier = Modifier
                                 .size(56.dp)
@@ -553,12 +776,20 @@ fun MaherVoiceRecitationScreen(
                                 .testTag("maher_mic_toggle_btn")
                         ) {
                             Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = if (voiceState.isListening) Icons.Filled.Stop else Icons.Filled.Mic,
-                                    contentDescription = if (voiceState.isListening) "إيقاف التسميع" else "بدء التسميع الصوتي",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(26.dp)
-                                )
+                                if (aiUiState is MaherAiRecitationUiState.Analyzing) {
+                                    CircularProgressIndicator(
+                                        color = Color.White,
+                                        strokeWidth = 2.5.dp,
+                                        modifier = Modifier.size(24.dp)
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = if (isCurrentlyActiveListening) Icons.Filled.Stop else Icons.Filled.Mic,
+                                        contentDescription = if (isCurrentlyActiveListening) "إيقاف التسميع وتحليل القراءة" else "بدء التسميع الصوتي",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(26.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -638,13 +869,80 @@ fun MaherVoiceRecitationScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Quick Correction Toast Card if user tapped a flagged mistake word
+            // Compact Recitation Engine Selector (Live Instant vs AI Smart Accurate) + Color Legend
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                FilterChip(
+                    selected = !useAiSmartMode,
+                    onClick = { switchRecitationMode(toAiMode = false) },
+                    label = {
+                        Text(
+                            text = "تسميع مباشر فوري",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Filled.GraphicEq,
+                            contentDescription = null,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    },
+                    modifier = Modifier.testTag("maher_mode_live_chip")
+                )
+                FilterChip(
+                    selected = useAiSmartMode,
+                    onClick = { switchRecitationMode(toAiMode = true) },
+                    label = {
+                        Text(
+                            text = "تسميع ذكي دقيق (AI)",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Filled.AutoAwesome,
+                            contentDescription = null,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    },
+                    modifier = Modifier.testTag("maher_mode_ai_chip")
+                )
+            }
+
+            // Ultra-compact Color Legend so user instantly distinguishes Correct (Green), Mistake (Red), Hint (Amber)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(Color(0xFF15803D)))
+                    Text("صحيح تلقائي", fontSize = 10.5.sp, color = mutedSlate)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(Color(0xFFDC2626)))
+                    Text("خطأ قراءة", fontSize = 10.5.sp, color = Color(0xFFDC2626), fontWeight = FontWeight.SemiBold)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(Color(0xFFD97706)))
+                    Text("تلميح يدوي", fontSize = 10.5.sp, color = mutedSlate)
+                }
+            }
+
+            // Quick Correction Toast Card when a mistake is detected or tapped
             AnimatedVisibility(visible = selectedMistakeForQuickCard != null) {
                 selectedMistakeForQuickCard?.let { m ->
+                    val isWrongOrSkipped = m.mistakeType != RecitationMistakeType.HESITATION_HINT
                     Surface(
                         shape = RoundedCornerShape(16.dp),
                         color = if (isDark) Color(0xFF2B1D1E) else Color(0xFFFFF1F2),
-                        border = BorderStroke(1.dp, Color(0xFFEF4444).copy(alpha = 0.45f)),
+                        border = BorderStroke(1.2.dp, Color(0xFFEF4444).copy(alpha = 0.55f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -652,7 +950,7 @@ fun MaherVoiceRecitationScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(
                                     text = "${m.mistakeType.labelArabic} • آية ${toArabicDigits(m.ayahNumber)}",
                                     fontSize = 11.5.sp,
@@ -666,13 +964,22 @@ fun MaherVoiceRecitationScreen(
                                     fontWeight = FontWeight.Bold,
                                     color = inkColor
                                 )
+                                if (isWrongOrSkipped && m.heardText.isNotBlank()) {
+                                    Text(
+                                        text = "ما سُمِع منك: «${m.heardText}»",
+                                        fontSize = 11.5.sp,
+                                        color = Color(0xFFB91C1C),
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
                             }
                             FilledTonalButton(
                                 onClick = {
                                     val surah = QuranData.surahs.find { it.id == m.surahId }
                                     if (surah != null) {
                                         voiceController.stopListening()
-                                        QuranAudioController.getInstance().seekToAyah(surah, m.ayahNumber)
+                                        aiAudioRecorder.clearClip()
+                                        QuranAudioController.getInstance().playSingleAyahOnce(surah, m.ayahNumber)
                                     }
                                 },
                                 shape = RoundedCornerShape(10.dp),
@@ -827,9 +1134,13 @@ fun MaherVoiceRecitationScreen(
             }
 
             // Helpful first-time hint before recording starts
-            if (!voiceState.isListening && recitedCount == 0 && !revealAllTemporarily) {
+            if (!isCurrentlyActiveListening && recitedCount == 0 && !revealAllTemporarily) {
                 Text(
-                    text = "اضغط زر الميكروفون بالأسفل وابدأ التلاوة — ستظهر الكلمات تلقائياً مع صوتك ويُنبّهك التطبيق عند أي خطأ، أو انقر أي خط فارغ لكشف كلمته.",
+                    text = if (useAiSmartMode) {
+                        "اضغط زر الميكروفون واقرأ آية أو أكثر، ثم اضغط إيقاف — ستظهر الكلمات الصحيحة تلقائياً بالأخضر وتُلوَّن الأخطاء بالأحمر مع تسجيلها في قائمة الأخطاء."
+                    } else {
+                        "اضغط زر الميكروفون بالأسفل وابدأ التلاوة — ستظهر الكلمات تلقائياً بالأخضر مع صوتك وتُبرَز أي كلمة أخطأت فيها بالأحمر فوراً."
+                    },
                     fontSize = 12.sp,
                     lineHeight = 19.sp,
                     color = mutedSlate,
@@ -851,7 +1162,8 @@ fun MaherVoiceRecitationScreen(
                 val surah = QuranData.surahs.find { it.id == surahId }
                 if (surah != null) {
                     voiceController.stopListening()
-                    QuranAudioController.getInstance().seekToAyah(surah, ayahNum)
+                    aiAudioRecorder.clearClip()
+                    QuranAudioController.getInstance().playSingleAyahOnce(surah, ayahNum)
                     Toast.makeText(
                         context,
                         "جاري تشغيل تلاوة سورة ${surah.nameArabic} آية ${toArabicDigits(ayahNum)}",
@@ -910,17 +1222,34 @@ private fun MaherWordSlotItem(
     val bgColor = when {
         !showWord -> Color.Transparent
         slot.status == WordRecitationStatus.REVEALED_MISTAKE ->
-            if (isDark) Color(0xFF451A1C) else Color(0xFFFEE2E2)
+            if (isDark) Color(0xFF4C1D24) else Color(0xFFFEE2E2)
         slot.status == WordRecitationStatus.PEEKED_HINT ->
             if (isDark) Color(0xFF3A2E14) else Color(0xFFFEF3C7)
-        isLatestMatched ->
-            if (isDark) Color(0xFF123526) else IslamicGreenLight
+        slot.status == WordRecitationStatus.REVEALED_CORRECT && isLatestMatched ->
+            if (isDark) Color(0xFF14452F) else Color(0xFFBBF7D0)
+        slot.status == WordRecitationStatus.REVEALED_CORRECT ->
+            if (isDark) Color(0xFF112C20) else Color(0xFFDCFCE7)
         else -> Color.Transparent
     }
 
+    val borderStroke = when {
+        !showWord -> null
+        slot.status == WordRecitationStatus.REVEALED_MISTAKE ->
+            BorderStroke(1.3.dp, Color(0xFFEF4444))
+        slot.status == WordRecitationStatus.PEEKED_HINT ->
+            BorderStroke(1.dp, Color(0xFFF59E0B).copy(alpha = 0.7f))
+        slot.status == WordRecitationStatus.REVEALED_CORRECT && isLatestMatched ->
+            BorderStroke(1.2.dp, Color(0xFF15803D))
+        else -> null
+    }
+
     val textColor = when {
-        slot.status == WordRecitationStatus.REVEALED_MISTAKE -> Color(0xFFDC2626)
-        slot.status == WordRecitationStatus.PEEKED_HINT -> if (isDark) Color(0xFFFBBF24) else Color(0xFFB45309)
+        slot.status == WordRecitationStatus.REVEALED_MISTAKE ->
+            if (isDark) Color(0xFFFCA5A5) else Color(0xFFDC2626)
+        slot.status == WordRecitationStatus.PEEKED_HINT ->
+            if (isDark) Color(0xFFFBBF24) else Color(0xFFB45309)
+        slot.status == WordRecitationStatus.REVEALED_CORRECT ->
+            if (isDark) Color(0xFF86EFAC) else Color(0xFF14532D)
         else -> inkColor
     }
 
@@ -928,10 +1257,14 @@ private fun MaherWordSlotItem(
         modifier = Modifier
             .heightIn(min = 38.dp)
             .widthIn(min = estimatedWidthDp)
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(9.dp))
             .background(bgColor)
+            .then(
+                if (borderStroke != null) Modifier.border(borderStroke, RoundedCornerShape(9.dp))
+                else Modifier
+            )
             .clickable(onClick = onTap)
-            .padding(horizontal = 4.dp, vertical = 2.dp),
+            .padding(horizontal = 6.dp, vertical = 2.dp),
         contentAlignment = Alignment.BottomCenter
     ) {
         if (showWord) {
@@ -940,6 +1273,7 @@ private fun MaherWordSlotItem(
                     text = slot.displayText,
                     fontFamily = AmiriFontFamily,
                     fontSize = 23.sp,
+                    fontWeight = if (slot.status == WordRecitationStatus.REVEALED_MISTAKE) FontWeight.Bold else FontWeight.Normal,
                     color = textColor,
                     maxLines = 1
                 )
@@ -949,7 +1283,7 @@ private fun MaherWordSlotItem(
                     Box(
                         modifier = Modifier
                             .width(estimatedWidthDp - 8.dp)
-                            .height(2.dp)
+                            .height(2.5.dp)
                             .background(
                                 if (slot.status == WordRecitationStatus.REVEALED_MISTAKE) Color(0xFFEF4444)
                                 else Color(0xFFF59E0B),

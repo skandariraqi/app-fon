@@ -34,9 +34,10 @@ data class TajweedRecorderState(
 )
 
 /**
- * Records the user's Quran recitation to a compact 16 kHz mono AAC/M4A file
+ * Records the user's Quran recitation to a compact 16 kHz mono AAC ADTS file (`audio/aac`)
  * for Gemini multimodal Tajweed evaluation and self-comparison playback.
- * Automatically stops and invokes [onMaxDurationReached] if the 45-second cap is reached.
+ * Uses `AAC_ADTS` instead of `MPEG_4` so short clips always produce valid, Gemini-supported
+ * `audio/aac` frames without MP4 container `moov` atom corruption.
  */
 class TajweedAudioRecorder(
     context: Context,
@@ -63,7 +64,7 @@ class TajweedAudioRecorder(
         stopRecordingInternal(discard = true)
 
         return try {
-            val outFile = File(appContext.cacheDir, "tajweed_coach_attempt.m4a")
+            val outFile = File(appContext.cacheDir, "tajweed_coach_attempt.aac")
             if (outFile.exists()) outFile.delete()
             currentOutputFile = outFile
 
@@ -75,7 +76,7 @@ class TajweedAudioRecorder(
             }
             mr.apply {
                 setAudioSource(MediaRecorder.AudioSource.MIC)
-                setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+                setOutputFormat(MediaRecorder.OutputFormat.AAC_ADTS)
                 setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
                 setAudioSamplingRate(16_000)
                 setAudioEncodingBitRate(64_000)
@@ -133,7 +134,7 @@ class TajweedAudioRecorder(
     }
 
     /**
-     * Stops recording and returns the captured audio bytes (audio/mp4) or null if too short/failed.
+     * Stops recording and returns the captured audio bytes (`audio/aac`) or null if too short/failed.
      */
     fun stopRecordingAndGetAudioBytes(): ByteArray? {
         meterJob?.cancel()
@@ -152,7 +153,7 @@ class TajweedAudioRecorder(
             recorder = null
         }
 
-        val bytes = if (outFile != null && outFile.exists() && outFile.length() > 1024L) {
+        val bytes = if (outFile != null && outFile.exists() && outFile.length() > 1536L) {
             runCatching { outFile.readBytes() }.getOrNull()
         } else {
             null
@@ -188,7 +189,7 @@ class TajweedAudioRecorder(
             return
         }
         val file = currentOutputFile
-        if (file == null || !file.exists() || file.length() <= 1024L) return
+        if (file == null || !file.exists() || file.length() <= 1536L) return
 
         TajweedAudioPlayer.getInstance().stop()
         QuranAudioController.getInstance().stop()

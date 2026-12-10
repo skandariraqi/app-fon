@@ -662,14 +662,22 @@ fun QuranAudioTab(
                         }
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "سورة ${activeSurah.nameArabic}",
+                            text = if (audioState.isAyahByAyahMode && audioState.activeAyahNumber > 0) {
+                                "سورة ${activeSurah.nameArabic} • الآية ${audioState.activeAyahNumber}"
+                            } else {
+                                "سورة ${activeSurah.nameArabic}"
+                            },
                             fontSize = 22.sp,
                             fontWeight = FontWeight.Bold,
                             fontFamily = AmiriFontFamily,
                             color = Color.White
                         )
                         Text(
-                            text = "${audioState.currentReciter.name} (${activeSurah.revelationType})",
+                            text = if (audioState.isAyahByAyahMode && audioState.activeAyahNumber > 0) {
+                                "${audioState.currentReciter.name} • تلاوة آية من المصحف"
+                            } else {
+                                "${audioState.currentReciter.name} (${activeSurah.revelationType})"
+                            },
                             fontSize = 13.sp,
                             color = Color(0xFFD1FAE5)
                         )
@@ -876,7 +884,7 @@ fun QuranAudioTab(
         AlertDialog(
             onDismissRequest = { showRecitersDialog = false },
             title = {
-                Text("اختر قارئ القرآن الكريم (80 قارئاً)", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                Text("اختر قارئ القرآن الكريم (${QuranData.reciters.size} قارئاً)", fontWeight = FontWeight.Bold, fontSize = 17.sp)
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

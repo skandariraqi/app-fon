@@ -1012,6 +1012,155 @@ class ExampleUnitTest {
     val distinctCorrectIndices = allQuestions.map { it.correctIndex }.toSet()
     assertTrue("Nawawi quiz answers must vary across option indices", distinctCorrectIndices.size >= 3)
   }
+
+  @Test
+  fun testMaherRecitationIstiadhahBasmalahDaggerAlifAndHypotheses() {
+    val baqarah = com.example.data.QuranData.surahs.first { it.id == 2 }
+    val page2 = com.example.data.MushafPageData(
+      pageNumber = 2,
+      juz = 1,
+      hizb = 1,
+      surahs = listOf(
+        com.example.data.SurahOnPage(
+          surah = baqarah,
+          isStartingOnThisPage = true,
+          ayat = listOf(
+            com.example.data.Ayah(1, "الٓمٓ", ""),
+            com.example.data.Ayah(2, "ذَٰلِكَ ٱلْكِتَٰبُ لَا رَيْبَ ۛ فِيهِ ۛ هُدًى لِّلْمُتَّقِينَ", "")
+          )
+        )
+      )
+    )
+
+    // 1. splitAyahWords strips standalone waqf marks (ۛ) so slot count is strictly 8 words
+    val slots = com.example.service.QuranRecitationMatcher.buildWordSlotsForPage(page2)
+    assertEquals(8, slots.size)
+    assertFalse("Standalone waqf signs must not appear as word slots", slots.any { it.displayText == "ۛ" })
+
+    // 2. Isti'adhah + Basmalah spoken before Al-Baqarah Ayah 1 must be auto-skipped without flagging mistakes
+    val istiResult = com.example.service.QuranRecitationMatcher.alignSpokenTranscript(
+      slots = slots,
+      cursorIndex = 0,
+      spokenTranscript = "أعوذ بالله من الشيطان الرجيم بسم الله الرحمن الرحيم",
+      isFinalResult = true
+    )
+    assertTrue("Leading Isti'adhah + Basmalah should be marked consumed", istiResult.consumedSpokenPrefix)
+    assertEquals("Cursor should stay at Ayah 1 ready for Alif Lam Meem", 0, istiResult.newCursorIndex)
+    assertTrue("No mistake should be logged for Isti'adhah/Basmalah", istiResult.newMistakes.isEmpty())
+
+    // 3. Isti'adhah + Basmalah + actual verse in one continuous utterance must advance cleanly
+    val continuousResult = com.example.service.QuranRecitationMatcher.alignSpokenTranscript(
+      slots = slots,
+      cursorIndex = 0,
+      spokenTranscript = "بسم الله الرحمن الرحيم ألف لام ميم ذلك الكتاب لا ريب فيه",
+      isFinalResult = false
+    )
+    assertTrue(continuousResult.matchedAnyWord)
+    assertEquals(6, continuousResult.newCursorIndex)
+    assertTrue(continuousResult.newMistakes.isEmpty())
+
+    // 4. Uthmani dagger-Alif normalization across key Quranic words
+    assertTrue(
+      com.example.service.QuranRecitationMatcher.wordsMatch(
+        com.example.service.QuranRecitationMatcher.normalizeWord("ذَٰلِكَ"),
+        com.example.service.QuranRecitationMatcher.normalizeWord("ذلك")
+      )
+    )
+    assertTrue(
+      com.example.service.QuranRecitationMatcher.wordsMatch(
+        com.example.service.QuranRecitationMatcher.normalizeWord("ٱلْكِتَٰبُ"),
+        com.example.service.QuranRecitationMatcher.normalizeWord("الكتاب")
+      )
+    )
+    assertTrue(
+      com.example.service.QuranRecitationMatcher.wordsMatch(
+        com.example.service.QuranRecitationMatcher.normalizeWord("ٱلرَّحْمَٰنِ"),
+        com.example.service.QuranRecitationMatcher.normalizeWord("الرحمن")
+      )
+    )
+
+    // 5. Conjunction accuracy preserved (short conjunction drop & و/ف Mutashabihat contrast)
+    assertFalse(
+      com.example.service.QuranRecitationMatcher.wordsMatch(
+        com.example.service.QuranRecitationMatcher.normalizeWord("وَمَن"),
+        com.example.service.QuranRecitationMatcher.normalizeWord("مَن")
+      )
+    )
+    assertFalse(
+      com.example.service.QuranRecitationMatcher.wordsMatch(
+        com.example.service.QuranRecitationMatcher.normalizeWord("وَقَالَ"),
+        com.example.service.QuranRecitationMatcher.normalizeWord("فَقَالَ")
+      )
+    )
+
+    // 6. alignBestHypothesis selects the stronger recognition candidate
+    val best = com.example.service.QuranRecitationMatcher.alignBestHypothesis(
+      slots = slots,
+      cursorIndex = 1,
+      hypotheses = listOf("زلل الكتب", "ذلك الكتاب لا ريب"),
+      isFinalResult = true
+    )
+    assertTrue(best.matchedAnyWord)
+    assertEquals(5, best.newCursorIndex)
+  }
+
+  @Test
+  fun testTajweedColorizerRulesQuranDataAndHifzQuizIntegrity() {
+    val baseColor = androidx.compose.ui.graphics.Color(0xFF1A1A1A)
+    val ghunnahGreen = androidx.compose.ui.graphics.Color(0xFF15803D)
+    val maddRed = androidx.compose.ui.graphics.Color(0xFFC62828)
+    val heavyBlue = androidx.compose.ui.graphics.Color(0xFF1E40AF)
+
+    // 1. Izhar Mutlaq ("الدُّنْيَا") must NOT color Noon Sakinah green
+    val dunyaColored = com.example.data.TajweedColorizer.colorize("الدُّنْيَا", baseColor, isNight = false)
+    assertFalse(
+      "Izhar Mutlaq (الدنيا) must not be highlighted as Ghunnah/Idgham",
+      dunyaColored.spanStyles.any { it.item.color == ghunnahGreen }
+    )
+
+    // 2. Tanween Fath + trailing silent Alif ("خَيْرًا يَرَهُ") MUST color Ghunnah green
+    val khayranColored = com.example.data.TajweedColorizer.colorize("خَيْرًا يَرَهُ", baseColor, isNight = false)
+    assertTrue(
+      "Tanween Fath followed by silent Alif + Ya (خيراً يره) must highlight Ghunnah",
+      khayranColored.spanStyles.any { it.item.color == ghunnahGreen }
+    )
+
+    // 3. Structural Madd Lazim ("الضَّالِّينَ") & Madd Wajib ("جَاءَ") must highlight Madd red even without U+0653
+    val dhallinColored = com.example.data.TajweedColorizer.colorize("الضَّالِّينَ", baseColor, isNight = false)
+    assertTrue(
+      "Madd Lazim in الضالين must be highlighted red",
+      dhallinColored.spanStyles.any { it.item.color == maddRed }
+    )
+    val jaaColored = com.example.data.TajweedColorizer.colorize("جَاءَ", baseColor, isNight = false)
+    assertTrue(
+      "Madd Wajib in جاء must be highlighted red",
+      jaaColored.spanStyles.any { it.item.color == maddRed }
+    )
+
+    // 4. Lafz Al-Jalalah: heavy after fatha/damma ("قُلْ هُوَ اللَّهُ"), light after kasra ("بِسْمِ اللَّهِ")
+    val qulHuwaAllah = com.example.data.TajweedColorizer.colorize("قُلْ هُوَ اللَّهُ", baseColor, isNight = false)
+    val allahLamIdx = "قُلْ هُوَ اللَّهُ".lastIndexOf('ل')
+    assertTrue(
+      "Second Lam of الله after fatha must be highlighted heavy (Tafkheem)",
+      qulHuwaAllah.spanStyles.any { it.start <= allahLamIdx && it.end > allahLamIdx && it.item.color == heavyBlue }
+    )
+    val bismillah = com.example.data.TajweedColorizer.colorize("بِسْمِ اللَّهِ", baseColor, isNight = false)
+    val bismLamIdx = "بِسْمِ اللَّهِ".lastIndexOf('ل')
+    assertFalse(
+      "Second Lam of الله after kasra (بسم الله) must NOT be highlighted heavy",
+      bismillah.spanStyles.any { it.start <= bismLamIdx && it.end > bismLamIdx && it.item.color == heavyBlue }
+    )
+
+    // 5. QuranData reciter accuracy: Al-Muhaisny must NOT point to Tablawy's EveryAyah folder
+    val muhaisny = com.example.data.QuranData.reciters.first { it.id == "mhsne" }
+    assertNull("Muhammad Al-Muhaisny should not use another reciter's EveryAyah folder", muhaisny.everyAyahFolder)
+
+    // 6. HifzQuizEngine.hasTrackedSurahs check
+    assertFalse(com.example.data.HifzQuizEngine.hasTrackedSurahs(emptyMap()))
+    assertFalse(com.example.data.HifzQuizEngine.hasTrackedSurahs(mapOf(1 to com.example.service.MemorizeStatus.NOT_STARTED)))
+    assertTrue(com.example.data.HifzQuizEngine.hasTrackedSurahs(mapOf(1 to com.example.service.MemorizeStatus.MEMORIZED)))
+  }
 }
+
 
 

@@ -29,6 +29,7 @@ import com.example.data.HifzQuizEngine
 import com.example.data.HifzQuizMode
 import com.example.data.HifzQuizQuestion
 import com.example.data.HifzQuizScope
+import com.example.data.QuranData
 import com.example.data.Surah
 import com.example.service.MemorizeStatus
 import com.example.ui.theme.AmiriFontFamily
@@ -50,8 +51,14 @@ fun HifzAutoQuizTab(
     onRecordMastery: (surahId: Int, masteryLevel: Int) -> Unit
 ) {
     val context = LocalContext.current
+    val isFullQuranLoaded by QuranData.fullQuranLoaded.collectAsState()
+    LaunchedEffect(Unit) {
+        QuranData.ensureFullQuranLoaded(context.applicationContext)
+    }
+
     var mode by remember { mutableStateOf(HifzQuizMode.COMPLETE_NEXT_AYAH) }
     var scope by remember { mutableStateOf(HifzQuizScope.CURRENT_SURAH) }
+    var activeSessionScope by remember { mutableStateOf(HifzQuizScope.CURRENT_SURAH) }
     var sessionQuestions by remember { mutableStateOf<List<HifzQuizQuestion>>(emptyList()) }
     var currentIndex by remember { mutableIntStateOf(0) }
     var selectedOption by remember { mutableStateOf<Int?>(null) }
@@ -61,6 +68,13 @@ fun HifzAutoQuizTab(
     var finished by remember { mutableStateOf(false) }
 
     fun startQuiz() {
+        if (scope == HifzQuizScope.MEMORIZED_SURAHS && !HifzQuizEngine.hasTrackedSurahs(memoMap)) {
+            Toast.makeText(
+                context,
+                "لم تسجّل سوراً محفوظة بعد — تم اختيار أسئلة من جزء عمّ تلقائياً",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
         val generated = HifzQuizEngine.generateSession(
             mode = mode,
             scope = scope,
@@ -69,9 +83,14 @@ fun HifzAutoQuizTab(
             questionCount = 8
         )
         if (generated.isEmpty()) {
-            Toast.makeText(context, "اختر نطاقاً أوسع لتوليد أسئلة الاختبار", Toast.LENGTH_SHORT).show()
+            Toast.makeText(
+                context,
+                if (!isFullQuranLoaded) "جاري تحميل نص المصحف الكامل، حاول بعد لحظة" else "اختر نطاقاً أوسع لتوليد أسئلة الاختبار",
+                Toast.LENGTH_SHORT
+            ).show()
             return
         }
+        activeSessionScope = scope
         sessionQuestions = generated
         currentIndex = 0
         selectedOption = null
@@ -131,19 +150,21 @@ fun HifzAutoQuizTab(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Button(
-                                        onClick = {
-                                            onRecordMastery(selectedSurah.id, recommendedMastery)
-                                            Toast.makeText(
-                                                context,
-                                                "تم تسجيل نتيجة سورة ${selectedSurah.nameArabic} في جدول المراجعة ✅",
-                                                Toast.LENGTH_SHORT
-                                            ).show()
-                                        },
-                                        colors = ButtonDefaults.buttonColors(containerColor = IslamicGoldPrimary),
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        Text("اعتماد النتيجة", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                    if (activeSessionScope == HifzQuizScope.CURRENT_SURAH) {
+                                        Button(
+                                            onClick = {
+                                                onRecordMastery(selectedSurah.id, recommendedMastery)
+                                                Toast.makeText(
+                                                    context,
+                                                    "تم تسجيل نتيجة سورة ${selectedSurah.nameArabic} في جدول المراجعة ✅",
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                            },
+                                            colors = ButtonDefaults.buttonColors(containerColor = IslamicGoldPrimary),
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Text("اعتماد لسورة ${selectedSurah.nameArabic}", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 11.5.sp, maxLines = 1)
+                                        }
                                     }
                                     OutlinedButton(
                                         onClick = { startQuiz() },
@@ -327,10 +348,11 @@ fun HifzAutoQuizTab(
                 val isCorrectOption = idx == q.correctOptionIndex
                 val isUserChoice = idx == selectedOption
 
+                val isDarkSurface = MaterialTheme.colorScheme.surface.red < 0.35f
                 val bg = when {
                     !isAnswered -> MaterialTheme.colorScheme.surface
-                    isCorrectOption -> Color(0xFFDCFCE7)
-                    isUserChoice -> Color(0xFFFEE2E2)
+                    isCorrectOption -> if (isDarkSurface) Color(0xFF0E2920) else Color(0xFFDCFCE7)
+                    isUserChoice -> if (isDarkSurface) Color(0xFF331416) else Color(0xFFFEE2E2)
                     else -> MaterialTheme.colorScheme.surface.copy(alpha = 0.65f)
                 }
                 val border = when {
@@ -369,7 +391,11 @@ fun HifzAutoQuizTab(
                             fontSize = if (q.mode == HifzQuizMode.IDENTIFY_SURAH) 14.5.sp else 18.sp,
                             lineHeight = 28.sp,
                             fontWeight = if (isAnswered && isCorrectOption) FontWeight.Bold else FontWeight.Medium,
-                            color = if (isAnswered && (isCorrectOption || isUserChoice)) Color(0xFF111827) else MaterialTheme.colorScheme.onSurface,
+                            color = if (isAnswered && (isCorrectOption || isUserChoice)) {
+                                if (isDarkSurface) Color(0xFFF9FAFB) else Color(0xFF111827)
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            },
                             modifier = Modifier.weight(1f)
                         )
                         if (isAnswered && isCorrectOption) {
@@ -384,9 +410,14 @@ fun HifzAutoQuizTab(
             if (selectedOption != null) {
                 item {
                     val isRight = selectedOption == q.correctOptionIndex
+                    val isDarkSurface = MaterialTheme.colorScheme.surface.red < 0.35f
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = if (isRight) Color(0xFFECFDF5) else Color(0xFFFFFBEB),
+                        color = if (isRight) {
+                            if (isDarkSurface) Color(0xFF0E2920) else Color(0xFFECFDF5)
+                        } else {
+                            if (isDarkSurface) Color(0xFF2B210E) else Color(0xFFFFFBEB)
+                        },
                         border = BorderStroke(1.dp, if (isRight) IslamicGreenPrimary else IslamicGoldPrimary),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -398,14 +429,18 @@ fun HifzAutoQuizTab(
                                 text = if (isRight) "أحسنت! إجابة صحيحة 🌟" else "راجع الموضع لتثبيته:",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 13.sp,
-                                color = if (isRight) IslamicGreenPrimary else IslamicGoldDark
+                                color = if (isRight) {
+                                    if (isDarkSurface) Color(0xFF34D399) else IslamicGreenPrimary
+                                } else {
+                                    if (isDarkSurface) IslamicGoldPrimary else IslamicGoldDark
+                                }
                             )
                             Text(
                                 text = q.revealFullAnswer,
                                 fontFamily = AmiriFontFamily,
                                 fontSize = 16.sp,
                                 lineHeight = 26.sp,
-                                color = Color(0xFF1F2937)
+                                color = if (isDarkSurface) Color(0xFFF3F4F6) else Color(0xFF1F2937)
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedButton(

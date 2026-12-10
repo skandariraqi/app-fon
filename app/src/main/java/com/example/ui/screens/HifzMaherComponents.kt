@@ -44,16 +44,19 @@ import com.example.ui.theme.IslamicGreenPrimary
 fun MaherTripleDailyPlanCard(
     settings: UserSettings,
     dueTodayCount: Int,
-    onUpdatePlan: (newPages: Int, nearPages: Int, farPages: Int) -> Unit
+    onUpdatePlan: (newPages: Int, nearPages: Int, farPages: Int) -> Unit,
+    onTogglePillarDone: (String) -> Unit = {}
 ) {
     var editing by remember { mutableStateOf(false) }
     var draftNew by remember(settings.hifzDailyNewPagesTarget) { mutableIntStateOf(settings.hifzDailyNewPagesTarget) }
     var draftNear by remember(settings.hifzNearReviewPages) { mutableIntStateOf(settings.hifzNearReviewPages) }
     var draftFar by remember(settings.hifzFarReviewPages) { mutableIntStateOf(settings.hifzFarReviewPages) }
 
+    val isDarkSurface = MaterialTheme.colorScheme.surface.red < 0.35f
     val estMinutes = (settings.hifzDailyNewPagesTarget * 15) +
         (settings.hifzNearReviewPages * 3) +
         (settings.hifzFarReviewPages * 2)
+    val doneSet = settings.hifzDailyPlanDone
 
     Card(
         shape = RoundedCornerShape(18.dp),
@@ -74,13 +77,13 @@ fun MaherTripleDailyPlanCard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "خطة ماهر الثلاثية اليومية",
+                        text = "خطة ماهر الثلاثية اليومية (${toArabicDigits(doneSet.size)}/٣)",
                         fontWeight = FontWeight.Bold,
                         fontSize = 15.sp,
-                        color = IslamicGreenPrimary
+                        color = if (isDarkSurface) Color(0xFF34D399) else IslamicGreenPrimary
                     )
                     Text(
-                        text = "حفظ جديد + ربط قريب + مراجعة بعيدة • ~$estMinutes دقيقة/يوم",
+                        text = "اضغط على كل ركن لتسجيل إنجازه اليوم • ~$estMinutes دقيقة/يوم",
                         fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -107,26 +110,39 @@ fun MaherTripleDailyPlanCard(
                 PlanPillarBox(
                     title = "حفظ جديد",
                     value = "${toArabicDigits(settings.hifzDailyNewPagesTarget)} وجه",
-                    subtitle = "تثبيت بالتلقين",
-                    accent = IslamicGreenPrimary,
-                    bg = IslamicGreenLight.copy(alpha = 0.65f),
-                    modifier = Modifier.weight(1f)
+                    subtitle = if ("new" in doneSet) "أُنجز اليوم ✓" else "تثبيت بالتلقين",
+                    accent = if (isDarkSurface) Color(0xFF34D399) else IslamicGreenPrimary,
+                    bg = if (isDarkSurface) Color(0xFF102A20) else IslamicGreenLight.copy(alpha = 0.65f),
+                    isDarkSurface = isDarkSurface,
+                    isDone = "new" in doneSet,
+                    onClick = { onTogglePillarDone("new") },
+                    modifier = Modifier.weight(1f).testTag("maher_pillar_new")
                 )
                 PlanPillarBox(
                     title = "ربط قريب",
                     value = "${toArabicDigits(settings.hifzNearReviewPages)} أوجه",
-                    subtitle = "آخر محفوظك",
-                    accent = IslamicGoldDark,
-                    bg = IslamicGoldLight.copy(alpha = 0.7f),
-                    modifier = Modifier.weight(1f)
+                    subtitle = if ("near" in doneSet) "أُنجز اليوم ✓" else "آخر محفوظك",
+                    accent = if (isDarkSurface) Color(0xFFFBBF24) else IslamicGoldDark,
+                    bg = if (isDarkSurface) Color(0xFF2B210E) else IslamicGoldLight.copy(alpha = 0.7f),
+                    isDarkSurface = isDarkSurface,
+                    isDone = "near" in doneSet,
+                    onClick = { onTogglePillarDone("near") },
+                    modifier = Modifier.weight(1f).testTag("maher_pillar_near")
                 )
                 PlanPillarBox(
                     title = "مراجعة بعيدة",
                     value = "${toArabicDigits(settings.hifzFarReviewPages)} أوجه",
-                    subtitle = if (dueTodayCount > 0) "$dueTodayCount سورة اليوم" else "حفظ قديم",
-                    accent = Color(0xFF0284C7),
-                    bg = Color(0xFFE0F2FE),
-                    modifier = Modifier.weight(1f)
+                    subtitle = when {
+                        "far" in doneSet -> "أُنجز اليوم ✓"
+                        dueTodayCount > 0 -> "$dueTodayCount سورة اليوم"
+                        else -> "حفظ قديم"
+                    },
+                    accent = if (isDarkSurface) Color(0xFF38BDF8) else Color(0xFF0284C7),
+                    bg = if (isDarkSurface) Color(0xFF0F2537) else Color(0xFFE0F2FE),
+                    isDarkSurface = isDarkSurface,
+                    isDone = "far" in doneSet,
+                    onClick = { onTogglePillarDone("far") },
+                    modifier = Modifier.weight(1f).testTag("maher_pillar_far")
                 )
             }
 
@@ -160,6 +176,7 @@ fun MaherTripleDailyPlanCard(
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
+                            .heightIn(min = 48.dp)
                             .testTag("maher_plan_save_btn")
                     ) {
                         Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -179,25 +196,50 @@ private fun PlanPillarBox(
     subtitle: String,
     accent: Color,
     bg: Color,
+    isDarkSurface: Boolean,
+    isDone: Boolean,
+    onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Surface(
-        modifier = modifier,
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick),
         shape = RoundedCornerShape(14.dp),
         color = bg,
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.25f))
+        border = BorderStroke(if (isDone) 1.6.dp else 1.dp, if (isDone) accent else accent.copy(alpha = 0.25f))
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            Text(title, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = accent, maxLines = 1)
-            Text(value, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF1F2937), maxLines = 1)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                if (isDone) {
+                    Icon(
+                        Icons.Filled.CheckCircle,
+                        contentDescription = "منجز",
+                        tint = accent,
+                        modifier = Modifier.size(13.dp)
+                    )
+                }
+                Text(title, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = accent, maxLines = 1)
+            }
+            Text(
+                value,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = if (isDarkSurface) Color(0xFFF3F4F6) else Color(0xFF1F2937),
+                maxLines = 1
+            )
             Text(
                 subtitle,
                 fontSize = 10.sp,
-                color = Color(0xFF4B5563),
+                color = if (isDone) accent else if (isDarkSurface) Color(0xFFD1D5DB) else Color(0xFF4B5563),
+                fontWeight = if (isDone) FontWeight.Bold else FontWeight.Normal,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -219,8 +261,8 @@ private fun PlanStepperRow(
     ) {
         Text(label, fontSize = 12.sp, modifier = Modifier.weight(1f))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            FilledTonalIconButton(onClick = onDec, modifier = Modifier.size(36.dp)) {
-                Icon(Icons.Filled.Remove, contentDescription = "إنقاص", modifier = Modifier.size(16.dp))
+            FilledTonalIconButton(onClick = onDec, modifier = Modifier.size(48.dp)) {
+                Icon(Icons.Filled.Remove, contentDescription = "إنقاص", modifier = Modifier.size(18.dp))
             }
             Text(
                 text = toArabicDigits(value),
@@ -230,8 +272,8 @@ private fun PlanStepperRow(
                 modifier = Modifier.widthIn(min = 24.dp),
                 textAlign = TextAlign.Center
             )
-            FilledTonalIconButton(onClick = onInc, modifier = Modifier.size(36.dp)) {
-                Icon(Icons.Filled.Add, contentDescription = "زيادة", modifier = Modifier.size(16.dp))
+            FilledTonalIconButton(onClick = onInc, modifier = Modifier.size(48.dp)) {
+                Icon(Icons.Filled.Add, contentDescription = "زيادة", modifier = Modifier.size(18.dp))
             }
         }
     }
@@ -620,15 +662,39 @@ private fun SurahHeatmapCell(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val isDarkSurface = MaterialTheme.colorScheme.surface.red < 0.35f
     val (bgColor, borderColor, badgeColor) = when (status) {
-        MemorizeStatus.MEMORIZED -> Triple(Color(0xFFDCFCE7), Color(0xFF16A34A), Color(0xFF15803D))
-        MemorizeStatus.MEMORIZING -> Triple(Color(0xFFFEF3C7), Color(0xFFD97706), Color(0xFFB45309))
-        MemorizeStatus.NEEDS_REVIEW -> Triple(Color(0xFFFEE2E2), Color(0xFFDC2626), Color(0xFFB91C1C))
+        MemorizeStatus.MEMORIZED -> if (isDarkSurface) {
+            Triple(Color(0xFF0E2920), Color(0xFF22C55E), Color(0xFF4ADE80))
+        } else {
+            Triple(Color(0xFFDCFCE7), Color(0xFF16A34A), Color(0xFF15803D))
+        }
+        MemorizeStatus.MEMORIZING -> if (isDarkSurface) {
+            Triple(Color(0xFF2B210E), Color(0xFFF59E0B), Color(0xFFFBBF24))
+        } else {
+            Triple(Color(0xFFFEF3C7), Color(0xFFD97706), Color(0xFFB45309))
+        }
+        MemorizeStatus.NEEDS_REVIEW -> if (isDarkSurface) {
+            Triple(Color(0xFF331416), Color(0xFFEF4444), Color(0xFFF87171))
+        } else {
+            Triple(Color(0xFFFEE2E2), Color(0xFFDC2626), Color(0xFFB91C1C))
+        }
         MemorizeStatus.NOT_STARTED -> Triple(
             MaterialTheme.colorScheme.surface,
             MaterialTheme.colorScheme.outlineVariant,
             MaterialTheme.colorScheme.onSurfaceVariant
         )
+    }
+
+    val titleColor = when {
+        status == MemorizeStatus.NOT_STARTED -> MaterialTheme.colorScheme.onSurface
+        isDarkSurface -> Color(0xFFF9FAFB)
+        else -> Color(0xFF111827)
+    }
+    val subColor = when {
+        status == MemorizeStatus.NOT_STARTED -> MaterialTheme.colorScheme.onSurfaceVariant
+        isDarkSurface -> Color(0xFFD1D5DB)
+        else -> Color(0xFF374151)
     }
 
     Surface(
@@ -672,14 +738,14 @@ private fun SurahHeatmapCell(
                 text = surah.nameArabic,
                 fontWeight = FontWeight.Bold,
                 fontSize = 12.5.sp,
-                color = if (status == MemorizeStatus.NOT_STARTED) MaterialTheme.colorScheme.onSurface else Color(0xFF111827),
+                color = titleColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
                 text = "${toArabicDigits(surah.ayahCount)} آية",
                 fontSize = 9.5.sp,
-                color = if (status == MemorizeStatus.NOT_STARTED) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF374151)
+                color = subColor
             )
         }
     }

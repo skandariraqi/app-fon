@@ -47,8 +47,6 @@ fun KhatmahCirclesScreen(
     onOpenCloudAccount: () -> Unit = {},
     onBack: () -> Unit
 ) {
-    BackHandler(onBack = onBack)
-
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val repo = remember { KhatmahCirclesRepository(context) }
@@ -77,6 +75,14 @@ fun KhatmahCirclesScreen(
     }
 
     val activeCircle = circles.find { it.id == selectedCircleId }
+
+    BackHandler {
+        if (activeCircle != null) {
+            selectedCircleId = null
+        } else {
+            onBack()
+        }
+    }
 
     fun shareInvite(circle: KhatmahCircle) {
         val text = """

@@ -33,13 +33,17 @@
 -keep class com.example.service.QuranMediaNotificationService { *; }
 -keep class com.example.service.AthanPlaybackService { *; }
 
-# Firebase AI Logic & App Check
+# Firebase AI Logic, App Check (reCAPTCHA), Ktor, and Kotlinx Serialization
 -keep class com.google.firebase.ai.** { *; }
 -keep class com.google.firebase.appcheck.** { *; }
+-keep class com.google.android.recaptcha.** { *; }
+-keep class kotlinx.serialization.** { *; }
+-keep class io.ktor.** { *; }
 
-# Suppress harmless optional platform warnings from OkHttp / Coroutines
+# Suppress harmless optional platform warnings from OkHttp / Coroutines / Ktor
 -dontwarn okhttp3.**
 -dontwarn okio.**
+-dontwarn io.ktor.**
 -dontwarn org.conscrypt.**
 -dontwarn org.openjsse.**
 -dontwarn org.bouncycastle.**

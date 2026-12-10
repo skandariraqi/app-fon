@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -12,6 +13,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -34,24 +36,42 @@ import com.example.ui.theme.IslamicGreenLight
 import com.example.ui.theme.IslamicGreenPrimary
 import java.util.Locale
 
+private data class ZakatCurrencyPreset(
+    val code: String,
+    val label: String,
+    val symbol: String,
+    val defaultGold24Gram: String,
+    val defaultSilverGram: String
+)
+
+private val zakatCurrencies = listOf(
+    ZakatCurrencyPreset("USD", "دولار ($)", "$", "85", "1.0"),
+    ZakatCurrencyPreset("IQD", "دينار عراقي", "د.ع", "112000", "1300"),
+    ZakatCurrencyPreset("SAR", "ريال سعودي", "ر.س", "320", "3.8"),
+    ZakatCurrencyPreset("AED", "درهم إماراتي", "د.إ", "312", "3.7"),
+    ZakatCurrencyPreset("EGP", "جنيه مصري", "ج.م", "4250", "50")
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ZakatAndSeasonsScreen(
     initialTab: Int = 0,
     onBack: () -> Unit
 ) {
-    var selectedTab by remember(initialTab) { mutableIntStateOf(initialTab) }
+    var selectedTab by rememberSaveable(initialTab) { mutableIntStateOf(initialTab) }
+    var selectedCurrencyCode by rememberSaveable { mutableStateOf("USD") }
+    val activeCurrency = zakatCurrencies.firstOrNull { it.code == selectedCurrencyCode } ?: zakatCurrencies.first()
 
     // Zakat Calculator Inputs
-    var cashStr by remember { mutableStateOf("") }
-    var gold24Str by remember { mutableStateOf("") }
-    var gold21Str by remember { mutableStateOf("") }
-    var gold18Str by remember { mutableStateOf("") }
-    var silverStr by remember { mutableStateOf("") }
-    var tradeStr by remember { mutableStateOf("") }
-    var debtStr by remember { mutableStateOf("") }
-    var goldPriceStr by remember { mutableStateOf("85") }
-    var silverPriceStr by remember { mutableStateOf("1.0") }
+    var cashStr by rememberSaveable { mutableStateOf("") }
+    var gold24Str by rememberSaveable { mutableStateOf("") }
+    var gold21Str by rememberSaveable { mutableStateOf("") }
+    var gold18Str by rememberSaveable { mutableStateOf("") }
+    var silverStr by rememberSaveable { mutableStateOf("") }
+    var tradeStr by rememberSaveable { mutableStateOf("") }
+    var debtStr by rememberSaveable { mutableStateOf("") }
+    var goldPriceStr by rememberSaveable { mutableStateOf(activeCurrency.defaultGold24Gram) }
+    var silverPriceStr by rememberSaveable { mutableStateOf(activeCurrency.defaultSilverGram) }
     var nisabBasis by remember { mutableStateOf(NisabBasis.GOLD_85G) }
 
     val zakatResult = remember(
@@ -154,10 +174,10 @@ fun ZakatAndSeasonsScreen(
                                         fontSize = 13.sp
                                     )
                                     Text(
-                                        text = "الزكاة الواجبة (2.5%): ${formatMoney(zakatResult.zakatAmount)}",
+                                        text = "الزكاة الواجبة (2.5%): ${formatMoney(zakatResult.zakatAmount)} ${activeCurrency.symbol}",
                                         color = Color.White,
                                         fontWeight = FontWeight.ExtraBold,
-                                        fontSize = 21.sp,
+                                        fontSize = 20.sp,
                                         modifier = Modifier.testTag("zakat_result_amount")
                                     )
                                     Row(
@@ -165,12 +185,12 @@ fun ZakatAndSeasonsScreen(
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
                                         Text(
-                                            text = "صافي المال الزكوي: ${formatMoney(zakatResult.netZakatableWealth)}",
+                                            text = "صافي المال: ${formatMoney(zakatResult.netZakatableWealth)} ${activeCurrency.symbol}",
                                             color = Color.White.copy(alpha = 0.85f),
                                             fontSize = 11.5.sp
                                         )
                                         Text(
-                                            text = "النصاب: ${formatMoney(zakatResult.nisabThreshold)}",
+                                            text = "النصاب: ${formatMoney(zakatResult.nisabThreshold)} ${activeCurrency.symbol}",
                                             color = Color(0xFFFDE68A),
                                             fontSize = 11.5.sp,
                                             fontWeight = FontWeight.SemiBold
@@ -181,7 +201,7 @@ fun ZakatAndSeasonsScreen(
                         }
                     }
 
-                    // Nisab Basis Selector + Gold/Silver Price per gram
+                    // Currency & Nisab Basis Selector + Gold/Silver Price per gram
                     item {
                         Card(
                             shape = RoundedCornerShape(16.dp),
@@ -191,7 +211,27 @@ fun ZakatAndSeasonsScreen(
                                 modifier = Modifier.padding(14.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Text("معيار النصاب وسعر الغرام (بعملتك المحلية):", fontWeight = FontWeight.Bold, fontSize = 13.5.sp)
+                                Text("العملة المستخدمة في الحساب:", fontWeight = FontWeight.Bold, fontSize = 13.5.sp)
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    items(zakatCurrencies) { currency ->
+                                        FilterChip(
+                                            selected = selectedCurrencyCode == currency.code,
+                                            onClick = {
+                                                selectedCurrencyCode = currency.code
+                                                goldPriceStr = currency.defaultGold24Gram
+                                                silverPriceStr = currency.defaultSilverGram
+                                            },
+                                            label = { Text(currency.label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) },
+                                            modifier = Modifier.testTag("zakat_currency_${currency.code}")
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = "معيار النصاب وسعر الغرام (${activeCurrency.symbol}) — عدّل السعر وفق سوق بلدك اليوم:",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.5.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     NisabBasis.entries.forEach { basis ->
                                         FilterChip(
@@ -203,8 +243,8 @@ fun ZakatAndSeasonsScreen(
                                     }
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    ZakatNumberField("سعر غرام ذهب 24", goldPriceStr, { goldPriceStr = it }, Modifier.weight(1f))
-                                    ZakatNumberField("سعر غرام الفضة", silverPriceStr, { silverPriceStr = it }, Modifier.weight(1f))
+                                    ZakatNumberField("غرام ذهب 24 (${activeCurrency.symbol})", goldPriceStr, { goldPriceStr = it }, Modifier.weight(1f))
+                                    ZakatNumberField("غرام الفضة (${activeCurrency.symbol})", silverPriceStr, { silverPriceStr = it }, Modifier.weight(1f))
                                 }
                             }
                         }

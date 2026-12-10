@@ -475,7 +475,7 @@ fun NearestMosqueScreen(
                             color = if (visualMode == MosqueVisualMode.MAP) IslamicGreenPrimary else MaterialTheme.colorScheme.surfaceVariant,
                             modifier = Modifier
                                 .weight(1f)
-                                .height(40.dp)
+                                .height(48.dp)
                                 .clip(RoundedCornerShape(12.dp))
                                 .clickable { visualMode = MosqueVisualMode.MAP }
                                 .testTag("mosque_mode_map_btn")
@@ -506,7 +506,7 @@ fun NearestMosqueScreen(
                             color = if (visualMode == MosqueVisualMode.RADAR) IslamicGreenPrimary else MaterialTheme.colorScheme.surfaceVariant,
                             modifier = Modifier
                                 .weight(1f)
-                                .height(40.dp)
+                                .height(48.dp)
                                 .clip(RoundedCornerShape(12.dp))
                                 .clickable { visualMode = MosqueVisualMode.RADAR }
                                 .testTag("mosque_mode_radar_btn")
@@ -847,7 +847,7 @@ fun NearestMosqueScreen(
                                     },
                                     modifier = Modifier
                                         .weight(1f)
-                                        .height(44.dp)
+                                        .height(48.dp)
                                         .testTag("navigate_to_mosque_button"),
                                     shape = RoundedCornerShape(12.dp),
                                     colors = ButtonDefaults.buttonColors(containerColor = IslamicGreenPrimary)
@@ -867,7 +867,7 @@ fun NearestMosqueScreen(
                                 FilledTonalIconButton(
                                     onClick = { LocationHelper.shareMosqueLocation(context, m) },
                                     modifier = Modifier
-                                        .size(44.dp)
+                                        .size(48.dp)
                                         .testTag("share_mosque_button"),
                                     colors = IconButtonDefaults.filledTonalIconButtonColors(
                                         containerColor = IslamicGreenLight,
@@ -1078,7 +1078,7 @@ fun NearestMosqueScreen(
                     },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(42.dp)
+                        .height(48.dp)
                         .testTag("open_google_maps_mosques_btn"),
                     shape = RoundedCornerShape(12.dp),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
@@ -1296,7 +1296,7 @@ fun NearestMosqueScreen(
                                     mosqueName = mosque.name
                                 )
                             },
-                            modifier = Modifier.size(40.dp)
+                            modifier = Modifier.size(48.dp)
                         ) {
                             Icon(
                                 Icons.Filled.Navigation,

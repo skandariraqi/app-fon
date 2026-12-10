@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -12,6 +13,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -40,16 +42,26 @@ import com.example.ui.theme.SadafOnErrorContainer
 @Composable
 fun LibraryScreen(
     userPrefs: UserPreferencesRepository? = null,
+    initialTab: Int = 0,
+    onOpenTajweedCoach: ((String?) -> Unit)? = null,
     onOpenCardCreator: () -> Unit = {}
 ) {
-    var selectedTab by remember { mutableIntStateOf(0) }
-    var globalSearchQuery by remember { mutableStateOf("") }
-    var isSearchExpanded by remember { mutableStateOf(false) }
+    var selectedTab by rememberSaveable(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 11)) }
+    LaunchedEffect(initialTab) {
+        selectedTab = initialTab.coerceIn(0, 11)
+    }
+    var globalSearchQuery by rememberSaveable { mutableStateOf("") }
+    var isSearchExpanded by rememberSaveable { mutableStateOf(false) }
     var showQuizDialog by remember { mutableStateOf(false) }
     var showSavedDialog by remember { mutableStateOf(false) }
     var showUpdatesDialog by remember { mutableStateOf(false) }
     val remoteConfig by SadafRemoteConfigStore.appConfig.collectAsState()
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
+
+    BackHandler(enabled = isSearchExpanded || globalSearchQuery.isNotEmpty()) {
+        globalSearchQuery = ""
+        isSearchExpanded = false
+    }
 
     // Persistent saved bookmarks when userPrefs is supplied, with graceful in-memory fallback
     val fallbackSaved = remember { mutableStateOf(emptySet<String>()) }
@@ -250,7 +262,7 @@ fun LibraryScreen(
                                 selected = selectedTab == index,
                                 onClick = { selectedTab = index },
                                 modifier = Modifier
-                                    .height(40.dp)
+                                    .height(48.dp)
                                     .testTag("library_tab_$index"),
                                 text = {
                                     Text(
@@ -288,8 +300,12 @@ fun LibraryScreen(
                             savedIds = savedIds,
                             onToggleSave = onToggleSave,
                             onOpenTajweedCoach = { ruleId ->
-                                tajweedCoachRuleId = ruleId
-                                showTajweedCoach = true
+                                if (onOpenTajweedCoach != null) {
+                                    onOpenTajweedCoach(ruleId)
+                                } else {
+                                    tajweedCoachRuleId = ruleId
+                                    showTajweedCoach = true
+                                }
                             }
                         )
                         4 -> QuranSciencesAndUsulTab(savedIds = savedIds, onToggleSave = onToggleSave)

@@ -159,12 +159,19 @@ fun TajweedEvaluationResultCard(
     onRetryRecitation: () -> Unit,
     onAdvanceNext: () -> Unit
 ) {
-    val accentColor = if (feedback.passed) Color(0xFF059669) else Color(0xFFD97706)
-    val containerColor = if (feedback.passed) {
-        Color(0xFFECFDF5)
+    val isDarkSurface = MaterialTheme.colorScheme.surface.red < 0.35f
+    val accentColor = if (feedback.passed) {
+        if (isDarkSurface) Color(0xFF34D399) else Color(0xFF059669)
     } else {
-        Color(0xFFFFFBEB)
+        if (isDarkSurface) Color(0xFFFBBF24) else Color(0xFFD97706)
     }
+    val containerColor = if (feedback.passed) {
+        if (isDarkSurface) Color(0xFF0E2920) else Color(0xFFECFDF5)
+    } else {
+        if (isDarkSurface) Color(0xFF2B210E) else Color(0xFFFFFBEB)
+    }
+    val primaryTextColor = if (isDarkSurface) Color(0xFFF3F4F6) else Color(0xFF1F2937)
+    val secondaryTextColor = if (isDarkSurface) Color(0xFFD1D5DB) else Color(0xFF4B5563)
     val borderColor = accentColor.copy(alpha = 0.45f)
 
     Card(
@@ -188,7 +195,8 @@ fun TajweedEvaluationResultCard(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
                 ) {
                     Icon(
                         imageVector = if (feedback.passed) Icons.Filled.Verified else Icons.Filled.AutoFixHigh,
@@ -200,12 +208,12 @@ fun TajweedEvaluationResultCard(
                         text = if (feedback.passed) "أحسنتَ! أتقنتَ تطبيق الحكم" else "تنبيه وتصحيح للحكم",
                         fontWeight = FontWeight.Bold,
                         fontSize = 16.sp,
-                        color = Color(0xFF1F2937)
+                        color = primaryTextColor
                     )
                 }
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = accentColor
+                    color = if (feedback.passed) Color(0xFF059669) else Color(0xFFD97706)
                 ) {
                     Text(
                         text = "${toArabicDigits(feedback.score)}٪",
@@ -222,7 +230,7 @@ fun TajweedEvaluationResultCard(
                     text = feedback.ruleVerdict,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = Color(0xFF111827),
+                    color = primaryTextColor,
                     lineHeight = 21.sp
                 )
             }
@@ -230,7 +238,7 @@ fun TajweedEvaluationResultCard(
             if (feedback.heardSummary.isNotBlank()) {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = Color.White.copy(alpha = 0.8f),
+                    color = if (isDarkSurface) Color(0xFF1A2226) else Color.White.copy(alpha = 0.85f),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(10.dp)) {
@@ -238,13 +246,13 @@ fun TajweedEvaluationResultCard(
                             text = "ما سُمع من تلاوتك:",
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF4B5563)
+                            color = secondaryTextColor
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = feedback.heardSummary,
                             fontSize = 13.sp,
-                            color = Color(0xFF1F2937),
+                            color = primaryTextColor,
                             lineHeight = 19.sp
                         )
                     }
@@ -254,8 +262,8 @@ fun TajweedEvaluationResultCard(
             if (!feedback.passed && (feedback.mistakeFocusWord.isNotBlank() || feedback.mistakeDetail.isNotBlank())) {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = Color(0xFFFEF2F2),
-                    border = BorderStroke(1.dp, Color(0xFFFCA5A5)),
+                    color = if (isDarkSurface) Color(0xFF331416) else Color(0xFFFEF2F2),
+                    border = BorderStroke(1.dp, if (isDarkSurface) Color(0xFFF87171).copy(alpha = 0.45f) else Color(0xFFFCA5A5)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(12.dp)) {
@@ -267,7 +275,7 @@ fun TajweedEvaluationResultCard(
                                 Icon(
                                     Icons.Filled.ErrorOutline,
                                     contentDescription = null,
-                                    tint = Color(0xFFDC2626),
+                                    tint = if (isDarkSurface) Color(0xFFFCA5A5) else Color(0xFFDC2626),
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Text(
@@ -275,7 +283,7 @@ fun TajweedEvaluationResultCard(
                                     fontFamily = AmiriFontFamily,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 17.sp,
-                                    color = Color(0xFF991B1B)
+                                    color = if (isDarkSurface) Color(0xFFFECACA) else Color(0xFF991B1B)
                                 )
                             }
                             Spacer(modifier = Modifier.height(4.dp))
@@ -284,7 +292,7 @@ fun TajweedEvaluationResultCard(
                             Text(
                                 text = feedback.mistakeDetail,
                                 fontSize = 13.sp,
-                                color = Color(0xFF7F1D1D),
+                                color = if (isDarkSurface) Color(0xFFFEE2E2) else Color(0xFF7F1D1D),
                                 lineHeight = 20.sp
                             )
                         }
@@ -295,7 +303,11 @@ fun TajweedEvaluationResultCard(
             if (feedback.correctionStep.isNotBlank()) {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = if (feedback.passed) IslamicGreenLight.copy(alpha = 0.7f) else IslamicGoldLight,
+                    color = if (feedback.passed) {
+                        if (isDarkSurface) Color(0xFF14382A) else IslamicGreenLight.copy(alpha = 0.7f)
+                    } else {
+                        if (isDarkSurface) Color(0xFF3A2D12) else IslamicGoldLight
+                    },
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -306,7 +318,7 @@ fun TajweedEvaluationResultCard(
                         Icon(
                             Icons.Filled.Lightbulb,
                             contentDescription = null,
-                            tint = if (feedback.passed) IslamicGreenPrimary else Color(0xFFB45309),
+                            tint = if (feedback.passed) accentColor else if (isDarkSurface) IslamicGoldPrimary else Color(0xFFB45309),
                             modifier = Modifier.size(18.dp)
                         )
                         Column {
@@ -314,12 +326,12 @@ fun TajweedEvaluationResultCard(
                                 text = if (feedback.passed) "نصيحة للثبات والإتقان:" else "كيف تصحّح القراءة الآن:",
                                 fontSize = 11.5.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (feedback.passed) IslamicGreenPrimary else Color(0xFF92400E)
+                                color = if (feedback.passed) accentColor else if (isDarkSurface) IslamicGoldPrimary else Color(0xFF92400E)
                             )
                             Text(
                                 text = feedback.correctionStep,
                                 fontSize = 13.sp,
-                                color = Color(0xFF1F2937),
+                                color = primaryTextColor,
                                 lineHeight = 19.sp
                             )
                         }
@@ -339,13 +351,13 @@ fun TajweedEvaluationResultCard(
                         .heightIn(min = 48.dp)
                         .testTag("tajweed_result_replay_sheikh_btn"),
                     shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, IslamicGreenPrimary),
+                    border = BorderStroke(1.dp, if (isDarkSurface) Color(0xFF34D399) else IslamicGreenPrimary),
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
                 ) {
                     Icon(
                         imageVector = if (isPlayingSheikh) Icons.Filled.Stop else Icons.Filled.VolumeUp,
                         contentDescription = null,
-                        tint = IslamicGreenPrimary,
+                        tint = if (isDarkSurface) Color(0xFF34D399) else IslamicGreenPrimary,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(4.dp))
@@ -353,7 +365,7 @@ fun TajweedEvaluationResultCard(
                         text = if (isPlayingSheikh) "إيقاف القارئ" else "اسمع القراءة الصحيحة",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
-                        color = IslamicGreenPrimary,
+                        color = if (isDarkSurface) Color(0xFF34D399) else IslamicGreenPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -367,13 +379,13 @@ fun TajweedEvaluationResultCard(
                             .heightIn(min = 48.dp)
                             .testTag("tajweed_result_replay_own_btn"),
                         shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, Color(0xFF6B7280)),
+                        border = BorderStroke(1.dp, secondaryTextColor.copy(alpha = 0.6f)),
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
                     ) {
                         Icon(
                             imageVector = if (isPlayingOwnVoice) Icons.Filled.Stop else Icons.Filled.GraphicEq,
                             contentDescription = null,
-                            tint = Color(0xFF374151),
+                            tint = primaryTextColor,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
@@ -381,7 +393,7 @@ fun TajweedEvaluationResultCard(
                             text = if (isPlayingOwnVoice) "إيقاف صوتك" else "اسمع تلاوتك",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFF374151),
+                            color = primaryTextColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )

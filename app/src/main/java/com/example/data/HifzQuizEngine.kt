@@ -34,6 +34,12 @@ data class HifzQuizQuestion(
  */
 object HifzQuizEngine {
 
+    fun hasTrackedSurahs(memoMap: Map<Int, MemorizeStatus>): Boolean {
+        return memoMap.values.any { st ->
+            st == MemorizeStatus.MEMORIZED || st == MemorizeStatus.MEMORIZING || st == MemorizeStatus.NEEDS_REVIEW
+        }
+    }
+
     fun generateSession(
         mode: HifzQuizMode,
         scope: HifzQuizScope,
@@ -51,6 +57,22 @@ object HifzQuizEngine {
             if (ayat.size >= 2) surah to ayat else null
         }
         if (pools.isEmpty()) return emptyList()
+
+        // Build normalized Ayah -> set of Surah IDs across Quran so IDENTIFY_SURAH never asks ambiguous duplicate verses
+        val multiSurahNormalizedTexts: Set<String> = if (mode == HifzQuizMode.IDENTIFY_SURAH) {
+            val surahsByAyahNorm = HashMap<String, MutableSet<Int>>()
+            for (s in QuranData.surahs) {
+                for (a in QuranData.getAyatForSurah(s.id)) {
+                    val norm = MutashabihatEngine.normalizeArabic(a.text)
+                    if (norm.isNotBlank()) {
+                        surahsByAyahNorm.getOrPut(norm) { mutableSetOf() }.add(s.id)
+                    }
+                }
+            }
+            surahsByAyahNorm.filterValues { it.size > 1 }.keys
+        } else {
+            emptySet()
+        }
 
         // Also build a broader fallback distractor pool across nearby/Juz Amma Surahs
         val fallbackPoolSurahs = if (pools.size >= 4) {
@@ -71,14 +93,14 @@ object HifzQuizEngine {
         val questions = mutableListOf<HifzQuizQuestion>()
         val usedKeys = mutableSetOf<String>()
         var attempts = 0
-        val maxAttempts = questionCount * 14
+        val maxAttempts = questionCount * 16
 
         while (questions.size < questionCount && attempts < maxAttempts) {
             attempts++
             val (surah, ayat) = pools[random.nextInt(pools.size)]
             val question = when (mode) {
                 HifzQuizMode.COMPLETE_NEXT_AYAH -> buildNextAyahQuestion(surah, ayat, fallbackPoolSurahs, random)
-                HifzQuizMode.IDENTIFY_SURAH -> buildIdentifySurahQuestion(surah, ayat, random)
+                HifzQuizMode.IDENTIFY_SURAH -> buildIdentifySurahQuestion(surah, ayat, multiSurahNormalizedTexts, random)
                 HifzQuizMode.MISSING_WORD -> buildMissingWordQuestion(surah, ayat, fallbackPoolSurahs, random)
             } ?: continue
 
@@ -166,9 +188,20 @@ object HifzQuizEngine {
     private fun buildIdentifySurahQuestion(
         surah: Surah,
         ayat: List<Ayah>,
+        multiSurahNormalizedTexts: Set<String>,
         random: Random
     ): HifzQuizQuestion? {
-        val eligible = ayat.filter { it.text.length >= 12 }.ifEmpty { ayat }
+        val uniqueEligible = ayat.filter { ayah ->
+            val norm = MutashabihatEngine.normalizeArabic(ayah.text)
+            norm.length >= 12 &&
+                norm !in multiSurahNormalizedTexts &&
+                QuranData.splitAyahWords(ayah.text).size >= 3
+        }
+        val eligible = uniqueEligible.ifEmpty {
+            ayat.filter { MutashabihatEngine.normalizeArabic(it.text) !in multiSurahNormalizedTexts }
+        }
+        if (eligible.isEmpty()) return null
+
         val chosen = eligible[random.nextInt(eligible.size)]
         val sameSectionSurahs = QuranData.surahs
             .filter { it.id != surah.id }
@@ -202,27 +235,36 @@ object HifzQuizEngine {
         random: Random
     ): HifzQuizQuestion? {
         val eligible = ayat.filter { ayah ->
-            ayah.text.trim().split(Regex("\\s+")).count { it.length >= 3 } >= 3
+            QuranData.splitAyahWords(ayah.text).count { w ->
+                MutashabihatEngine.normalizeArabic(w).length >= 3
+            } >= 3
         }
         if (eligible.isEmpty()) return null
         val chosen = eligible[random.nextInt(eligible.size)]
-        val words = chosen.text.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
-        val candidateIndices = words.indices.filter { words[it].length >= 3 }
+        val words = QuranData.splitAyahWords(chosen.text)
+        val candidateIndices = words.indices.filter { MutashabihatEngine.normalizeArabic(words[it]).length >= 3 }
         if (candidateIndices.isEmpty()) return null
 
         val blankIdx = candidateIndices[random.nextInt(candidateIndices.size)]
         val correctWord = words[blankIdx]
+        val correctNorm = MutashabihatEngine.normalizeArabic(correctWord)
         val maskedAyah = words.mapIndexed { i, w -> if (i == blankIdx) "________" else w }.joinToString(" ")
 
-        // Gather realistic distractor Quranic words from same Surah or nearby Surahs
-        val distractorWords = (
-            ayat.flatMap { it.text.trim().split(Regex("\\s+")) } +
-                fallbackPools.take(5).flatMap { pair -> pair.second.take(12).flatMap { it.text.trim().split(Regex("\\s+")) } }
-            )
-            .filter { it.length >= 3 && it != correctWord }
-            .distinct()
-            .shuffled(random)
-            .take(3)
+        // Gather realistic distractor Quranic words deduplicated by normalized form (no duplicate Tashkeel variants)
+        val seenNorms = mutableSetOf(correctNorm)
+        val rawCandidates = (
+            ayat.flatMap { QuranData.splitAyahWords(it.text) } +
+                fallbackPools.take(5).flatMap { pair -> pair.second.take(12).flatMap { QuranData.splitAyahWords(it.text) } }
+            ).shuffled(random)
+
+        val distractorWords = mutableListOf<String>()
+        for (candidate in rawCandidates) {
+            val norm = MutashabihatEngine.normalizeArabic(candidate)
+            if (norm.length >= 3 && seenNorms.add(norm)) {
+                distractorWords.add(candidate)
+                if (distractorWords.size == 3) break
+            }
+        }
 
         if (distractorWords.size < 3) return null
         val allOptions = (distractorWords + correctWord).shuffled(random)

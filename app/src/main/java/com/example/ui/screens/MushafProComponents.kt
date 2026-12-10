@@ -596,15 +596,18 @@ fun MushafActiveAudioBanner(
             .testTag("mushaf_audio_mini_bar")
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
+            // Row 1: Compact Surah, Ayah, Reciter & Mode Badge (never squeezes or wraps vertically)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .clickable(onClick = onOpenReciters)
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 if (audioState.isBuffering) {
                     CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
+                        modifier = Modifier.size(16.dp),
                         color = Color(0xFFFDE68A),
                         strokeWidth = 2.dp
                     )
@@ -613,164 +616,195 @@ fun MushafActiveAudioBanner(
                         Icons.Filled.GraphicEq,
                         contentDescription = null,
                         tint = Color(0xFFFDE68A),
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(16.dp)
                     )
                 }
-                Spacer(modifier = Modifier.width(8.dp))
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clickable(onClick = onOpenReciters)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+
+                Text(
+                    text = "سورة ${activeSurah.nameArabic} • آية ${toArabicDigits(audioState.activeAyahNumber.coerceAtLeast(1))}/${toArabicDigits(activeSurah.ayahCount)}",
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+
+                Text(
+                    text = audioState.currentReciter.name,
+                    color = Color(0xFFD1FAE5),
+                    fontSize = 10.5.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 110.dp)
+                )
+
+                if (audioState.isInTalqeenPause) {
+                    Surface(
+                        color = Color(0xFFD97706),
+                        shape = RoundedCornerShape(6.dp)
+                    ) {
                         Text(
-                            text = "سورة ${activeSurah.nameArabic} • آية ${audioState.activeAyahNumber.coerceAtLeast(1)}/${activeSurah.ayahCount}",
+                            text = "ردّد • ${toArabicDigits(audioState.talqeenRemainingSec)}ث",
                             color = Color.White,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 12.sp,
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.ExtraBold,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                         )
-                        if (audioState.isInTalqeenPause) {
-                            Surface(
-                                color = Color(0xFFD97706),
-                                shape = RoundedCornerShape(6.dp)
-                            ) {
+                    }
+                } else if (audioState.isAyahByAyahMode) {
+                    Surface(
+                        color = IslamicGoldPrimary.copy(alpha = 0.28f),
+                        shape = RoundedCornerShape(6.dp)
+                    ) {
+                        Text(
+                            text = if (repeatMode > 1) {
+                                if (repeatMode == 99) "تكرار ∞" else "${toArabicDigits(audioState.currentAyahRepeatIteration)}/${toArabicDigits(repeatMode)}"
+                            } else "آية بآية",
+                            color = Color(0xFFFDE68A),
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+            }
+
+            // Row 2: Clean Playback Controls Strip (compact height, comfortable touch targets)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color.Black.copy(alpha = 0.14f))
+                    .padding(horizontal = 10.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Surface(
+                        color = if (audioState.hasActiveSleepTimer) IslamicGoldPrimary.copy(alpha = 0.30f) else Color.White.copy(alpha = 0.14f),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier
+                            .clickable(onClick = onOpenSleepTimer)
+                            .testTag("mushaf_sleep_timer_btn")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Bedtime,
+                                contentDescription = "مؤقت النوم",
+                                tint = Color(0xFFFDE68A),
+                                modifier = Modifier.size(13.dp)
+                            )
+                            if (audioState.sleepTimerRemainingSec > 0) {
                                 Text(
-                                    text = "ردّد الآن • ${audioState.talqeenRemainingSec}ث",
-                                    color = Color.White,
-                                    fontSize = 9.5.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                                    text = com.example.service.QuranAudioController.formatSleepTimer(audioState.sleepTimerRemainingSec),
+                                    color = Color(0xFFFDE68A),
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
-                            }
-                        } else if (audioState.isAyahByAyahMode) {
-                            Surface(
-                                color = IslamicGoldPrimary.copy(alpha = 0.28f),
-                                shape = RoundedCornerShape(6.dp)
-                            ) {
+                            } else if (audioState.sleepTimerStopAfterSurah) {
                                 Text(
-                                    text = if (repeatMode > 1) "تكرار ${if (repeatMode == 99) "∞" else "${audioState.currentAyahRepeatIteration}/$repeatMode"}" else "آية بآية",
+                                    text = "نهاية السورة",
                                     color = Color(0xFFFDE68A),
                                     fontSize = 9.5.sp,
                                     fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                             }
                         }
                     }
-                    Text(
-                        text = audioState.currentReciter.name,
-                        color = Color(0xFFD1FAE5),
-                        fontSize = 10.5.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
 
-                // Sleep Timer button / live badge
-                Surface(
-                    color = if (audioState.hasActiveSleepTimer) IslamicGoldPrimary.copy(alpha = 0.30f) else Color.White.copy(alpha = 0.14f),
-                    shape = RoundedCornerShape(7.dp),
-                    modifier = Modifier
-                        .clickable(onClick = onOpenSleepTimer)
-                        .testTag("mushaf_sleep_timer_btn")
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    Surface(
+                        color = Color.White.copy(alpha = 0.14f),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier
+                            .clickable(onClick = onCycleSpeed)
+                            .testTag("mushaf_audio_speed_btn")
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.Bedtime,
-                            contentDescription = "مؤقت النوم",
-                            tint = Color(0xFFFDE68A),
-                            modifier = Modifier.size(12.dp)
+                        Text(
+                            text = "${String.format(java.util.Locale.US, "%.2gx", audioState.playbackSpeed)}",
+                            color = Color(0xFFFDE68A),
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         )
-                        if (audioState.sleepTimerRemainingSec > 0) {
-                            Text(
-                                text = com.example.service.QuranAudioController.formatSleepTimer(audioState.sleepTimerRemainingSec),
-                                color = Color(0xFFFDE68A),
-                                fontSize = 9.5.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        } else if (audioState.sleepTimerStopAfterSurah) {
-                            Text(
-                                text = "نهاية السورة",
-                                color = Color(0xFFFDE68A),
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
                     }
                 }
-                Spacer(modifier = Modifier.width(4.dp))
 
-                // Speed pill
-                Surface(
-                    color = Color.White.copy(alpha = 0.14f),
-                    shape = RoundedCornerShape(7.dp),
-                    modifier = Modifier
-                        .clickable(onClick = onCycleSpeed)
-                        .testTag("mushaf_audio_speed_btn")
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    Text(
-                        text = "${String.format(java.util.Locale.US, "%.2gx", audioState.playbackSpeed)}",
-                        color = Color(0xFFFDE68A),
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
-                    )
-                }
-
-                IconButton(
-                    onClick = onPreviousAyah,
-                    modifier = Modifier
-                        .size(32.dp)
-                        .testTag("mushaf_prev_ayah_btn")
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.SkipPrevious,
-                        contentDescription = "الآية السابقة",
-                        tint = Color.White,
-                        modifier = Modifier.size(19.dp)
-                    )
-                }
-                IconButton(
-                    onClick = onTogglePlayPause,
-                    modifier = Modifier
-                        .size(34.dp)
-                        .testTag("mushaf_play_pause_btn")
-                ) {
-                    Icon(
-                        imageVector = if (audioState.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                        contentDescription = if (audioState.isPlaying) "إيقاف مؤقت" else "تشغيل",
-                        tint = Color(0xFFFDE68A),
-                        modifier = Modifier.size(21.dp)
-                    )
-                }
-                IconButton(
-                    onClick = onNextAyah,
-                    modifier = Modifier
-                        .size(32.dp)
-                        .testTag("mushaf_next_ayah_btn")
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.SkipNext,
-                        contentDescription = "الآية التالية",
-                        tint = Color.White,
-                        modifier = Modifier.size(19.dp)
-                    )
-                }
-                IconButton(
-                    onClick = onStop,
-                    modifier = Modifier
-                        .size(32.dp)
-                        .testTag("mushaf_stop_audio_btn")
-                ) {
-                    Icon(Icons.Filled.Stop, contentDescription = "إيقاف التلاوة", tint = Color.White, modifier = Modifier.size(18.dp))
+                    IconButton(
+                        onClick = onPreviousAyah,
+                        modifier = Modifier
+                            .size(36.dp)
+                            .testTag("mushaf_prev_ayah_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.SkipPrevious,
+                            contentDescription = "الآية السابقة",
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = onTogglePlayPause,
+                        modifier = Modifier
+                            .size(38.dp)
+                            .testTag("mushaf_play_pause_btn")
+                    ) {
+                        Icon(
+                            imageVector = if (audioState.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                            contentDescription = if (audioState.isPlaying) "إيقاف مؤقت" else "تشغيل",
+                            tint = Color(0xFFFDE68A),
+                            modifier = Modifier.size(23.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = onNextAyah,
+                        modifier = Modifier
+                            .size(36.dp)
+                            .testTag("mushaf_next_ayah_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.SkipNext,
+                            contentDescription = "الآية التالية",
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = onStop,
+                        modifier = Modifier
+                            .size(36.dp)
+                            .testTag("mushaf_stop_audio_btn")
+                    ) {
+                        Icon(
+                            Icons.Filled.Stop,
+                            contentDescription = "إيقاف التلاوة",
+                            tint = Color.White,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
                 }
             }
+
             LinearProgressIndicator(
                 progress = { ayahFraction },
                 modifier = Modifier

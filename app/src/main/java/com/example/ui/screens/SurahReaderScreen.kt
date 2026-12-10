@@ -1,16 +1,26 @@
 package com.example.ui.screens
 
+import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.widget.Toast
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -39,7 +49,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -165,13 +177,40 @@ fun SurahReaderScreen(
         QuranData.surahs.find { it.id == surahId } ?: QuranData.surahs.first()
     }
 
-    // 604 pages in Medina Mushaf
-    val startPage = initialPageNumber ?: targetSurah.page
+    // Observe full 6,236-Ayah offline Quran loading state reactively
+    val isFullQuranLoaded by QuranData.fullQuranLoaded.collectAsState()
+    LaunchedEffect(Unit) {
+        if (!QuranData.isFullOfflineQuranLoaded()) {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                QuranData.ensureFullQuranLoaded(context.applicationContext)
+            }
+        }
+    }
+
+    // 604 pages in Medina Mushaf — honor initialAyahNumber accurately!
+    val startPage = remember(surahId, initialAyahNumber, initialPageNumber) {
+        initialPageNumber ?: if (initialAyahNumber > 1) {
+            QuranData.getApproxPageForAyah(surahId, initialAyahNumber)
+        } else {
+            targetSurah.page
+        }
+    }
     val initialPageZeroIndexed = (startPage - 1).coerceIn(0, 603)
     val pagerState = rememberPagerState(
         initialPage = initialPageZeroIndexed,
         pageCount = { 604 }
     )
+
+    // If full Quran finishes loading shortly after opening on a specific Ayah, snap to its exact page
+    LaunchedEffect(isFullQuranLoaded, surahId, initialAyahNumber, initialPageNumber) {
+        if (isFullQuranLoaded && initialPageNumber == null && initialAyahNumber > 1) {
+            val exactPage = QuranData.getApproxPageForAyah(surahId, initialAyahNumber)
+            val exactIdx = (exactPage - 1).coerceIn(0, 603)
+            if (pagerState.currentPage != exactIdx) {
+                pagerState.scrollToPage(exactIdx)
+            }
+        }
+    }
 
     val settings by userPrefs.settings.collectAsState()
     val audioController = remember { QuranAudioController.getInstance() }
@@ -195,11 +234,47 @@ fun SurahReaderScreen(
     var showRecitersSheet by remember { mutableStateOf(false) }
     var showSleepTimerDialog by remember { mutableStateOf(false) }
     var showQuickToolsDialog by remember { mutableStateOf(false) }
+    var showPageTafseerDialog by remember { mutableStateOf(false) }
     var isImmersiveMode by remember { mutableStateOf(false) }
     var activeHifzMask by remember { mutableStateOf(HifzMaskMode.SHOW_ALL) }
     var lastDayThemeId by remember { mutableStateOf(if (settings.mushafPaperTheme == "night") "parchment" else settings.mushafPaperTheme) }
-    var repeatCountMode by remember { mutableIntStateOf(1) } // 1x, 3x, 7x, 99 (infinite)
+    val repeatCountMode = audioState.ayahRepeatTarget
     var isPageZoomed by remember { mutableStateOf(false) }
+
+    // True Full-Screen Mode: hide Android status bar & navigation bar via WindowInsetsControllerCompat
+    // and ALWAYS restore them when exiting immersive mode or leaving the Mushaf screen.
+    DisposableEffect(isImmersiveMode, view) {
+        val window = context.findActivity()?.window
+        val controller = window?.let { WindowCompat.getInsetsController(it, view) }
+        if (controller != null) {
+            if (isImmersiveMode) {
+                controller.systemBarsBehavior =
+                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                controller.hide(WindowInsetsCompat.Type.systemBars())
+            } else {
+                controller.show(WindowInsetsCompat.Type.systemBars())
+            }
+        }
+        onDispose {
+            controller?.show(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+
+    androidx.activity.compose.BackHandler {
+        when {
+            selectedAyahForDetails != null -> selectedAyahForDetails = null
+            ayahForTadabbur != null -> ayahForTadabbur = null
+            showPageTafseerDialog -> showPageTafseerDialog = false
+            showQuickToolsDialog -> showQuickToolsDialog = false
+            showJumpDialog -> showJumpDialog = false
+            showBookmarksDialog -> showBookmarksDialog = false
+            showThemeDialog -> showThemeDialog = false
+            showRecitersSheet -> showRecitersSheet = false
+            showSleepTimerDialog -> showSleepTimerDialog = false
+            isImmersiveMode -> isImmersiveMode = false
+            else -> onBack()
+        }
+    }
 
     // Live Next-Prayer Countdown Pill inside Wahy Top Bar
     val activeCity = remember(
@@ -258,11 +333,18 @@ fun SurahReaderScreen(
         }
     }
 
-    // Auto-follow recited Ayah across Mushaf pages seamlessly
-    LaunchedEffect(audioState.currentSurah?.id, audioState.activeAyahNumber, audioState.isPlaying) {
+    // Auto-follow recited Ayah across Mushaf pages ONLY when audio is actively playing (never jump ahead during buffering!)
+    LaunchedEffect(
+        audioState.currentSurah?.id,
+        audioState.activeAyahNumber,
+        audioState.isPlaying,
+        audioState.isBuffering,
+        isFullQuranLoaded
+    ) {
         val activeS = audioState.currentSurah
-        if (activeS != null && audioState.isPlaying && audioState.activeAyahNumber > 0 && !isScrubbingPage) {
-            val targetPage = QuranData.getApproxPageForAyah(activeS.id, audioState.activeAyahNumber)
+        if (activeS != null && audioState.isPlaying && !audioState.isBuffering && !isScrubbingPage) {
+            val ayahNum = audioState.activeAyahNumber.coerceAtLeast(1)
+            val targetPage = QuranData.getApproxPageForAyah(activeS.id, ayahNum)
             val targetIdx = (targetPage - 1).coerceIn(0, 603)
             if (pagerState.currentPage != targetIdx) {
                 pagerState.animateScrollToPage(targetIdx)
@@ -270,7 +352,22 @@ fun SurahReaderScreen(
         }
     }
 
-    val currentPageData = remember(currentPageNumber) {
+    // Hands-free Auto-Page-Flip in Medina Image Mode (without EVER switching away from image mode!)
+    LaunchedEffect(settings.mushafAutoScrollSpeed, settings.mushafViewMode, pagerState.currentPage, isPageZoomed, isScrubbingPage) {
+        if (settings.mushafViewMode == "mushaf_page" && settings.mushafAutoScrollSpeed > 0 && !isPageZoomed && !isScrubbingPage) {
+            val intervalMs = when (settings.mushafAutoScrollSpeed) {
+                1 -> 45_000L
+                2 -> 30_000L
+                else -> 18_000L
+            }
+            delay(intervalMs)
+            if (pagerState.currentPage < 603) {
+                pagerState.animateScrollToPage(pagerState.currentPage + 1)
+            }
+        }
+    }
+
+    val currentPageData = remember(currentPageNumber, isFullQuranLoaded) {
         QuranData.getPageData(currentPageNumber)
     }
     val currentSurah = currentPageData.surahs.firstOrNull()?.surah ?: targetSurah
@@ -302,19 +399,70 @@ fun SurahReaderScreen(
         context.startActivity(Intent.createChooser(intent, "مشاركة الآية"))
     }
 
-    // Full-Screen Immersive Wahy Canvas with Tap-to-Reveal Floating Top & Bottom Emerald Pills
+    // Smart helper: Play / Pause synced directly to the current Mushaf page & Ayah-by-Ayah highlighting
+    val togglePlayFromCurrentPage: () -> Unit = {
+        val activeS = audioState.currentSurah
+        val isActiveOnCurrentPage = activeS != null && currentPageData.surahs.any { sOnPage ->
+            sOnPage.surah.id == activeS.id &&
+                (audioState.activeAyahNumber <= 0 || sOnPage.ayat.any { it.number == audioState.activeAyahNumber })
+        }
+        when {
+            audioState.isPlaying -> audioController.togglePlayPause()
+            isActiveOnCurrentPage -> audioController.togglePlayPause()
+            else -> {
+                val firstSurahOnPage = currentPageData.surahs.firstOrNull()?.surah ?: currentSurah
+                val firstAyahOnPage = currentPageData.surahs.firstOrNull()?.ayat?.firstOrNull()?.number ?: 1
+                audioController.seekToAyah(firstSurahOnPage, firstAyahOnPage)
+            }
+        }
+    }
+
+    val isAudioHighlightingActive = audioState.currentSurah != null &&
+        (audioState.isPlaying || audioState.isBuffering || audioState.activeAyahNumber > 0)
+    val highlightedSurahId = if (isAudioHighlightingActive) audioState.currentSurah?.id else null
+    val highlightedAyahNumber = if (isAudioHighlightingActive) audioState.activeAyahNumber.coerceAtLeast(1) else 0
+
+    // Zero-Overlap Mushaf Architecture:
+    // Normal Mode: Top Bar -> Mushaf Canvas (weight 1f) -> Docked Bottom Bar (with integrated Audio Strip)
+    // Full-Screen Mode: Top & Bottom bars collapse smoothly so the Mushaf fills 100% of the screen!
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(currentPalette.pageBackground)
     ) {
-        // Real 604-Page Horizontal Flip Pager filling edge-to-edge cleanly
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-        ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            // 1. Docked Top Bar (sits cleanly ABOVE Mushaf — never overlaps Quran verses)
+            AnimatedVisibility(
+                visible = !isImmersiveMode,
+                enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
+                exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut()
+            ) {
+                WahyFloatingTopBar(
+                    isNightTheme = currentPalette.id == "night",
+                    isBookmarked = isBookmarkedPage,
+                    prayerCountdown = livePrayerCountdown,
+                    onBack = onBack,
+                    onOpenBookmarks = { showBookmarksDialog = true },
+                    onToggleNightMode = {
+                        if (currentPalette.id == "night") {
+                            userPrefs.setMushafPaperTheme(lastDayThemeId.ifBlank { "parchment" })
+                        } else {
+                            lastDayThemeId = currentPalette.id
+                            userPrefs.setMushafPaperTheme("night")
+                        }
+                    },
+                    onOpenPageTafseer = { showPageTafseerDialog = true },
+                    onOpenIndex = { showJumpDialog = true },
+                    onOpenSettings = { showThemeDialog = true }
+                )
+            }
+
+            // 2. Mushaf Canvas (fills 100% of remaining space in normal mode, or full screen in immersive mode!)
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+            ) {
                 HorizontalPager(
                     state = pagerState,
                     userScrollEnabled = !isPageZoomed,
@@ -324,7 +472,7 @@ fun SurahReaderScreen(
                         .testTag("mushaf_horizontal_pager")
                 ) { pageIdx ->
                     val pageNumber = pageIdx + 1
-                    val pageData = remember(pageNumber) {
+                    val pageData = remember(pageNumber, isFullQuranLoaded) {
                         QuranData.getPageData(pageNumber)
                     }
                     val pageOffset = ((pagerState.currentPage - pageIdx) + pagerState.currentPageOffsetFraction)
@@ -421,6 +569,9 @@ fun SurahReaderScreen(
                                                         zoomScale = nextScale
                                                         panOffset = Offset.Zero
                                                         isPageZoomed = nextScale > 1.05f
+                                                    },
+                                                    onLongPress = {
+                                                        showPageTafseerDialog = true
                                                     }
                                                 )
                                             }
@@ -453,6 +604,9 @@ fun SurahReaderScreen(
                                                     currentPalette = currentPalette,
                                                     fontSizeSp = fontSizeSp,
                                                     nightFilter = nightFilter,
+                                                    activeAudioSurahId = highlightedSurahId,
+                                                    activeAudioAyahNumber = highlightedAyahNumber,
+                                                    isAudioPlaying = audioState.isPlaying,
                                                     onAyahClick = { s, a -> selectedAyahForDetails = s to a },
                                                     modifier = Modifier
                                                         .weight(1f)
@@ -465,13 +619,16 @@ fun SurahReaderScreen(
                                                         .fillMaxHeight()
                                                         .background(currentPalette.frameColor.copy(alpha = 0.45f))
                                                 )
-                                                val nextPageData = remember(pageNumber + 1) { QuranData.getPageData(pageNumber + 1) }
+                                                val nextPageData = remember(pageNumber + 1, isFullQuranLoaded) { QuranData.getPageData(pageNumber + 1) }
                                                 MushafMirrorImage(
                                                     pageNumber = pageNumber + 1,
                                                     pageData = nextPageData,
                                                     currentPalette = currentPalette,
                                                     fontSizeSp = fontSizeSp,
                                                     nightFilter = nightFilter,
+                                                    activeAudioSurahId = highlightedSurahId,
+                                                    activeAudioAyahNumber = highlightedAyahNumber,
+                                                    isAudioPlaying = audioState.isPlaying,
                                                     onAyahClick = { s, a -> selectedAyahForDetails = s to a },
                                                     modifier = Modifier
                                                         .weight(1f)
@@ -480,13 +637,16 @@ fun SurahReaderScreen(
                                                 )
                                             }
                                         } else {
-                                            // 📖 King Fahd Complex Official Medina Mushaf Page with automatic CDN mirror fallback
+                                            // 📖 King Fahd Complex Official Medina Mushaf Page with automatic CDN mirror fallback & live Ayah highlighting
                                             MushafMirrorImage(
                                                 pageNumber = pageNumber,
                                                 pageData = pageData,
                                                 currentPalette = currentPalette,
                                                 fontSizeSp = fontSizeSp,
                                                 nightFilter = nightFilter,
+                                                activeAudioSurahId = highlightedSurahId,
+                                                activeAudioAyahNumber = highlightedAyahNumber,
+                                                isAudioPlaying = audioState.isPlaying,
                                                 onAyahClick = { s, a -> selectedAyahForDetails = s to a },
                                                 modifier = Modifier
                                                     .fillMaxSize()
@@ -539,11 +699,22 @@ fun SurahReaderScreen(
                                         hifzMaskMode = activeHifzMask,
                                         mistakeMarks = settings.hifzMistakeMarks,
                                         autoScrollSpeed = if (pagerState.currentPage == pageIdx) settings.mushafAutoScrollSpeed else 0,
+                                        isHudVisible = !isImmersiveMode,
+                                        hasActiveAudioBanner = audioState.currentSurah != null,
+                                        initialFocusSurahId = if (initialAyahNumber > 1) surahId else null,
+                                        initialFocusAyahNumber = if (initialAyahNumber > 1) initialAyahNumber else 0,
                                         activeAudioSurahId = if (audioState.isPlaying || audioState.isBuffering || audioState.activeAyahNumber > 0) audioState.currentSurah?.id else null,
                                         activeAudioAyahNumber = if (audioState.currentSurah != null) audioState.activeAyahNumber else 0,
                                         onToggleHud = { isImmersiveMode = !isImmersiveMode },
                                         onAyahClick = { s, a -> selectedAyahForDetails = s to a },
-                                        onPlayFromAyah = { s, a -> audioController.seekToAyah(s, a.number) }
+                                        onPlayFromAyah = { s, a -> audioController.seekToAyah(s, a.number) },
+                                        onAutoScrollReachedEnd = {
+                                            if (pagerState.currentPage == pageIdx && pageIdx < 603) {
+                                                coroutineScope.launch {
+                                                    pagerState.animateScrollToPage(pageIdx + 1)
+                                                }
+                                            }
+                                        }
                                     )
                                 }
 
@@ -627,72 +798,73 @@ fun SurahReaderScreen(
                 }
                 }
 
-                // Live Highlighted Active-Ayah Verse Overlay in Medina Mushaf Page Mode
-                val recitedSurah = audioState.currentSurah
-                val recitedAyahObj = remember(recitedSurah?.id, audioState.activeAyahNumber) {
-                    if (recitedSurah != null && audioState.activeAyahNumber > 0) {
-                        QuranData.getAyatForSurah(recitedSurah.id).find { it.number == audioState.activeAyahNumber }
-                    } else null
-                }
+                // Ultra-slim Full-Screen floating mini-pill (ONLY in Full-Screen mode, tucked at bottom edge)
                 androidx.compose.animation.AnimatedVisibility(
-                    visible = settings.mushafViewMode == "mushaf_page" && recitedSurah != null && recitedAyahObj != null && !isScrubbingPage,
-                    enter = fadeIn(),
-                    exit = fadeOut(),
+                    visible = isImmersiveMode && !isScrubbingPage,
+                    enter = fadeIn() + slideInVertically { it },
+                    exit = fadeOut() + slideOutVertically { it },
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                        .padding(bottom = 8.dp)
                 ) {
-                    if (recitedSurah != null && recitedAyahObj != null) {
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = currentPalette.pageBackground.copy(alpha = 0.96f),
-                            shadowElevation = 8.dp,
-                            border = androidx.compose.foundation.BorderStroke(1.8.dp, IslamicGoldPrimary),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { selectedAyahForDetails = recitedSurah to recitedAyahObj }
-                                .testTag("mushaf_live_ayah_overlay")
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = IslamicGreenPrimary.copy(alpha = 0.86f),
+                        border = BorderStroke(0.9.dp, Color(0x88FDE68A)),
+                        shadowElevation = 6.dp,
+                        modifier = Modifier.testTag("mushaf_fullscreen_mini_bar")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Column(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
+                            IconButton(
+                                onClick = { togglePlayFromCurrentPage() },
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .testTag("mushaf_fullscreen_play_btn")
                             ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Surface(
-                                        color = IslamicGreenPrimary.copy(alpha = 0.14f),
-                                        shape = RoundedCornerShape(8.dp)
-                                    ) {
-                                        Text(
-                                            text = "♫ الآية ${recitedAyahObj.number} • سورة ${recitedSurah.nameArabic}",
-                                            fontSize = 10.5.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = IslamicGreenPrimary,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                        )
-                                    }
-                                    Text(
-                                        text = "اضغط للتفسير",
-                                        fontSize = 10.sp,
-                                        color = IslamicGoldDark,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                }
-                                Spacer(modifier = Modifier.height(4.dp))
+                                Icon(
+                                    imageVector = if (audioState.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                    contentDescription = if (audioState.isPlaying) "إيقاف مؤقت" else "تشغيل التلاوة",
+                                    tint = Color(0xFFFDE68A),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            val playingSurah = audioState.currentSurah
+                            if (audioState.isPlaying && playingSurah != null) {
                                 Text(
-                                    text = "${recitedAyahObj.text} ﴿${recitedAyahObj.number}﴾",
-                                    fontFamily = AmiriFontFamily,
-                                    fontSize = 17.sp,
-                                    lineHeight = 27.sp,
+                                    text = "♫ ${playingSurah.nameArabic} • آية ${toArabicDigits(audioState.activeAyahNumber.coerceAtLeast(1))}",
+                                    color = Color(0xFFFDE68A),
+                                    fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = currentPalette.textColor,
-                                    textAlign = TextAlign.Center,
-                                    maxLines = 3,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.fillMaxWidth()
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 4.dp)
+                                )
+                            } else {
+                                Text(
+                                    text = "ص ${toArabicDigits(currentPageNumber)} / ٦٠٤",
+                                    color = Color.White,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 4.dp)
+                                )
+                            }
+                            IconButton(
+                                onClick = { isImmersiveMode = false },
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .testTag("mushaf_exit_fullscreen_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.FullscreenExit,
+                                    contentDescription = "إنهاء وضع ملء الشاشة",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(20.dp)
                                 )
                             }
                         }
@@ -744,101 +916,21 @@ fun SurahReaderScreen(
                 }
             }
 
-            // Floating Toast / Feedback Pill
-            androidx.compose.animation.AnimatedVisibility(
-                visible = bookmarkMessage != null,
-                enter = fadeIn() + slideInVertically { -it },
-                exit = fadeOut() + slideOutVertically { -it },
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .statusBarsPadding()
-                    .padding(top = if (isImmersiveMode) 10.dp else 68.dp, start = 20.dp, end = 20.dp)
-            ) {
-                bookmarkMessage?.let { msg ->
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = IslamicGreenPrimary.copy(alpha = 0.95f),
-                        shadowElevation = 6.dp,
-                        border = BorderStroke(1.dp, Color(0x88FDE68A))
-                    ) {
-                        Text(
-                            text = msg,
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 12.sp,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp)
-                        )
-                    }
-                }
-            }
-
-            // Wahy Floating Top Bar + Active Audio Banner (Tap page to toggle cleanly)
-            androidx.compose.animation.AnimatedVisibility(
+            // 3. Docked Bottom Bar with Merged Audio Strip + Scrubber + 5-Action Pill Dock (NEVER overlaps Mushaf!)
+            AnimatedVisibility(
                 visible = !isImmersiveMode,
-                enter = fadeIn() + slideInVertically { -it },
-                exit = fadeOut() + slideOutVertically { -it },
-                modifier = Modifier.align(Alignment.TopCenter)
+                enter = expandVertically(expandFrom = Alignment.Bottom) + fadeIn(),
+                exit = shrinkVertically(shrinkTowards = Alignment.Bottom) + fadeOut()
             ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    WahyFloatingTopBar(
-                        isNightTheme = currentPalette.id == "night",
-                        isBookmarked = isBookmarkedPage,
-                        prayerCountdown = livePrayerCountdown,
-                        onBack = onBack,
-                        onOpenBookmarks = { showBookmarksDialog = true },
-                        onToggleNightMode = {
-                            if (currentPalette.id == "night") {
-                                userPrefs.setMushafPaperTheme(lastDayThemeId.ifBlank { "parchment" })
-                            } else {
-                                lastDayThemeId = currentPalette.id
-                                userPrefs.setMushafPaperTheme("night")
-                            }
-                        },
-                        onOpenIndex = { showJumpDialog = true },
-                        onOpenSettings = { showThemeDialog = true }
-                    )
-                    if (audioState.currentSurah != null) {
-                        val speedSteps = listOf(0.75f, 1.0f, 1.25f)
-                        Box(modifier = Modifier.padding(horizontal = 10.dp)) {
-                            Surface(
-                                shape = RoundedCornerShape(16.dp),
-                                shadowElevation = 6.dp
-                            ) {
-                                MushafActiveAudioBanner(
-                                    audioState = audioState,
-                                    repeatMode = repeatCountMode,
-                                    onTogglePlayPause = { audioController.togglePlayPause() },
-                                    onPreviousAyah = { audioController.previousAyah() },
-                                    onNextAyah = { audioController.nextAyah() },
-                                    onCycleSpeed = {
-                                        val idx = speedSteps.indexOfFirst { kotlin.math.abs(it - audioState.playbackSpeed) < 0.05f }
-                                        audioController.setPlaybackSpeed(speedSteps[(idx + 1) % speedSteps.size])
-                                    },
-                                    onOpenSleepTimer = { showSleepTimerDialog = true },
-                                    onStop = { audioController.stop() },
-                                    onOpenReciters = { showRecitersSheet = true }
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Wahy Floating Bottom Stack (Scrubber Slider + 5-Action Emerald Pill Dock)
-            androidx.compose.animation.AnimatedVisibility(
-                visible = !isImmersiveMode,
-                enter = fadeIn() + slideInVertically { it },
-                exit = fadeOut() + slideOutVertically { it },
-                modifier = Modifier.align(Alignment.BottomCenter)
-            ) {
+                val speedSteps = remember { listOf(0.75f, 1.0f, 1.25f) }
                 WahyFloatingBottomBar(
                     isNightTheme = currentPalette.id == "night",
+                    isImageMode = settings.mushafViewMode == "mushaf_page",
                     scrubPageValue = scrubPageValue,
-                    isPlaying = audioState.currentSurah?.id == currentSurah.id && audioState.isPlaying,
+                    audioState = audioState,
+                    isPlaying = audioState.isPlaying,
                     isBookmarked = isBookmarkedPage,
                     isCurrentPageRead = isCurrentPageRead,
-                    autoScrollSpeed = settings.mushafAutoScrollSpeed,
                     activeHifzMask = activeHifzMask,
                     onScrubChange = { newVal ->
                         isScrubbingPage = true
@@ -851,33 +943,64 @@ fun SurahReaderScreen(
                             pagerState.scrollToPage(targetIdx)
                         }
                     },
-                    onTogglePlay = {
-                        if (audioState.currentSurah?.id == currentSurah.id && audioState.isPlaying) {
-                            audioController.togglePlayPause()
+                    onTogglePlay = { togglePlayFromCurrentPage() },
+                    onPreviousAyah = { audioController.previousAyah() },
+                    onNextAyah = { audioController.nextAyah() },
+                    onCycleSpeed = {
+                        val idx = speedSteps.indexOfFirst { kotlin.math.abs(it - audioState.playbackSpeed) < 0.05f }
+                        audioController.setPlaybackSpeed(speedSteps[(idx + 1) % speedSteps.size])
+                    },
+                    onToggleViewMode = {
+                        val nextMode = if (settings.mushafViewMode == "mushaf_page") "mushaf_text" else "mushaf_page"
+                        userPrefs.setMushafViewMode(nextMode)
+                        bookmarkMessage = if (nextMode == "mushaf_text") {
+                            "تم التبديل للمصحف النصي بتظليل دقيق لكل آية"
                         } else {
-                            audioController.playSurah(currentSurah)
+                            "تم التبديل للمصحف الورقي المصوّر"
                         }
                     },
+                    onStopAudio = { audioController.stop() },
                     onOpenReciters = { showRecitersSheet = true },
                     onOpenBookmarks = { showBookmarksDialog = true },
                     onOpenQuickTools = { showQuickToolsDialog = true },
-                    onCycleAutoScroll = {
-                        val nextSpeed = (settings.mushafAutoScrollSpeed + 1) % 4
-                        if (nextSpeed > 0 && settings.mushafViewMode == "mushaf_page") {
-                            userPrefs.setMushafViewMode("mushaf_text")
-                        }
-                        userPrefs.setMushafAutoScrollSpeed(nextSpeed)
-                        bookmarkMessage = when (nextSpeed) {
-                            1 -> "تم تفعيل التمرير التلقائي (بطيء) ⬇"
-                            2 -> "التمرير التلقائي (متوسط) ⬇⬇"
-                            3 -> "التمرير التلقائي (سريع) ⬇⬇⬇"
-                            else -> "تم إيقاف التمرير التلقائي"
-                        }
+                    onEnterFullScreen = {
+                        isImmersiveMode = true
+                        bookmarkMessage = "وضع ملء الشاشة • اسحب للتنقل بين الصفحات أو اضغط لإظهار الأشرطة"
                     },
                     onOpenJumpSearch = { showJumpDialog = true }
                 )
             }
         }
+
+        // Floating Toast / Feedback Pill
+        androidx.compose.animation.AnimatedVisibility(
+            visible = bookmarkMessage != null,
+            enter = fadeIn() + slideInVertically { -it },
+            exit = fadeOut() + slideOutVertically { -it },
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(top = if (isImmersiveMode) 10.dp else 64.dp, start = 20.dp, end = 20.dp)
+        ) {
+            bookmarkMessage?.let { msg ->
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = IslamicGreenPrimary.copy(alpha = 0.95f),
+                    shadowElevation = 6.dp,
+                    border = BorderStroke(1.dp, Color(0x88FDE68A))
+                ) {
+                    Text(
+                        text = msg,
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp)
+                    )
+                }
+            }
+        }
+    }
 
     // 4-Tab Specialized Mushaf Index & Jump Dialog (Surahs / 30 Juz / Bookmarks / Page)
     if (showJumpDialog) {
@@ -971,9 +1094,6 @@ fun SurahReaderScreen(
                 }
             },
             onSelectAutoScrollSpeed = { spd ->
-                if (spd > 0 && settings.mushafViewMode == "mushaf_page") {
-                    userPrefs.setMushafViewMode("mushaf_text")
-                }
                 userPrefs.setMushafAutoScrollSpeed(spd)
             },
             onToggleTalqeenPause = { enabled ->
@@ -981,14 +1101,14 @@ fun SurahReaderScreen(
                 bookmarkMessage = if (enabled) "تم تفعيل وقفة التلقين للترديد خلف القارئ 🎙" else "تم إيقاف وقفة التلقين"
             },
             onCycleRepeat = {
-                repeatCountMode = when (repeatCountMode) {
+                val nextRepeat = when (repeatCountMode) {
                     1 -> 3
                     3 -> 5
                     5 -> 7
                     7 -> 99
                     else -> 1
                 }
-                audioController.setAyahRepeatCount(repeatCountMode)
+                audioController.setAyahRepeatCount(nextRepeat)
             },
             onToggleMarkPageRead = {
                 val nowRead = userPrefs.toggleMushafPageRead(currentPageNumber)
@@ -1138,9 +1258,9 @@ fun SurahReaderScreen(
                         modifier = Modifier.fillMaxWidth()
                     )
 
-                    // Interactive Maher Word Mistake Marker Strip (tap any word to mark amber/red)
+                    // Interactive Maher Word Mistake Marker Strip (uses canonical tokenizer so indices match Maher Voice)
                     val ayahWords = remember(ayah.text) {
-                        ayah.text.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+                        QuranData.splitAyahWords(ayah.text)
                     }
                     LazyRow(
                         horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -1364,20 +1484,40 @@ fun SurahReaderScreen(
                                         }
                                     }
                                     4 -> {
-                                        val mutashabihat = remember(surahObj.id, ayah.number) {
-                                            MutashabihatEngine.findSimilarVerses(surahObj, ayah)
+                                        var mutashabihat by remember(surahObj.id, ayah.number) {
+                                            mutableStateOf<List<MutashabihMatch>?>(null)
                                         }
-                                        MutashabihatComparisonSection(
-                                            matches = mutashabihat,
-                                            onJumpToMatch = { match ->
-                                                val targetPg = QuranData.getApproxPageForAyah(match.surah.id, match.ayah.number)
-                                                selectedAyahForDetails = null
-                                                coroutineScope.launch {
-                                                    pagerState.animateScrollToPage((targetPg - 1).coerceIn(0, 603))
-                                                }
-                                                bookmarkMessage = "الانتقال إلى سورة ${match.surah.nameArabic} • آية ${match.ayah.number}"
+                                        LaunchedEffect(surahObj.id, ayah.number) {
+                                            mutashabihat = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                                                MutashabihatEngine.findSimilarVerses(surahObj, ayah)
                                             }
-                                        )
+                                        }
+                                        val loadedMatches = mutashabihat
+                                        if (loadedMatches == null) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(vertical = 14.dp),
+                                                horizontalArrangement = Arrangement.Center,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = IslamicGreenPrimary)
+                                                Spacer(modifier = Modifier.width(8.dp))
+                                                Text("جاري البحث عن المتشابهات اللفظية...", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
+                                        } else {
+                                            MutashabihatComparisonSection(
+                                                matches = loadedMatches,
+                                                onJumpToMatch = { match ->
+                                                    val targetPg = QuranData.getApproxPageForAyah(match.surah.id, match.ayah.number)
+                                                    selectedAyahForDetails = null
+                                                    coroutineScope.launch {
+                                                        pagerState.animateScrollToPage((targetPg - 1).coerceIn(0, 603))
+                                                    }
+                                                    bookmarkMessage = "الانتقال إلى سورة ${match.surah.nameArabic} • آية ${match.ayah.number}"
+                                                }
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -1534,6 +1674,143 @@ fun SurahReaderScreen(
             onDismiss = { showSleepTimerDialog = false }
         )
     }
+
+    // Quick "تفسير واستماع آيات الصفحة" Dialog — accessible in Medina Image Mode via Top Bar button or Long-Press
+    if (showPageTafseerDialog) {
+        AlertDialog(
+            onDismissRequest = { showPageTafseerDialog = false },
+            title = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.AutoStories,
+                        contentDescription = null,
+                        tint = IslamicGreenPrimary,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Column {
+                        Text(
+                            text = "تفسير آيات صفحة ${toArabicDigits(currentPageNumber)}",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 16.sp,
+                            color = IslamicGreenPrimary
+                        )
+                        Text(
+                            text = "اضغط على أي آية للتفسير أو زر التشغيل للاستماع منها",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            },
+            text = {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 400.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    currentPageData.surahs.forEach { surahOnPage ->
+                        item(key = "page_tafseer_header_${surahOnPage.surah.id}") {
+                            Surface(
+                                color = IslamicGreenPrimary.copy(alpha = 0.12f),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = "سورة ${surahOnPage.surah.nameArabic}",
+                                    fontFamily = AmiriFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 15.sp,
+                                    color = IslamicGreenPrimary,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+                        items(
+                            items = surahOnPage.ayat,
+                            key = { "page_tafseer_${surahOnPage.surah.id}_${it.number}" }
+                        ) { ayah ->
+                            val isActiveAyah = audioState.currentSurah?.id == surahOnPage.surah.id &&
+                                audioState.activeAyahNumber == ayah.number
+                            val briefTafseer = remember(surahOnPage.surah.id, ayah.number) {
+                                TafseerData.getTafseer(surahOnPage.surah.id, ayah.number).muyassar
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (isActiveAyah) {
+                                    IslamicGoldLight.copy(alpha = 0.35f)
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                                },
+                                border = if (isActiveAyah) BorderStroke(1.dp, IslamicGoldPrimary) else null,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        showPageTafseerDialog = false
+                                        selectedAyahForDetails = surahOnPage.surah to ayah
+                                    }
+                                    .testTag("page_tafseer_ayah_${surahOnPage.surah.id}_${ayah.number}")
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "${ayah.text} ﴿${toArabicDigits(ayah.number)}﴾",
+                                            fontFamily = AmiriFontFamily,
+                                            fontSize = 15.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            lineHeight = 24.sp,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        if (briefTafseer.isNotBlank()) {
+                                            Spacer(modifier = Modifier.height(3.dp))
+                                            Text(
+                                                text = briefTafseer,
+                                                fontSize = 11.5.sp,
+                                                lineHeight = 17.sp,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                    FilledTonalIconButton(
+                                        onClick = {
+                                            audioController.seekToAyah(surahOnPage.surah, ayah.number)
+                                            showPageTafseerDialog = false
+                                        },
+                                        modifier = Modifier
+                                            .size(38.dp)
+                                            .testTag("page_tafseer_play_${surahOnPage.surah.id}_${ayah.number}")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.PlayArrow,
+                                            contentDescription = "استماع من الآية ${ayah.number}",
+                                            tint = IslamicGreenPrimary,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showPageTafseerDialog = false }) {
+                    Text("إغلاق")
+                }
+            }
+        )
+    }
 }
 
 @Composable
@@ -1546,17 +1823,22 @@ fun MushafTextLayout(
     hifzMaskMode: HifzMaskMode = HifzMaskMode.SHOW_ALL,
     mistakeMarks: Map<String, String> = emptyMap(),
     autoScrollSpeed: Int = 0,
+    isHudVisible: Boolean = true,
+    hasActiveAudioBanner: Boolean = false,
+    initialFocusSurahId: Int? = null,
+    initialFocusAyahNumber: Int = 0,
     activeAudioSurahId: Int? = null,
     activeAudioAyahNumber: Int = 0,
     onToggleHud: () -> Unit = {},
     onAyahClick: (Surah, Ayah) -> Unit,
-    onPlayFromAyah: ((Surah, Ayah) -> Unit)? = null
+    onPlayFromAyah: ((Surah, Ayah) -> Unit)? = null,
+    onAutoScrollReachedEnd: () -> Unit = {}
 ) {
     val listState = rememberLazyListState()
     val isNight = currentPalette.id == "night"
     var revealedAyahKeys by remember(pageNumber, hifzMaskMode) { mutableStateOf(setOf<String>()) }
 
-    // Smooth Hands-Free Auto-Scroll when enabled (speed 1=slow, 2=medium, 3=fast)
+    // Smooth Hands-Free Auto-Scroll when enabled (speed 1=slow, 2=medium, 3=fast), auto-flipping at page end
     LaunchedEffect(autoScrollSpeed, pageNumber) {
         if (autoScrollSpeed > 0) {
             val pxPerTick = when (autoScrollSpeed) {
@@ -1564,11 +1846,18 @@ fun MushafTextLayout(
                 2 -> 1.75f
                 else -> 3.0f
             }
+            var stalledTicks = 0
             while (true) {
                 delay(32L)
                 val consumed = listState.scrollBy(pxPerTick)
-                if (consumed < 0.05f) {
-                    delay(400L)
+                if (consumed < 0.05f && !listState.canScrollForward) {
+                    stalledTicks++
+                    if (stalledTicks >= 45) { // ~1.5s pause at page end before smooth page turn
+                        onAutoScrollReachedEnd()
+                        break
+                    }
+                } else {
+                    stalledTicks = 0
                 }
             }
         }
@@ -1591,6 +1880,20 @@ fun MushafTextLayout(
         }
     }
 
+    // Scroll to initial target Ayah when opened from search/Mutashabihat/Hifz
+    LaunchedEffect(initialFocusSurahId, initialFocusAyahNumber, flatItems) {
+        if (initialFocusSurahId != null && initialFocusAyahNumber > 0) {
+            val targetIdx = flatItems.indexOfFirst { entry ->
+                entry is Pair<*, *> &&
+                    (entry.first as? Surah)?.id == initialFocusSurahId &&
+                    (entry.second as? Ayah)?.number == initialFocusAyahNumber
+            }
+            if (targetIdx >= 0) {
+                listState.scrollToItem(targetIdx)
+            }
+        }
+    }
+
     LaunchedEffect(activeAudioSurahId, activeAudioAyahNumber, pageNumber) {
         if (activeAudioSurahId != null && activeAudioAyahNumber > 0) {
             val targetIdx = flatItems.indexOfFirst { entry ->
@@ -1604,17 +1907,20 @@ fun MushafTextLayout(
         }
     }
 
+    // Bars sit cleanly outside the Mushaf pager now, so no inflated overlap padding is needed!
+    val topContentPadding = 6.dp
+    val bottomContentPadding = if (isHudVisible) 14.dp else 44.dp
+
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .clickable(onClick = onToggleHud),
+        modifier = Modifier.fillMaxSize(),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // Minimal Wahy Page Header: Juz/Hizb on Start | Surah Name on End
+        // Tappable Page Header (cleanly toggles Immersive HUD on tap!)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 4.dp),
+                .clickable(onClick = onToggleHud)
+                .padding(horizontal = 10.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -1627,42 +1933,61 @@ fun MushafTextLayout(
             )
             val surahTitle = pageData.surahs.firstOrNull()?.surah?.nameArabic ?: ""
             Text(
-                text = surahTitle,
+                text = "$surahTitle • اضغط لإخفاء الأشرطة",
                 fontFamily = AmiriFontFamily,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.SemiBold,
                 color = currentPalette.ayahNumberColor
             )
         }
 
         HorizontalDivider(color = currentPalette.innerLineColor.copy(alpha = 0.6f), thickness = 0.8.dp)
-        Spacer(modifier = Modifier.height(4.dp))
 
-        // Scrollable item-per-Ayah content with Wahy Tajweed Colors, Hifz Masking, & Mint Active Highlight
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(5.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            items(flatItems.size) { idx ->
-                when (val entry = flatItems[idx]) {
-                    is String -> {
-                        if (entry.startsWith("HEADER_")) {
-                            val sId = entry.removePrefix("HEADER_").toIntOrNull()
-                            val s = pageData.surahs.find { it.surah.id == sId }?.surah
-                            if (s != null) {
-                                WahyOrnateSurahBanner(
-                                    surahName = s.nameArabic,
-                                    revelationType = s.revelationType,
-                                    ayahCount = s.ayahCount,
-                                    palette = currentPalette
-                                )
-                            }
-                        } else if (entry.startsWith("BISMILLAH_")) {
+        if (flatItems.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .clickable(onClick = onToggleHud),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CircularProgressIndicator(color = IslamicGreenPrimary, modifier = Modifier.size(28.dp), strokeWidth = 2.5.dp)
+                    Text(
+                        text = "جاري تجهيز آيات الصفحة...",
+                        fontFamily = AmiriFontFamily,
+                        fontSize = 14.sp,
+                        color = currentPalette.ayahNumberColor
+                    )
+                }
+            }
+        } else {
+            // Scrollable item-per-Ayah content with generous top/bottom inset clearance so HUD never covers verses!
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .clickable(onClick = onToggleHud),
+                contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = topContentPadding, bottom = bottomContentPadding),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                items(flatItems.size) { idx ->
+                    when (val entry = flatItems[idx]) {
+                        is String -> {
+                            if (entry.startsWith("HEADER_")) {
+                                val sId = entry.removePrefix("HEADER_").toIntOrNull()
+                                val s = pageData.surahs.find { it.surah.id == sId }?.surah
+                                if (s != null) {
+                                    WahyOrnateSurahBanner(
+                                        surahName = s.nameArabic,
+                                        revelationType = s.revelationType,
+                                        ayahCount = s.ayahCount,
+                                        palette = currentPalette
+                                    )
+                                }
+                            } else if (entry.startsWith("BISMILLAH_")) {
                             Text(
                                 text = "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ",
                                 fontFamily = AmiriFontFamily,
@@ -1687,8 +2012,8 @@ fun MushafTextLayout(
                         val amberMistakes = mistakeMarks.count { it.key.startsWith(mistakePrefix) && it.value == "amber" }
 
                         val softHighlightBg = when {
-                            isActiveAyah && isNight -> Color(0x36FDE68A)
-                            isActiveAyah -> Color(0x2815803D) // Wahy soft mint/sage highlight!
+                            isActiveAyah && isNight -> Color(0x42FDE68A)
+                            isActiveAyah -> Color(0x3CF59E0B) // Warm golden-amber live recitation highlighter!
                             isMasked -> currentPalette.headerBannerBg.copy(alpha = 0.45f)
                             else -> Color.Transparent
                         }
@@ -1696,7 +2021,7 @@ fun MushafTextLayout(
                         Surface(
                             shape = RoundedCornerShape(10.dp),
                             color = softHighlightBg,
-                            border = if (isActiveAyah) BorderStroke(1.dp, if (isNight) Color(0x88FDE68A) else Color(0x6615803D)) else null,
+                            border = if (isActiveAyah) BorderStroke(1.3.dp, if (isNight) Color(0xAAFDE68A) else Color(0xAA15803D)) else null,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable {
@@ -1823,12 +2148,14 @@ fun MushafTextLayout(
                     }
                 }
             }
+            }
         }
 
-        // Wahy Ornate Corner Page Number Footer
+        // Wahy Ornate Corner Page Number Footer (also toggles HUD on tap)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .clickable(onClick = onToggleHud)
                 .padding(horizontal = 10.dp, vertical = 4.dp),
             contentAlignment = if (pageNumber % 2 == 1) Alignment.CenterEnd else Alignment.CenterStart
         ) {
@@ -1840,6 +2167,108 @@ fun MushafTextLayout(
     }
 }
 
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
+/**
+ * Calibrated highlight rectangle in normalized PNG image coordinates (0f..1f relative to the actual
+ * rendered ContentScale.Fit Medina Mushaf page image, NOT the surrounding container).
+ */
+private data class MushafHighlightRect(
+    val topFrac: Float,
+    val bottomFrac: Float,
+    val leftFrac: Float = 0.03f,
+    val rightFrac: Float = 0.97f
+)
+
+/**
+ * Computes the exact calibrated highlight rectangle (relative to the rendered Medina Mushaf PNG)
+ * for [targetAyahNumber] of [targetSurahId] on [pageNumber].
+ *
+ * - Page 1 (Al-Fatihah) uses exact pixel-calibrated line/column bounds verified directly against
+ *   the top-aligned Medina Mushaf 001.png (where the 7 lines span y = 0.128..0.500 and the bottom
+ *   half is blank decorative margin).
+ * - Page 2 (Al-Baqarah 1-5) uses the matching top-aligned compact 6-line Medina 002.png frame.
+ * - Pages 3-604 use the 15-line Medina Mushaf calligraphy grid (0.018..0.968) weighted by Surah
+ *   headers, Bismillah lines, and real Ayah character lengths.
+ */
+private fun computeAyahHighlightRect(
+    pageNumber: Int,
+    pageData: MushafPageData,
+    targetSurahId: Int?,
+    targetAyahNumber: Int
+): MushafHighlightRect? {
+    if (targetSurahId == null || targetAyahNumber <= 0) return null
+
+    // Exact pixel-calibrated coordinates for Page 1 (Surah Al-Fatihah, 001.png)
+    if (pageNumber == 1 && targetSurahId == 1) {
+        return when (targetAyahNumber) {
+            1 -> MushafHighlightRect(topFrac = 0.128f, bottomFrac = 0.184f, leftFrac = 0.24f, rightFrac = 0.76f)
+            2 -> MushafHighlightRect(topFrac = 0.184f, bottomFrac = 0.238f, leftFrac = 0.20f, rightFrac = 0.80f)
+            3 -> MushafHighlightRect(topFrac = 0.238f, bottomFrac = 0.292f, leftFrac = 0.45f, rightFrac = 0.86f)
+            4 -> MushafHighlightRect(topFrac = 0.238f, bottomFrac = 0.292f, leftFrac = 0.14f, rightFrac = 0.46f)
+            5 -> MushafHighlightRect(topFrac = 0.292f, bottomFrac = 0.344f, leftFrac = 0.26f, rightFrac = 0.86f)
+            6 -> MushafHighlightRect(topFrac = 0.340f, bottomFrac = 0.394f, leftFrac = 0.38f, rightFrac = 0.86f)
+            7 -> MushafHighlightRect(topFrac = 0.392f, bottomFrac = 0.502f, leftFrac = 0.14f, rightFrac = 0.86f)
+            else -> null
+        }
+    }
+
+    // Calibrated compact top-aligned layout for Page 2 (Surah Al-Baqarah 1-5, 002.png)
+    if (pageNumber == 2 && targetSurahId == 2) {
+        return when (targetAyahNumber) {
+            1 -> MushafHighlightRect(topFrac = 0.145f, bottomFrac = 0.202f, leftFrac = 0.56f, rightFrac = 0.86f)
+            2 -> MushafHighlightRect(topFrac = 0.145f, bottomFrac = 0.258f, leftFrac = 0.14f, rightFrac = 0.86f)
+            3 -> MushafHighlightRect(topFrac = 0.258f, bottomFrac = 0.340f, leftFrac = 0.14f, rightFrac = 0.86f)
+            4 -> MushafHighlightRect(topFrac = 0.338f, bottomFrac = 0.422f, leftFrac = 0.14f, rightFrac = 0.86f)
+            5 -> MushafHighlightRect(topFrac = 0.420f, bottomFrac = 0.505f, leftFrac = 0.14f, rightFrac = 0.86f)
+            else -> null
+        }
+    }
+
+    // Standard 15-line Medina Mushaf pages (Pages 3..604)
+    val contentTop = 0.018f
+    val contentBottom = 0.968f
+    val contentSpan = contentBottom - contentTop
+    val singleLineHeight = contentSpan / 15f
+
+    var totalWeight = 0f
+    var targetStartWeight = -1f
+    var targetEndWeight = -1f
+
+    pageData.surahs.forEach { surahOnPage ->
+        if (surahOnPage.isStartingOnThisPage) {
+            totalWeight += 72f // Ornate Surah header banner (~1.5 lines)
+            if (surahOnPage.surah.id != 1 && surahOnPage.surah.id != 9) {
+                totalWeight += 44f // Bismillah line (~1 line)
+            }
+        }
+        surahOnPage.ayat.forEach { ayah ->
+            val w = ayah.text.length.coerceAtLeast(16).toFloat()
+            if (surahOnPage.surah.id == targetSurahId && ayah.number == targetAyahNumber) {
+                targetStartWeight = totalWeight
+                targetEndWeight = totalWeight + w
+            }
+            totalWeight += w
+        }
+    }
+
+    if (targetStartWeight < 0f || totalWeight <= 0f) return null
+    val rawStart = contentTop + (targetStartWeight / totalWeight) * contentSpan
+    val rawEnd = contentTop + (targetEndWeight / totalWeight) * contentSpan
+    val adjustedEnd = maxOf(rawEnd, rawStart + singleLineHeight).coerceAtMost(contentBottom)
+    val adjustedStart = (adjustedEnd - maxOf(adjustedEnd - rawStart, singleLineHeight)).coerceAtLeast(contentTop)
+    return MushafHighlightRect(
+        topFrac = adjustedStart,
+        bottomFrac = adjustedEnd,
+        leftFrac = 0.03f,
+        rightFrac = 0.97f
+    )
+}
+
 @Composable
 private fun MushafMirrorImage(
     pageNumber: Int,
@@ -1847,6 +2276,9 @@ private fun MushafMirrorImage(
     currentPalette: MushafThemePalette,
     fontSizeSp: Int,
     nightFilter: ColorFilter?,
+    activeAudioSurahId: Int? = null,
+    activeAudioAyahNumber: Int = 0,
+    isAudioPlaying: Boolean = false,
     onAyahClick: (Surah, Ayah) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -1855,8 +2287,11 @@ private fun MushafMirrorImage(
         OfflineStorageManager.getLocalMushafPageFile(context, pageNumber)
     }
     val urls = remember(pageNumber) { QuranData.getMushafPageImageUrls(pageNumber) }
+    var localFileFailed by remember(pageNumber) { mutableStateOf(false) }
     var mirrorIndex by remember(pageNumber) { mutableIntStateOf(0) }
     var allFailed by remember(pageNumber) { mutableStateOf(false) }
+    // Track actual loaded PNG intrinsic aspect ratio so ContentScale.Fit highlight maps 1:1 to image pixels
+    var imageAspectRatio by remember(pageNumber) { mutableFloatStateOf(0.64f) }
 
     if (allFailed) {
         MushafTextLayout(
@@ -1864,68 +2299,156 @@ private fun MushafMirrorImage(
             pageNumber = pageNumber,
             currentPalette = currentPalette,
             fontSizeSp = fontSizeSp,
+            activeAudioSurahId = activeAudioSurahId,
+            activeAudioAyahNumber = activeAudioAyahNumber,
             onAyahClick = onAyahClick
         )
     } else {
-        val imageData: Any = localOfflineFile ?: urls[mirrorIndex.coerceIn(0, urls.lastIndex)]
+        val useLocal = localOfflineFile != null && !localFileFailed
+        val imageData: Any = if (useLocal) localOfflineFile!! else urls[mirrorIndex.coerceIn(0, urls.lastIndex)]
+        val highlightRect = remember(pageNumber, pageData, activeAudioSurahId, activeAudioAyahNumber) {
+            computeAyahHighlightRect(pageNumber, pageData, activeAudioSurahId, activeAudioAyahNumber)
+        }
+        val animatedTop by animateFloatAsState(
+            targetValue = highlightRect?.topFrac ?: 0f,
+            animationSpec = tween(durationMillis = 220),
+            label = "ayah_highlight_top"
+        )
+        val animatedBottom by animateFloatAsState(
+            targetValue = highlightRect?.bottomFrac ?: 0f,
+            animationSpec = tween(durationMillis = 220),
+            label = "ayah_highlight_bottom"
+        )
+        val animatedLeft by animateFloatAsState(
+            targetValue = highlightRect?.leftFrac ?: 0.03f,
+            animationSpec = tween(durationMillis = 220),
+            label = "ayah_highlight_left"
+        )
+        val animatedRight by animateFloatAsState(
+            targetValue = highlightRect?.rightFrac ?: 0.97f,
+            animationSpec = tween(durationMillis = 220),
+            label = "ayah_highlight_right"
+        )
+        val isNight = currentPalette.id == "night"
+
         Box(modifier = modifier) {
             SubcomposeAsyncImage(
                 model = ImageRequest.Builder(context)
                     .data(imageData)
-                    .crossfade(localOfflineFile == null)
+                    .crossfade(!useLocal)
                     .build(),
                 contentDescription = "صفحة $pageNumber من مصحف المدينة المنورة",
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Fit,
                 colorFilter = nightFilter,
+                onSuccess = { state ->
+                    val d = state.result.drawable
+                    if (d.intrinsicWidth > 0 && d.intrinsicHeight > 0) {
+                        imageAspectRatio = d.intrinsicWidth.toFloat() / d.intrinsicHeight.toFloat()
+                    }
+                },
                 onError = {
-                    if (localOfflineFile == null && mirrorIndex < urls.lastIndex) {
+                    if (useLocal) {
+                        // Corrupted local offline image: gracefully fall back to online CDN mirrors!
+                        localFileFailed = true
+                    } else if (mirrorIndex < urls.lastIndex) {
                         mirrorIndex += 1
                     } else {
                         allFailed = true
                     }
                 },
                 loading = {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            CircularProgressIndicator(
+                                color = IslamicGoldPrimary,
+                                modifier = Modifier.size(34.dp)
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text(
+                                text = "جاري فتح صفحة المصحف $pageNumber...",
+                                fontFamily = AmiriFontFamily,
+                                fontSize = 14.sp,
+                                color = currentPalette.ayahNumberColor,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "مصحف المدينة المنورة برواية حفص",
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                },
+                error = {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
                     ) {
                         CircularProgressIndicator(
                             color = IslamicGoldPrimary,
-                            modifier = Modifier.size(34.dp)
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Text(
-                            text = "جاري فتح صفحة المصحف $pageNumber...",
-                            fontFamily = AmiriFontFamily,
-                            fontSize = 14.sp,
-                            color = currentPalette.ayahNumberColor,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "مصحف المدينة المنورة برواية حفص",
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            modifier = Modifier.size(28.dp)
                         )
                     }
                 }
-            },
-            error = {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
+            )
+
+            // Live Translucent Recited-Ayah Highlighter mapped strictly to the exact rendered ContentScale.Fit image rectangle
+            if (highlightRect != null) {
+                val bandFill = if (isNight) {
+                    Color(0x38FDE68A)
+                } else {
+                    if (isAudioPlaying) Color(0x3DF59E0B) else Color(0x2815803D)
+                }
+                val accentColor = if (isNight) Color(0xCCFDE68A) else IslamicGreenPrimary.copy(alpha = 0.85f)
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("mushaf_image_ayah_highlight")
                 ) {
-                    CircularProgressIndicator(
-                        color = IslamicGoldPrimary,
-                        modifier = Modifier.size(28.dp)
+                    val safeRatio = imageAspectRatio.coerceIn(0.35f, 1.5f)
+                    val boxRatio = if (size.height > 0f) size.width / size.height else safeRatio
+                    val imgW: Float
+                    val imgH: Float
+                    if (boxRatio > safeRatio) {
+                        imgH = size.height
+                        imgW = imgH * safeRatio
+                    } else {
+                        imgW = size.width
+                        imgH = imgW / safeRatio
+                    }
+                    val imgLeft = (size.width - imgW) / 2f
+                    val imgTop = (size.height - imgH) / 2f
+
+                    val rectLeft = imgLeft + imgW * animatedLeft
+                    val rectRight = imgLeft + imgW * animatedRight
+                    val rectTop = imgTop + imgH * animatedTop
+                    val rectBottom = imgTop + imgH * animatedBottom
+                    val bandWidth = (rectRight - rectLeft).coerceAtLeast(16f)
+                    val bandHeight = (rectBottom - rectTop).coerceAtLeast(20f)
+
+                    drawRoundRect(
+                        color = bandFill,
+                        topLeft = Offset(rectLeft, rectTop),
+                        size = Size(bandWidth, bandHeight),
+                        cornerRadius = CornerRadius(12f, 12f)
+                    )
+                    // Subtle right-edge emerald/gold reading marker bar
+                    drawRoundRect(
+                        color = accentColor,
+                        topLeft = Offset(rectLeft + bandWidth - 6f, rectTop + 3f),
+                        size = Size(5f, (bandHeight - 6f).coerceAtLeast(10f)),
+                        cornerRadius = CornerRadius(4f, 4f)
                     )
                 }
             }
-        )
+
             if (localOfflineFile != null) {
                 Surface(
                     shape = RoundedCornerShape(8.dp),

@@ -320,7 +320,7 @@ object PrayerReminderScheduler {
             PrayerReminderReceiver.ACTION_MORNING_ADHKAR_REMINDER
         )
         if (settings.morningAdhkarReminder) {
-            val (h, m) = parseHourMinute(settings.morningReminderTime, defaultHour = 6, defaultMinute = 0)
+            val (h, m) = parseHourMinute(settings.morningReminderTime, defaultHour = 6, defaultMinute = 30)
             scheduleCompatAlarm(alarmManager, nextDailyTriggerMillis(h, m), morningPi)
         } else {
             alarmManager.cancel(morningPi)

@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.sp
 import com.example.service.DailyWorshipLog
 import com.example.service.FastingHabitType
 import com.example.service.PrayerAdherenceStatus
+import com.example.service.UserPreferencesRepository
 import com.example.service.WorshipTrackerRepository
 import com.example.service.safeAuthStateFlow
 import com.example.service.safeFirebaseAuthOrNull
@@ -43,6 +44,7 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WorshipTrackerScreen(
+    userPrefs: UserPreferencesRepository? = null,
     onBack: () -> Unit
 ) {
     BackHandler(onBack = onBack)
@@ -80,10 +82,24 @@ fun WorshipTrackerScreen(
         WorshipTrackerRepository.computeWeeklySummary(orderedWeekLogs)
     }
 
+    val todayKey = remember { WorshipTrackerRepository.todayDateKey() }
+
+    fun syncTodayToDailyWird(log: DailyWorshipLog) {
+        if (log.dateKey == todayKey && userPrefs != null) {
+            userPrefs.setDailyWirdItemCompleted("prayers_5", log.fardCompletedCount() >= 5)
+            userPrefs.setDailyWirdItemCompleted("witr_qiyam", log.witrDone)
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        syncTodayToDailyWird(repo.getLocalLog(todayKey))
+    }
+
     fun updateLog(transform: (DailyWorshipLog) -> DailyWorshipLog) {
         val updated = transform(currentLog).copy(dateKey = selectedDateKey)
         logsByDate = logsByDate + (selectedDateKey to updated)
         repo.saveLocalLog(updated)
+        syncTodayToDailyWird(updated)
         if (!userId.isNullOrBlank()) {
             scope.launch {
                 val res = repo.syncLogToCloud(userId, updated)

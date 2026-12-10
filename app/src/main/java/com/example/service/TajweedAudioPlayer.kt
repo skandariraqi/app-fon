@@ -41,6 +41,7 @@ data class TajweedAudioUiState(
  */
 class TajweedAudioPlayer private constructor() {
     private var mediaPlayer: MediaPlayer? = null
+    private var isPrepared: Boolean = false
     private var loadJob: Job? = null
     private var appContext: Context? = null
     private var audioFocusRequest: AudioFocusRequest? = null
@@ -82,7 +83,8 @@ class TajweedAudioPlayer private constructor() {
     fun setPlaybackSpeed(speed: Float) {
         val clamped = speed.coerceIn(0.65f, 1.25f)
         _audioState.value = _audioState.value.copy(playbackSpeed = clamped)
-        mediaPlayer?.let { mp ->
+        val mp = mediaPlayer
+        if (mp != null && isPrepared && runCatching { mp.isPlaying }.getOrDefault(false)) {
             applySpeedSafely(mp, clamped)
         }
     }
@@ -187,8 +189,11 @@ class TajweedAudioPlayer private constructor() {
                         runCatching { mp.release() }
                         return@setOnPreparedListener
                     }
-                    applySpeedSafely(mp, speed)
+                    isPrepared = true
                     mp.start()
+                    if (kotlin.math.abs(speed - 1.0f) > 0.02f) {
+                        applySpeedSafely(mp, speed)
+                    }
                     _audioState.value = _audioState.value.copy(
                         playingSnippetId = snippetId,
                         isBuffering = false,
@@ -280,6 +285,7 @@ class TajweedAudioPlayer private constructor() {
     }
 
     fun stop() {
+        isPrepared = false
         loadJob?.cancel()
         loadJob = null
         try {

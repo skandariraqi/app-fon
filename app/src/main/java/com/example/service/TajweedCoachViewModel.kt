@@ -8,6 +8,7 @@ import com.example.data.TajweedDrill
 import com.google.firebase.Firebase
 import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
+import com.google.firebase.ai.type.Content
 import com.google.firebase.ai.type.QuotaExceededException
 import com.google.firebase.ai.type.RequestTimeoutException
 import com.google.firebase.ai.type.Schema
@@ -17,6 +18,7 @@ import com.google.firebase.ai.type.content
 import com.google.firebase.ai.type.generationConfig
 import com.google.firebase.ai.type.thinkingConfig
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -26,25 +28,18 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
+import java.io.IOException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 
 private const val COACH_TAG = "TajweedCoachVM"
-private const val PRIMARY_TIMEOUT_MS = 25_000L
+private const val PRIMARY_TIMEOUT_MS = 28_000L
 private const val FALLBACK_TIMEOUT_MS = 35_000L
 private const val MAX_INLINE_AUDIO_BYTES = 18 * 1024 * 1024
+private const val AUDIO_MIME_TYPE = "audio/aac"
 
-private val TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:429|503|504)\\b")
 private val NON_TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:400|401|403)\\b")
-private val TRANSIENT_SERVER_ERROR_PHRASES = listOf(
-    "unavailable",
-    "overloaded",
-    "high demand",
-    "resource exhausted",
-    "resource_exhausted",
-    "quota",
-    "rate limit",
-    "too many requests",
-    "deadline exceeded",
-)
+private val TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:429|500|502|503|504)\\b")
 
 data class TajweedEvaluationFeedback(
     val passed: Boolean,
@@ -66,9 +61,14 @@ sealed interface TajweedEvalUiState {
 
 /**
  * Evaluates a user's actual recorded Quran recitation against a specific Tajweed rule
- * (Hafs 'an 'Asim) using Firebase AI Logic multimodal audio analysis.
+ * (Hafs 'an 'Asim) using Firebase AI Logic multimodal audio analysis (`audio/aac`).
+ *
+ * Uses cancellable [activeEvalJob], streaming primary (`gemini-4-hydrogen`) with resilient
+ * unary failover to (`gemini-3.5-flash-lite`), and clean Arabic diagnostics for all error modes.
  */
 class TajweedCoachViewModel : ViewModel() {
+
+    private var activeEvalJob: Job? = null
 
     private val evaluationSchema = Schema.obj(
         properties = mapOf(
@@ -128,7 +128,6 @@ class TajweedCoachViewModel : ViewModel() {
             }
         )
 
-    // Lazily initialized so Firebase.ai is only evaluated on first inference
     private val primaryModel by lazy {
         createEvaluatorModel(modelName = "gemini-4-hydrogen", level = ThinkingLevel.LOW)
     }
@@ -140,39 +139,110 @@ class TajweedCoachViewModel : ViewModel() {
     private val _evalState = MutableStateFlow<TajweedEvalUiState>(TajweedEvalUiState.Idle)
     val evalState: StateFlow<TajweedEvalUiState> = _evalState.asStateFlow()
 
-    private fun isTransientAiFailure(e: Exception): Boolean {
-        if (e is RequestTimeoutException || e is QuotaExceededException) {
-            return true
+    private fun fullErrorChainMessage(t: Throwable): String {
+        val sb = StringBuilder()
+        var cur: Throwable? = t
+        var depth = 0
+        while (cur != null && depth < 6) {
+            sb.append(cur::class.java.simpleName).append(": ").append(cur.message.orEmpty()).append(" | ")
+            cur = cur.cause
+            depth++
         }
-        if (e is ServerException) {
-            val message = e.message.orEmpty().lowercase()
-            if ("app check" in message || NON_TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(message)) {
-                return false
+        return sb.toString().lowercase()
+    }
+
+    private fun isAuthOrClientConfigError(e: Exception): Boolean {
+        val chain = fullErrorChainMessage(e)
+        return "app check" in chain ||
+            "appcheck" in chain ||
+            "recaptcha" in chain ||
+            "api key" in chain ||
+            "permission_denied" in chain ||
+            NON_TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(chain)
+    }
+
+    private fun isNetworkOfflineError(t: Throwable): Boolean {
+        var cur: Throwable? = t
+        var depth = 0
+        while (cur != null && depth < 6) {
+            if (cur is UnknownHostException || cur is SocketTimeoutException) return true
+            val msg = cur.message.orEmpty().lowercase()
+            if ("unable to resolve host" in msg || "no address associated" in msg || "network is unreachable" in msg || "failed to connect" in msg) {
+                return true
             }
-            return TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(message) ||
-                TRANSIENT_SERVER_ERROR_PHRASES.any { phrase -> phrase in message }
+            cur = cur.cause
+            depth++
         }
         return false
     }
 
-    private suspend fun <T> runWithFallback(block: suspend (GenerativeModel) -> T): T {
+    private fun canFailoverToFallback(e: Exception): Boolean {
+        if (isAuthOrClientConfigError(e)) return false
+        if (isNetworkOfflineError(e)) return false
+        if (e is RequestTimeoutException || e is QuotaExceededException || e is ServerException) return true
+        // Also fail over on SDK UnknownException / streaming parser glitches (e.g., "Something unexpected happened.")
+        val chain = fullErrorChainMessage(e)
+        return "something unexpected" in chain ||
+            "unknownexception" in chain ||
+            "serialization" in chain ||
+            "invalid" !in chain ||
+            TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(chain)
+    }
+
+    private suspend fun executeAudioEvaluation(prompt: Content): String {
         try {
-            return withTimeout(PRIMARY_TIMEOUT_MS) { block(primaryModel) }
+            return withTimeout(PRIMARY_TIMEOUT_MS) {
+                val buffer = StringBuilder()
+                primaryModel.generateContentStream(prompt).collect { chunk ->
+                    val delta = chunk.text
+                    if (!delta.isNullOrEmpty()) {
+                        buffer.append(delta)
+                    }
+                }
+                val streamed = buffer.toString().trim()
+                if (streamed.isNotEmpty()) {
+                    streamed
+                } else {
+                    primaryModel.generateContent(prompt).text.orEmpty().trim()
+                }
+            }
         } catch (e: TimeoutCancellationException) {
             currentCoroutineContext().ensureActive()
-            Log.w(COACH_TAG, "Primary model timed out after ${PRIMARY_TIMEOUT_MS}ms; falling back", e)
+            Log.w(COACH_TAG, "Primary model timed out after ${PRIMARY_TIMEOUT_MS}ms; failing over to fallback", e)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            if (!isTransientAiFailure(e)) {
+            if (!canFailoverToFallback(e)) {
                 throw e
             }
-            Log.w(COACH_TAG, "Primary model hit transient error; falling back", e)
+            Log.w(COACH_TAG, "Primary model failed (${fullErrorChainMessage(e)}); failing over to unary fallbackModel", e)
         }
-        return withTimeout(FALLBACK_TIMEOUT_MS) { block(fallbackModel) }
+
+        // Unary fallback avoids SSE streaming issues completely while staying fast on flash-lite
+        return withTimeout(FALLBACK_TIMEOUT_MS) {
+            fallbackModel.generateContent(prompt).text.orEmpty().trim()
+        }
+    }
+
+    private fun mapFriendlyArabicError(e: Exception): String {
+        val chain = fullErrorChainMessage(e)
+        return when {
+            isNetworkOfflineError(e) || e is IOException ->
+                "لا يوجد اتصال مستقر بالإنترنت حالياً. تحقق من الشبكة ثم أعد التسجيل والمحاولة."
+            "app check" in chain || "appcheck" in chain || "recaptcha" in chain || "403" in chain || "401" in chain ->
+                "تعذر التحقق الأمني من الجلسة حالياً. تأكد من اتصال الإنترنت وحدّث الصفحة أو أعد المحاولة."
+            e is QuotaExceededException || "429" in chain || "quota" in chain || "resource_exhausted" in chain ->
+                "تشهد خدمة التحليل الصوتي ضغطاً مرتفعاً الآن. انتظر بضع ثوانٍ ثم أعد المحاولة."
+            "400" in chain || "mime" in chain || "audio" in chain ->
+                "تعذر قراءة التسجيل الصوتي بوضوح. قرّب الميكروفون واقرأ الآية بهدوء لمدة ٣ ثوانٍ على الأقل."
+            else ->
+                "تعذر إكمال التحليل الصوتي مؤقتاً. تأكد من اتصال الإنترنت ووضوح التلاوة ثم أعد المحاولة."
+        }
     }
 
     fun resetEvaluation() {
+        activeEvalJob?.cancel()
+        activeEvalJob = null
         _evalState.value = TajweedEvalUiState.Idle
     }
 
@@ -189,11 +259,12 @@ class TajweedCoachViewModel : ViewModel() {
             return
         }
 
-        viewModelScope.launch {
+        activeEvalJob?.cancel()
+        activeEvalJob = viewModelScope.launch {
             _evalState.value = TajweedEvalUiState.Evaluating
             try {
                 val prompt = content {
-                    inlineData(bytes = audioBytes, mimeType = "audio/mp4")
+                    inlineData(bytes = audioBytes, mimeType = AUDIO_MIME_TYPE)
                     text(
                         """
                         استمع إلى تلاوة المتعلم المرفقة وقيّم أداءه بدقة وفق المعطيات التالية:
@@ -211,17 +282,7 @@ class TajweedCoachViewModel : ViewModel() {
                     )
                 }
 
-                val jsonString = runWithFallback { model ->
-                    val buffer = StringBuilder()
-                    model.generateContentStream(prompt).collect { chunk ->
-                        val delta = chunk.text
-                        if (!delta.isNullOrEmpty()) {
-                            buffer.append(delta)
-                        }
-                    }
-                    buffer.toString()
-                }
-
+                val jsonString = executeAudioEvaluation(prompt)
                 if (jsonString.isBlank()) {
                     _evalState.value = TajweedEvalUiState.Error(
                         "لم يتم استلام نتيجة التقييم الصوتي. يرجى المحاولة مرة أخرى."
@@ -242,11 +303,8 @@ class TajweedCoachViewModel : ViewModel() {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.e(COACH_TAG, "Tajweed audio evaluation failed", e)
-                _evalState.value = TajweedEvalUiState.Error(
-                    e.localizedMessage?.takeIf { it.isNotBlank() }
-                        ?: "تعذر تحليل التلاوة حالياً. تأكد من الاتصال بالإنترنت وحاول مجدداً."
-                )
+                Log.e(COACH_TAG, "Tajweed audio evaluation failed: ${fullErrorChainMessage(e)}", e)
+                _evalState.value = TajweedEvalUiState.Error(mapFriendlyArabicError(e))
             }
         }
     }
@@ -269,11 +327,12 @@ class TajweedCoachViewModel : ViewModel() {
             return
         }
 
-        viewModelScope.launch {
+        activeEvalJob?.cancel()
+        activeEvalJob = viewModelScope.launch {
             _evalState.value = TajweedEvalUiState.Evaluating
             try {
                 val prompt = content {
-                    inlineData(bytes = audioBytes, mimeType = "audio/mp4")
+                    inlineData(bytes = audioBytes, mimeType = AUDIO_MIME_TYPE)
                     text(
                         """
                         استمع إلى تلاوة المتعلم المرفقة وقيّم أداءه التجويدي الشامل برواية حفص عن عاصم في هذا المقطع القرآني:
@@ -290,17 +349,7 @@ class TajweedCoachViewModel : ViewModel() {
                     )
                 }
 
-                val jsonString = runWithFallback { model ->
-                    val buffer = StringBuilder()
-                    model.generateContentStream(prompt).collect { chunk ->
-                        val delta = chunk.text
-                        if (!delta.isNullOrEmpty()) {
-                            buffer.append(delta)
-                        }
-                    }
-                    buffer.toString()
-                }
-
+                val jsonString = executeAudioEvaluation(prompt)
                 if (jsonString.isBlank()) {
                     _evalState.value = TajweedEvalUiState.Error(
                         "لم يتم استلام نتيجة التقييم الصوتي. يرجى المحاولة مرة أخرى."
@@ -321,18 +370,29 @@ class TajweedCoachViewModel : ViewModel() {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.e(COACH_TAG, "Free-Ayah Tajweed audio evaluation failed", e)
-                _evalState.value = TajweedEvalUiState.Error(
-                    e.localizedMessage?.takeIf { it.isNotBlank() }
-                        ?: "تعذر تحليل التلاوة حالياً. تأكد من الاتصال بالإنترنت وحاول مجدداً."
-                )
+                Log.e(COACH_TAG, "Free-Ayah Tajweed audio evaluation failed: ${fullErrorChainMessage(e)}", e)
+                _evalState.value = TajweedEvalUiState.Error(mapFriendlyArabicError(e))
             }
         }
     }
 
     companion object {
         fun parseTajweedEvaluationJson(jsonString: String): TajweedEvaluationFeedback {
-            val json = JSONObject(jsonString)
+            // Strip optional markdown code fences if a fallback response ever wraps JSON
+            val cleaned = jsonString
+                .trim()
+                .removePrefix("```json")
+                .removePrefix("```")
+                .removeSuffix("```")
+                .trim()
+            val startBrace = cleaned.indexOf('{')
+            val endBrace = cleaned.lastIndexOf('}')
+            val normalizedJson = if (startBrace >= 0 && endBrace > startBrace) {
+                cleaned.substring(startBrace, endBrace + 1)
+            } else {
+                cleaned
+            }
+            val json = JSONObject(normalizedJson)
             val passed = json.optBoolean("passed", false)
             val score = json.optInt("score", if (passed) 85 else 45).coerceIn(0, 100)
             return TajweedEvaluationFeedback(

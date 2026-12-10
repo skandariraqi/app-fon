@@ -1,6 +1,9 @@
 package com.example.data
 
 import android.content.Context
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONObject
 
 data class Surah(
@@ -68,7 +71,7 @@ object QuranData {
         Reciter("akhdr", "إبراهيم الأخضر", "شيخ قراء المسجد النبوي الشريف", "https://server6.mp3quran.net/akhdr/", "Ibrahim_Akhdar_32kbps"),
         Reciter("matrood", "عبد الله المطرود", "صوت كلاسيكي محبوب في الخليج والعالم", "https://server8.mp3quran.net/matrood/", "Abdullah_Matroud_128kbps"),
         Reciter("naena", "أحمد نعينع", "قارئ المقرئ الطبيب - تلاوة رفيعة المستوى", "https://server11.mp3quran.net/naena/", "Ahmed_Neana_128kbps"),
-        Reciter("mhsne", "محمد المحيسني", "تلاوة مكة المكرمة الباكية المؤثرة", "https://server11.mp3quran.net/mhsne/", "Mohammad_al_Tablaway_128kbps"),
+        Reciter("mhsne", "محمد المحيسني", "تلاوة مكة المكرمة الباكية المؤثرة", "https://server11.mp3quran.net/mhsne/"),
         Reciter("mustafa", "مصطفى إسماعيل", "عملاق التلاوة والمقامات القرآنية", "https://server8.mp3quran.net/mustafa/"),
         Reciter("refat", "محمد رفعت", "قيثارة السماء والصوت الملائكي الخالد", "https://server14.mp3quran.net/refat/"),
         Reciter("tblawi", "محمد محمود الطبلاوي", "صوت متميز ونبرة شجية أصيلة", "https://server12.mp3quran.net/tblawi/", "Mohammad_al_Tablaway_128kbps"),
@@ -256,6 +259,27 @@ object QuranData {
     private fun ayahKey(surahId: Int, ayahNumber: Int): Long =
         (surahId.toLong() shl 16) or (ayahNumber.toLong() and 0xFFFFL)
 
+    private val _fullQuranLoaded = MutableStateFlow(false)
+    val fullQuranLoaded: StateFlow<Boolean> = _fullQuranLoaded.asStateFlow()
+
+    private val standaloneWaqfSigns = setOf("ۖ", "ۗ", "ۘ", "ۙ", "ۚ", "ۛ", "ۜ", "۞", "۩", "۝")
+
+    /**
+     * Canonical Ayah word tokenizer shared across Maher Voice Recitation, Hifz Studio,
+     * Mushaf Reader, and Hifz Quiz so word indices match 100% consistently everywhere.
+     */
+    fun splitAyahWords(ayahText: String): List<String> {
+        if (ayahText.isBlank()) return emptyList()
+        return ayahText
+            .trim()
+            .split(Regex("\\s+"))
+            .filter { token ->
+                token.isNotBlank() &&
+                    token !in standaloneWaqfSigns &&
+                    token.any { ch -> ch in '\u0621'..'\u064A' || ch == '\u0671' }
+            }
+    }
+
     fun isFullOfflineQuranLoaded(): Boolean = isFullQuranLoaded
     fun isFullOfflineTafsirLoaded(): Boolean = isFullTafsirLoaded
 
@@ -344,6 +368,7 @@ object QuranData {
                     exactJuzByPage = juzByPage
                     isFullQuranLoaded = true
                     isFullTafsirLoaded = tafsirCount >= 6200
+                    _fullQuranLoaded.value = true
                     true
                 } else {
                     false
@@ -532,15 +557,7 @@ object QuranData {
                 Ayah(4, "وَامْرَأَتُهُ حَمَّالَةَ الْحَطَبِ", "وستشاركه امرأته أم جميل عذاب النار وكانت تحمل الشوك وتلقيه في طريق النبي."),
                 Ayah(5, "فِي جِيدِهَا حَبْلٌ مِّن مَّسَدٍ", "في عنقها حبل محكم من ليف النار تسحب به.")
             )
-            else -> {
-                // Return authentic opening verses with Uthmani text for other Surahs
-                val surah = surahs.find { it.id == surahId } ?: surahs[0]
-                listOf(
-                    Ayah(1, "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ", "أبتدئ تلاوة سورة ${surah.nameArabic} مستعيناً بالله تعالى الرحمن الرحيم."),
-                    Ayah(2, "الْحَمْدُ لِلَّهِ رَبِّ الْعَالَمِينَ", "الثناء والشكر كله لله رب العالمين."),
-                    Ayah(3, "إِنَّ هَٰذَا الْقُرْآنَ يَهْدِي لِلَّتِي هِيَ أَقْوَمُ", "إن هذا القرآن الكريم يرشد ويهدي لأقوم السبل وأعدلها.")
-                )
-            }
+            else -> emptyList()
         }
     }
 

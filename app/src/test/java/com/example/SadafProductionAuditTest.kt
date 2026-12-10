@@ -213,8 +213,8 @@ class SadafProductionAuditTest {
         val cfg = com.example.service.SadafSocialChannelsConfig(
             telegramUrl = "https://t.me/sadaf_app",
             whatsappUrl = "https://whatsapp.com/channel/0029VaExample",
-            facebookUrl = "http://insecure.example.com", // rejected: not https
-            instagramUrl = "https://instagram.com/sadaf_app",
+            facebookUrl = "ftp://unsupported.example.com", // rejected: unsupported scheme
+            instagramUrl = "http://instagram.com/sadaf_app", // upgraded to https://
             youtubeUrl = "javascript:alert(1)", // rejected: unsafe scheme
             tiktokUrl = "https://tiktok.com/@sadaf_app",
             xUrl = "",
@@ -225,7 +225,7 @@ class SadafProductionAuditTest {
         assertEquals(5, active.size)
         assertTrue(active.any { it.type == com.example.service.OfficialSocialChannelType.TELEGRAM })
         assertTrue(active.any { it.type == com.example.service.OfficialSocialChannelType.WHATSAPP })
-        assertTrue(active.any { it.type == com.example.service.OfficialSocialChannelType.INSTAGRAM })
+        assertTrue(active.any { it.type == com.example.service.OfficialSocialChannelType.INSTAGRAM && it.url == "https://instagram.com/sadaf_app" })
         assertTrue(active.any { it.type == com.example.service.OfficialSocialChannelType.TIKTOK })
         assertTrue(active.any { it.type == com.example.service.OfficialSocialChannelType.CUSTOM && it.labelArabic == "موقع سدف" })
         assertFalse(active.any { it.type == com.example.service.OfficialSocialChannelType.FACEBOOK })

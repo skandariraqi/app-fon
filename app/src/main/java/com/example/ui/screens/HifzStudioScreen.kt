@@ -1,16 +1,20 @@
 package com.example.ui.screens
 
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
@@ -56,7 +60,7 @@ object HifzTextMasker {
      */
     fun maskAyahText(text: String, mode: HifzMaskMode): String {
         if (mode == HifzMaskMode.SHOW_ALL) return text
-        val words = text.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+        val words = QuranData.splitAyahWords(text)
         if (words.size <= 1) return if (mode == HifzMaskMode.FULL_TEST) "••••••••" else text
         return when (mode) {
             HifzMaskMode.SHOW_ALL -> text
@@ -82,17 +86,28 @@ fun HifzStudioScreen(
     val audioController = remember { QuranAudioController.getInstance() }
     val audioState by audioController.state.collectAsState()
 
+    val isFullQuranLoaded by QuranData.fullQuranLoaded.collectAsState()
+    LaunchedEffect(Unit) {
+        QuranData.ensureFullQuranLoaded(context.applicationContext)
+    }
+
     var selectedTab by remember { mutableIntStateOf(0) } // 0 = Hifz & Talqeen, 1 = Maher Plan & Review, 2 = 114-Surah Heatmap
     var selectedSurah by remember(initialSurahId) {
         mutableStateOf(QuranData.surahs.find { it.id == initialSurahId } ?: QuranData.surahs.first())
     }
     var showSurahPicker by remember { mutableStateOf(false) }
 
-    val surahAyat = remember(selectedSurah.id) { QuranData.getAyatForSurah(selectedSurah.id) }
+    val surahAyat = remember(selectedSurah.id, isFullQuranLoaded) { QuranData.getAyatForSurah(selectedSurah.id) }
     val maxAyah = surahAyat.size.coerceAtLeast(1)
 
     var rangeStart by remember(selectedSurah.id) { mutableIntStateOf(1) }
     var rangeEnd by remember(selectedSurah.id) { mutableIntStateOf(minOf(5, maxAyah)) }
+    LaunchedEffect(maxAyah, selectedSurah.id) {
+        if (rangeStart > maxAyah) rangeStart = 1
+        if (rangeEnd > maxAyah || (rangeEnd == 1 && maxAyah > 1)) {
+            rangeEnd = minOf(5, maxAyah)
+        }
+    }
     var repeatTarget by remember { mutableIntStateOf(3) }
     var perAyahRepeat by remember { mutableIntStateOf(1) }
     var maskMode by remember { mutableStateOf(HifzMaskMode.SHOW_ALL) }
@@ -117,6 +132,14 @@ fun HifzStudioScreen(
             onBack = { showTajweedCoach = false }
         )
         return
+    }
+
+    BackHandler {
+        when {
+            mutashabihatTargetAyah != null -> mutashabihatTargetAyah = null
+            showSurahPicker -> showSurahPicker = false
+            else -> onBack()
+        }
     }
 
     val visibleAyat = remember(surahAyat, rangeStart, rangeEnd) {
@@ -560,55 +583,68 @@ fun HifzStudioScreen(
                                         }
                                     }
 
-                                    // Range Repeat selector + Play Loop Button
-                                    Row(
+                                    // Range Repeat selector + Full-Width Play Loop Button (prevents clipping on narrow screens)
+                                    LazyRow(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        listOf(3 to "3×", 5 to "5×", 7 to "7×", 99 to "∞").forEach { (count, lbl) ->
+                                        item {
+                                            Text(
+                                                text = "تكرار المقطع:",
+                                                fontSize = 11.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                softWrap = false,
+                                                maxLines = 1
+                                            )
+                                        }
+                                        items(listOf(3 to "3×", 5 to "5×", 7 to "7×", 99 to "∞")) { (count, lbl) ->
                                             FilterChip(
                                                 selected = repeatTarget == count,
                                                 onClick = { repeatTarget = count },
-                                                label = { Text(lbl, fontSize = 11.5.sp, fontWeight = FontWeight.Bold) }
+                                                label = { Text(lbl, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, softWrap = false, maxLines = 1) }
                                             )
                                         }
-                                        Spacer(modifier = Modifier.weight(1f))
-                                        val isThisLoopActive = audioState.isPlaying &&
-                                            audioState.currentSurah?.id == selectedSurah.id &&
-                                            audioState.loopStartAyah > 0
-                                        Button(
-                                            onClick = {
-                                                if (isThisLoopActive) {
-                                                    audioController.stop()
-                                                } else {
-                                                    audioController.playAyahRangeLoop(
-                                                        surah = selectedSurah,
-                                                        startAyah = rangeStart,
-                                                        endAyah = rangeEnd,
-                                                        repeatTarget = repeatTarget,
-                                                        perAyahRepeat = perAyahRepeat
-                                                    )
-                                                }
-                                            },
-                                            colors = ButtonDefaults.buttonColors(
-                                                containerColor = if (isThisLoopActive) Color(0xFFDC2626) else IslamicGreenPrimary
-                                            ),
-                                            shape = RoundedCornerShape(12.dp),
-                                            modifier = Modifier.testTag("hifz_play_loop_btn")
-                                        ) {
-                                            Icon(
-                                                if (isThisLoopActive) Icons.Filled.Stop else Icons.Filled.Repeat,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(6.dp))
-                                            Text(
-                                                if (isThisLoopActive) "إيقاف (${audioState.loopCurrentPass})" else "بدء التلقين",
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                        }
+                                    }
+                                    val isThisLoopActive = audioState.isPlaying &&
+                                        audioState.currentSurah?.id == selectedSurah.id &&
+                                        audioState.loopStartAyah > 0
+                                    Button(
+                                        onClick = {
+                                            if (isThisLoopActive) {
+                                                audioController.stop()
+                                            } else {
+                                                audioController.playAyahRangeLoop(
+                                                    surah = selectedSurah,
+                                                    startAyah = rangeStart,
+                                                    endAyah = rangeEnd,
+                                                    repeatTarget = repeatTarget,
+                                                    perAyahRepeat = perAyahRepeat
+                                                )
+                                            }
+                                        },
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = if (isThisLoopActive) Color(0xFFDC2626) else IslamicGreenPrimary
+                                        ),
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 48.dp)
+                                            .testTag("hifz_play_loop_btn")
+                                    ) {
+                                        Icon(
+                                            if (isThisLoopActive) Icons.Filled.Stop else Icons.Filled.Repeat,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            if (isThisLoopActive) "إيقاف التلقين (الدورة ${toArabicDigits(audioState.loopCurrentPass)})" else "بدء التلقين الصوتي للمقطع",
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1
+                                        )
                                     }
                                 }
                             }
@@ -690,7 +726,7 @@ fun HifzStudioScreen(
                                 audioState.currentSurah?.id == selectedSurah.id &&
                                 audioState.activeAyahNumber == ayah.number
                             val displayedText = if (isRevealed) ayah.text else HifzTextMasker.maskAyahText(ayah.text, maskMode)
-                            val words = remember(ayah.text) { ayah.text.trim().split(Regex("\\s+")).filter { it.isNotBlank() } }
+                            val words = remember(ayah.text) { QuranData.splitAyahWords(ayah.text) }
                             val ayahMistakeCount = remember(settings.hifzMistakeMarks, selectedSurah.id, ayah.number) {
                                 val prefix = "${selectedSurah.id}:${ayah.number}:"
                                 settings.hifzMistakeMarks.keys.count { it.startsWith(prefix) }
@@ -955,6 +991,9 @@ fun HifzStudioScreen(
                                 onUpdatePlan = { n, near, far ->
                                     userPrefs.updateHifzDailyPlan(n, near, far)
                                     Toast.makeText(context, "تم تحديث خطة ماهر اليومية بنجاح", Toast.LENGTH_SHORT).show()
+                                },
+                                onTogglePillarDone = { pillarId ->
+                                    userPrefs.toggleHifzDailyPlanPillar(pillarId)
                                 }
                             )
                         }
@@ -1089,10 +1128,15 @@ fun HifzStudioScreen(
         }
     }
 
-    // Mutashabihat Comparison Dialog for any Ayah inside Hifz Studio
+    // Mutashabihat Comparison Dialog for any Ayah inside Hifz Studio (computed off Main Thread)
     mutashabihatTargetAyah?.let { targetAyah ->
-        val matches = remember(selectedSurah.id, targetAyah.number) {
-            MutashabihatEngine.findSimilarVerses(selectedSurah, targetAyah, maxResults = 6)
+        var matches by remember(selectedSurah.id, targetAyah.number) {
+            mutableStateOf<List<com.example.data.MutashabihMatch>?>(null)
+        }
+        LaunchedEffect(selectedSurah.id, targetAyah.number, isFullQuranLoaded) {
+            matches = withContext(Dispatchers.Default) {
+                MutashabihatEngine.findSimilarVerses(selectedSurah, targetAyah, maxResults = 6)
+            }
         }
         AlertDialog(
             onDismissRequest = { mutashabihatTargetAyah = null },
@@ -1124,21 +1168,33 @@ fun HifzStudioScreen(
                             modifier = Modifier.padding(10.dp)
                         )
                     }
-                    MutashabihatComparisonSection(
-                        matches = matches,
-                        onJumpToMatch = { match ->
-                            mutashabihatTargetAyah = null
-                            selectedSurah = match.surah
-                            val matchedAyatSize = QuranData.getAyatForSurah(match.surah.id).size.coerceAtLeast(1)
-                            rangeStart = match.ayah.number.coerceIn(1, matchedAyatSize)
-                            rangeEnd = minOf(rangeStart + 4, matchedAyatSize)
-                            Toast.makeText(
-                                context,
-                                "تم الانتقال إلى سورة ${match.surah.nameArabic} آية ${match.ayah.number}",
-                                Toast.LENGTH_SHORT
-                            ).show()
+                    val loadedMatches = matches
+                    if (loadedMatches == null) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 24.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            CircularProgressIndicator(color = IslamicGreenPrimary, strokeWidth = 2.5.dp)
                         }
-                    )
+                    } else {
+                        MutashabihatComparisonSection(
+                            matches = loadedMatches,
+                            onJumpToMatch = { match ->
+                                mutashabihatTargetAyah = null
+                                selectedSurah = match.surah
+                                val matchedAyatSize = QuranData.getAyatForSurah(match.surah.id).size.coerceAtLeast(1)
+                                rangeStart = match.ayah.number.coerceIn(1, matchedAyatSize)
+                                rangeEnd = minOf(rangeStart + 4, matchedAyatSize)
+                                Toast.makeText(
+                                    context,
+                                    "تم الانتقال إلى سورة ${match.surah.nameArabic} آية ${match.ayah.number}",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        )
+                    }
                 }
             },
             confirmButton = {

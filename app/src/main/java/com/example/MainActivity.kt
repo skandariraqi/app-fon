@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -129,10 +130,16 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
-        QuranAudioController.getInstance().stop()
-        com.example.service.AthanPlayerController.getInstance().stopAthan()
-        com.example.service.TajweedAudioPlayer.getInstance().stop()
-        com.example.service.LibraryTtsController.shutdownIfInitialized()
+        if (!isChangingConfigurations) {
+            // Preserve active background Quran recitation controlled by QuranMediaNotificationService
+            val quranAudio = QuranAudioController.getInstance()
+            if (!quranAudio.state.value.isPlaying) {
+                quranAudio.stop()
+            }
+            com.example.service.AthanPlayerController.getInstance().stopAthan()
+            com.example.service.TajweedAudioPlayer.getInstance().stop()
+            com.example.service.LibraryTtsController.shutdownIfInitialized()
+        }
     }
 }
 
@@ -140,32 +147,66 @@ class MainActivity : ComponentActivity() {
 fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
     val context = LocalContext.current
 
-    var currentDestination by remember { mutableStateOf(MainDestination.HOME) }
-    var activeSurahForReading by remember { mutableStateOf<Int?>(null) }
-    var activePageForReading by remember { mutableStateOf<Int?>(null) }
-    var isPrayerTimesOpen by remember { mutableStateOf(false) }
-    var isNearestMosqueOpen by remember { mutableStateOf(false) }
-    var isKhatmahPlannerOpen by remember { mutableStateOf(false) }
-    var isCardCreatorOpen by remember { mutableStateOf(false) }
-    var cardCreatorPrefill by remember { mutableStateOf<Pair<String, String>?>(null) }
-    var isOfflineDownloadsOpen by remember { mutableStateOf(false) }
-    var isTadabburJournalOpen by remember { mutableStateOf(false) }
-    var isHifzStudioOpen by remember { mutableStateOf(false) }
-    var isZakatSeasonsOpen by remember { mutableStateOf(false) }
-    var isSpiritualWirdOpen by remember { mutableStateOf(false) }
-    var isAdminConsoleOpen by remember { mutableStateOf(false) }
-    var adminInitialTab by remember { mutableIntStateOf(0) }
-    var isSupportSadafOpen by remember { mutableStateOf(false) }
-    var isWorshipTrackerOpen by remember { mutableStateOf(false) }
-    var isKhatmahCirclesOpen by remember { mutableStateOf(false) }
-    var isLearningPathsOpen by remember { mutableStateOf(false) }
-    var isHajjMirasOpen by remember { mutableStateOf(false) }
-    var isMaherVoiceOpen by remember { mutableStateOf(false) }
-    var isTajweedCoachOpen by remember { mutableStateOf(false) }
-    var isIslamicQuizOpen by remember { mutableStateOf(false) }
+    var currentDestinationName by rememberSaveable { mutableStateOf(MainDestination.HOME.name) }
+    val currentDestination = runCatching { MainDestination.valueOf(currentDestinationName) }.getOrDefault(MainDestination.HOME)
+    fun navigateToDestination(dest: MainDestination) {
+        currentDestinationName = dest.name
+    }
+
+    var activeSurahForReading by rememberSaveable { mutableStateOf<Int?>(null) }
+    var activePageForReading by rememberSaveable { mutableStateOf<Int?>(null) }
+    var returnToScreenAfterMushaf by rememberSaveable { mutableStateOf<String?>(null) }
+    var returnToPrayerAfterMosque by rememberSaveable { mutableStateOf(false) }
+
+    var isPrayerTimesOpen by rememberSaveable { mutableStateOf(false) }
+    var isNearestMosqueOpen by rememberSaveable { mutableStateOf(false) }
+    var isKhatmahPlannerOpen by rememberSaveable { mutableStateOf(false) }
+    var isCardCreatorOpen by rememberSaveable { mutableStateOf(false) }
+    var cardCreatorPrefillText by rememberSaveable { mutableStateOf<String?>(null) }
+    var cardCreatorPrefillSource by rememberSaveable { mutableStateOf<String?>(null) }
+    var isOfflineDownloadsOpen by rememberSaveable { mutableStateOf(false) }
+    var isTadabburJournalOpen by rememberSaveable { mutableStateOf(false) }
+    var isHifzStudioOpen by rememberSaveable { mutableStateOf(false) }
+    var isZakatSeasonsOpen by rememberSaveable { mutableStateOf(false) }
+    var isSpiritualWirdOpen by rememberSaveable { mutableStateOf(false) }
+    var isAdminConsoleOpen by rememberSaveable { mutableStateOf(false) }
+    var adminInitialTab by rememberSaveable { mutableIntStateOf(0) }
+    var isSupportSadafOpen by rememberSaveable { mutableStateOf(false) }
+    var isWorshipTrackerOpen by rememberSaveable { mutableStateOf(false) }
+    var isKhatmahCirclesOpen by rememberSaveable { mutableStateOf(false) }
+    var isLearningPathsOpen by rememberSaveable { mutableStateOf(false) }
+    var isHajjMirasOpen by rememberSaveable { mutableStateOf(false) }
+    var isMaherVoiceOpen by rememberSaveable { mutableStateOf(false) }
+    var isTajweedCoachOpen by rememberSaveable { mutableStateOf(false) }
+    var tajweedCoachInitialRuleId by rememberSaveable { mutableStateOf<String?>(null) }
+    var isIslamicQuizOpen by rememberSaveable { mutableStateOf(false) }
     var activeWhatsNewDialog by remember { mutableStateOf<com.example.service.ReleaseNotesConfig?>(null) }
-    var showDawnSplash by remember { mutableStateOf(true) }
-    var adhkarCategory by remember { mutableStateOf(AdhkarCategory.MORNING) }
+    var showDawnSplash by rememberSaveable { mutableStateOf(true) }
+    var launchPromptsCompleted by rememberSaveable { mutableStateOf(false) }
+    var adhkarCategoryName by rememberSaveable { mutableStateOf(AdhkarCategory.MORNING.name) }
+    val adhkarCategory = runCatching { AdhkarCategory.valueOf(adhkarCategoryName) }.getOrDefault(AdhkarCategory.MORNING)
+    var libraryInitialTab by rememberSaveable { mutableIntStateOf(0) }
+
+    fun closeMushafAndRestoreParent() {
+        activeSurahForReading = null
+        activePageForReading = null
+        when (returnToScreenAfterMushaf) {
+            "hifz" -> isHifzStudioOpen = true
+            "khatmah_planner" -> isKhatmahPlannerOpen = true
+            "khatmah_circles" -> isKhatmahCirclesOpen = true
+            "tadabbur" -> isTadabburJournalOpen = true
+            "offline" -> isOfflineDownloadsOpen = true
+        }
+        returnToScreenAfterMushaf = null
+    }
+
+    fun closeNearestMosqueAndRestoreParent() {
+        isNearestMosqueOpen = false
+        if (returnToPrayerAfterMosque) {
+            returnToPrayerAfterMosque = false
+            isPrayerTimesOpen = true
+        }
+    }
 
     val authUser by remember(context) { safeAuthStateFlow(context) }
         .collectAsState(initial = safeFirebaseAuthOrNull(context)?.currentUser)
@@ -244,29 +285,11 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
     ) { /* result handled gracefully */ }
 
     LaunchedEffect(Unit) {
-        kotlinx.coroutines.delay(1500L)
-        showDawnSplash = false
-    }
-
-    LaunchedEffect(Unit) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val hasPermission = ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.POST_NOTIFICATIONS
-            ) == PackageManager.PERMISSION_GRANTED
-            if (!hasPermission) {
-                permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-            }
+        if (showDawnSplash) {
+            kotlinx.coroutines.delay(1500L)
+            showDawnSplash = false
         }
-        // Silent auto-sign-in for returning Google Cloud Sync users (1 option per request)
-        attemptAutoSignIn(
-            context = context,
-            credentialManager = CredentialManager.create(context),
-            onAuthSuccess = {},
-            onUnauthenticated = {},
-            scope = this
-        )
-        // Automatically detect and reverse-geocode user location if permission is granted
+        // Automatically detect and reverse-geocode user location if permission is granted (silent background work)
         if (userPrefs.settings.value.useAutoLocation && LocationHelper.hasLocationPermission(context)) {
             val resolved = LocationHelper.detectAndResolveLocation(context)
             if (resolved != null) {
@@ -278,6 +301,31 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
         // Silently check GitHub Releases & Remote Config for newer app versions in background
         launch {
             SadafUpdateChecker.checkForUpdates(context.applicationContext, userInitiated = false)
+        }
+    }
+
+    // Defer interactive system prompts (notification permission + Google One-Tap) until after Dawn Splash fades
+    LaunchedEffect(showDawnSplash) {
+        if (!showDawnSplash && !launchPromptsCompleted) {
+            launchPromptsCompleted = true
+            kotlinx.coroutines.delay(300L)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val hasPermission = ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.POST_NOTIFICATIONS
+                ) == PackageManager.PERMISSION_GRANTED
+                if (!hasPermission) {
+                    permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            }
+            // Silent auto-sign-in for returning Google Cloud Sync users (1 option per request)
+            attemptAutoSignIn(
+                context = context,
+                credentialManager = CredentialManager.create(context),
+                onAuthSuccess = {},
+                onUnauthenticated = {},
+                scope = this
+            )
         }
     }
 
@@ -300,16 +348,16 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
         isMaherVoiceOpen ||
         isTajweedCoachOpen
 
-    // Comprehensive BackHandler logic
+    // Comprehensive BackHandler logic with parent-screen restoration
     BackHandler(enabled = isAnySubScreenOpen || currentDestination != MainDestination.HOME) {
         when {
             isCardCreatorOpen -> {
                 isCardCreatorOpen = false
-                cardCreatorPrefill = null
+                cardCreatorPrefillText = null
+                cardCreatorPrefillSource = null
             }
             activeSurahForReading != null -> {
-                activeSurahForReading = null
-                activePageForReading = null
+                closeMushafAndRestoreParent()
             }
             isAdminConsoleOpen -> isAdminConsoleOpen = false
             isSupportSadafOpen -> isSupportSadafOpen = false
@@ -318,16 +366,19 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
             isLearningPathsOpen -> isLearningPathsOpen = false
             isHajjMirasOpen -> isHajjMirasOpen = false
             isMaherVoiceOpen -> isMaherVoiceOpen = false
-            isTajweedCoachOpen -> isTajweedCoachOpen = false
+            isTajweedCoachOpen -> {
+                isTajweedCoachOpen = false
+                tajweedCoachInitialRuleId = null
+            }
             isHifzStudioOpen -> isHifzStudioOpen = false
             isZakatSeasonsOpen -> isZakatSeasonsOpen = false
             isSpiritualWirdOpen -> isSpiritualWirdOpen = false
             isOfflineDownloadsOpen -> isOfflineDownloadsOpen = false
             isTadabburJournalOpen -> isTadabburJournalOpen = false
+            isNearestMosqueOpen -> closeNearestMosqueAndRestoreParent()
             isPrayerTimesOpen -> isPrayerTimesOpen = false
-            isNearestMosqueOpen -> isNearestMosqueOpen = false
             isKhatmahPlannerOpen -> isKhatmahPlannerOpen = false
-            currentDestination != MainDestination.HOME -> currentDestination = MainDestination.HOME
+            currentDestination != MainDestination.HOME -> navigateToDestination(MainDestination.HOME)
         }
     }
 
@@ -346,7 +397,10 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
                         NavigationBarItem(
                             selected = isSelected,
                             onClick = {
-                                currentDestination = destination
+                                if (destination == MainDestination.LIBRARY && currentDestination != MainDestination.LIBRARY) {
+                                    libraryInitialTab = 0
+                                }
+                                navigateToDestination(destination)
                             },
                             icon = {
                                 Icon(
@@ -400,11 +454,12 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
                 // Custom Dawah & Visual Tadabbur Card Studio Screen (overlays Mushaf/Tadabbur cleanly)
                 isCardCreatorOpen -> {
                     DawahCardCreatorScreen(
-                        initialText = cardCreatorPrefill?.first,
-                        initialSource = cardCreatorPrefill?.second,
+                        initialText = cardCreatorPrefillText,
+                        initialSource = cardCreatorPrefillSource,
                         onBack = {
                             isCardCreatorOpen = false
-                            cardCreatorPrefill = null
+                            cardCreatorPrefillText = null
+                            cardCreatorPrefillSource = null
                         }
                     )
                 }
@@ -416,13 +471,11 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
                         initialPageNumber = activePageForReading,
                         userPrefs = userPrefs,
                         onShareAsCard = { ayahText, refTitle ->
-                            cardCreatorPrefill = ayahText to refTitle
+                            cardCreatorPrefillText = ayahText
+                            cardCreatorPrefillSource = refTitle
                             isCardCreatorOpen = true
                         },
-                        onBack = {
-                            activeSurahForReading = null
-                            activePageForReading = null
-                        }
+                        onBack = { closeMushafAndRestoreParent() }
                     )
                 }
 
@@ -430,7 +483,7 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
                 isNearestMosqueOpen -> {
                     NearestMosqueScreen(
                         userPrefs = userPrefs,
-                        onBack = { isNearestMosqueOpen = false }
+                        onBack = { closeNearestMosqueAndRestoreParent() }
                     )
                 }
 
@@ -440,6 +493,7 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
                         userPrefs = userPrefs,
                         onOpenSurahPage = { pageNum ->
                             val surah = com.example.data.QuranData.getSurahForPage(pageNum)
+                            returnToScreenAfterMushaf = "khatmah_planner"
                             isKhatmahPlannerOpen = false
                             activePageForReading = pageNum
                             activeSurahForReading = surah.id
@@ -453,6 +507,7 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
                     HifzStudioScreen(
                         userPrefs = userPrefs,
                         onOpenSurahInMushaf = { surahId ->
+                            returnToScreenAfterMushaf = "hifz"
                             isHifzStudioOpen = false
                             activePageForReading = null
                             activeSurahForReading = surahId
@@ -481,6 +536,7 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
                     OfflineDownloadsScreen(
                         onOpenPage = { pageNum ->
                             val surah = com.example.data.QuranData.getSurahForPage(pageNum)
+                            returnToScreenAfterMushaf = "offline"
                             isOfflineDownloadsOpen = false
                             activePageForReading = pageNum
                             activeSurahForReading = surah.id
@@ -495,12 +551,14 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
                         userPrefs = userPrefs,
                         onOpenPage = { pageNum ->
                             val surah = com.example.data.QuranData.getSurahForPage(pageNum)
+                            returnToScreenAfterMushaf = "tadabbur"
                             isTadabburJournalOpen = false
                             activePageForReading = pageNum
                             activeSurahForReading = surah.id
                         },
                         onShareAsCard = { noteText, refTitle ->
-                            cardCreatorPrefill = noteText to refTitle
+                            cardCreatorPrefillText = noteText
+                            cardCreatorPrefillSource = refTitle
                             isCardCreatorOpen = true
                         },
                         onBack = { isTadabburJournalOpen = false }
@@ -512,6 +570,7 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
                     PrayerTimesScreen(
                         userPrefs = userPrefs,
                         onOpenNearestMosques = {
+                            returnToPrayerAfterMosque = true
                             isPrayerTimesOpen = false
                             isNearestMosqueOpen = true
                         },
@@ -532,7 +591,7 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
                     SupportSadafScreen(
                         onOpenSettingsForSignIn = {
                             isSupportSadafOpen = false
-                            currentDestination = MainDestination.SETTINGS
+                            navigateToDestination(MainDestination.SETTINGS)
                         },
                         onOpenAdminSupportManager = {
                             isSupportSadafOpen = false
@@ -546,6 +605,7 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
                 // Daily Worship & Voluntary Fasting Tracker
                 isWorshipTrackerOpen -> {
                     WorshipTrackerScreen(
+                        userPrefs = userPrefs,
                         onBack = { isWorshipTrackerOpen = false }
                     )
                 }
@@ -555,13 +615,14 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
                     KhatmahCirclesScreen(
                         onOpenJuzPage = { pageNum ->
                             val surah = com.example.data.QuranData.getSurahForPage(pageNum)
+                            returnToScreenAfterMushaf = "khatmah_circles"
                             isKhatmahCirclesOpen = false
                             activePageForReading = pageNum
                             activeSurahForReading = surah.id
                         },
                         onOpenCloudAccount = {
                             isKhatmahCirclesOpen = false
-                            currentDestination = MainDestination.SETTINGS
+                            navigateToDestination(MainDestination.SETTINGS)
                         },
                         onBack = { isKhatmahCirclesOpen = false }
                     )
@@ -578,6 +639,7 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
                 // Interactive Hajj & Umrah Manasik Guide + Miras Inheritance Calculator
                 isHajjMirasOpen -> {
                     HajjAndMirasScreen(
+                        userPrefs = userPrefs,
                         onBack = { isHajjMirasOpen = false }
                     )
                 }
@@ -595,7 +657,11 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
                 isTajweedCoachOpen -> {
                     TajweedCoachScreen(
                         userPrefs = userPrefs,
-                        onBack = { isTajweedCoachOpen = false }
+                        initialRuleId = tajweedCoachInitialRuleId,
+                        onBack = {
+                            isTajweedCoachOpen = false
+                            tajweedCoachInitialRuleId = null
+                        }
                     )
                 }
 
@@ -605,12 +671,23 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
                         MainDestination.HOME -> {
                             HomeScreen(
                                 userPrefs = userPrefs,
-                                onNavigateDestination = { dest -> currentDestination = dest },
+                                onNavigateDestination = { dest ->
+                                    if (dest == MainDestination.LIBRARY) libraryInitialTab = 0
+                                    navigateToDestination(dest)
+                                },
+                                onOpenNamesOfAllah = {
+                                    libraryInitialTab = 10
+                                    navigateToDestination(MainDestination.LIBRARY)
+                                },
                                 onOpenPrayerTimes = { isPrayerTimesOpen = true },
-                                onOpenNearestMosques = { isNearestMosqueOpen = true },
+                                onOpenNearestMosques = {
+                                    returnToPrayerAfterMosque = false
+                                    isNearestMosqueOpen = true
+                                },
                                 onOpenKhatmahPlanner = { isKhatmahPlannerOpen = true },
                                 onOpenCardCreator = {
-                                    cardCreatorPrefill = null
+                                    cardCreatorPrefillText = null
+                                    cardCreatorPrefillSource = null
                                     isCardCreatorOpen = true
                                 },
                                 onOpenOfflineDownloads = { isOfflineDownloadsOpen = true },
@@ -624,29 +701,36 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
                                 onOpenLearningPaths = { isLearningPathsOpen = true },
                                 onOpenHajjMiras = { isHajjMirasOpen = true },
                                 onOpenMaherVoice = { isMaherVoiceOpen = true },
-                                onOpenTajweedCoach = { isTajweedCoachOpen = true },
+                                onOpenTajweedCoach = {
+                                    tajweedCoachInitialRuleId = null
+                                    isTajweedCoachOpen = true
+                                },
                                 onOpenIslamicQuiz = { isIslamicQuizOpen = true },
                                 onOpenSurah = { surahId ->
+                                    returnToScreenAfterMushaf = null
                                     activePageForReading = null
                                     activeSurahForReading = surahId
                                 },
                                 onOpenPage = { pageNum ->
                                     val surah = com.example.data.QuranData.getSurahForPage(pageNum)
+                                    returnToScreenAfterMushaf = null
                                     activePageForReading = pageNum
                                     activeSurahForReading = surah.id
                                 },
-                                onOpenAdhkarCategory = { cat -> adhkarCategory = cat }
+                                onOpenAdhkarCategory = { cat -> adhkarCategoryName = cat.name }
                             )
                         }
                         MainDestination.QURAN -> {
                             QuranScreen(
                                 userPrefs = userPrefs,
                                 onOpenSurah = { surahId ->
+                                    returnToScreenAfterMushaf = null
                                     activePageForReading = null
                                     activeSurahForReading = surahId
                                 },
                                 onOpenPage = { pageNum ->
                                     val surah = com.example.data.QuranData.getSurahForPage(pageNum)
+                                    returnToScreenAfterMushaf = null
                                     activePageForReading = pageNum
                                     activeSurahForReading = surah.id
                                 },
@@ -654,7 +738,8 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
                                 onOpenTadabburJournal = { isTadabburJournalOpen = true },
                                 onOpenHifzStudio = { isHifzStudioOpen = true },
                                 onShareAsCard = { ayahText, refTitle ->
-                                    cardCreatorPrefill = ayahText to refTitle
+                                    cardCreatorPrefillText = ayahText
+                                    cardCreatorPrefillSource = refTitle
                                     isCardCreatorOpen = true
                                 }
                             )
@@ -669,7 +754,8 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
                                 initialCategory = adhkarCategory,
                                 userPrefs = userPrefs,
                                 onShareAsCard = { dhikrText, sourceLabel ->
-                                    cardCreatorPrefill = dhikrText to sourceLabel
+                                    cardCreatorPrefillText = dhikrText
+                                    cardCreatorPrefillSource = sourceLabel
                                     isCardCreatorOpen = true
                                 }
                             )
@@ -677,8 +763,14 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
                         MainDestination.LIBRARY -> {
                             LibraryScreen(
                                 userPrefs = userPrefs,
+                                initialTab = libraryInitialTab,
+                                onOpenTajweedCoach = { ruleId ->
+                                    tajweedCoachInitialRuleId = ruleId
+                                    isTajweedCoachOpen = true
+                                },
                                 onOpenCardCreator = {
-                                    cardCreatorPrefill = null
+                                    cardCreatorPrefillText = null
+                                    cardCreatorPrefillSource = null
                                     isCardCreatorOpen = true
                                 }
                             )
@@ -696,7 +788,7 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
                                     adminInitialTab = 9
                                     isAdminConsoleOpen = true
                                 },
-                                onBack = { currentDestination = MainDestination.HOME }
+                                onBack = { navigateToDestination(MainDestination.HOME) }
                             )
                         }
                     }

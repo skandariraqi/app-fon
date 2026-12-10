@@ -63,6 +63,7 @@ fun WahyFloatingTopBar(
     prayerCountdown: LivePrayerCountdown?,
     onBack: () -> Unit,
     onOpenBookmarks: () -> Unit,
+    onOpenPageTafseer: () -> Unit,
     onToggleNightMode: () -> Unit,
     onOpenIndex: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -90,32 +91,47 @@ fun WahyFloatingTopBar(
             IconButton(
                 onClick = onBack,
                 modifier = Modifier
-                    .size(48.dp)
+                    .size(44.dp)
                     .testTag("reader_back_button")
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                     contentDescription = "رجوع",
                     tint = Color.White,
-                    modifier = Modifier.size(22.dp)
+                    modifier = Modifier.size(21.dp)
                 )
             }
 
             IconButton(
                 onClick = onOpenBookmarks,
                 modifier = Modifier
-                    .size(48.dp)
+                    .size(44.dp)
                     .testTag("wahy_top_bookmark_btn")
             ) {
                 Icon(
                     imageVector = if (isBookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
                     contentDescription = "الفواصل والعلامات",
                     tint = if (isBookmarked) Color(0xFFFDE68A) else Color.White,
-                    modifier = Modifier.size(22.dp)
+                    modifier = Modifier.size(21.dp)
                 )
             }
 
-            // Live Next-Prayer Pill (Wahy signature touch)
+            // Quick Page Tafseer & Ayah Picker (works directly in Medina Image Mode!)
+            IconButton(
+                onClick = onOpenPageTafseer,
+                modifier = Modifier
+                    .size(44.dp)
+                    .testTag("wahy_page_tafseer_btn")
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.AutoStories,
+                    contentDescription = "تفسير آيات الصفحة",
+                    tint = Color(0xFFFDE68A),
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+
+            // Live Next-Prayer Pill (Wahy signature touch — compact so it never clips on narrow phones)
             if (prayerCountdown != null) {
                 val hoursStr = prayerCountdown.hours.toString().padStart(2, '0')
                 val minsStr = prayerCountdown.minutes.toString().padStart(2, '0')
@@ -125,18 +141,18 @@ fun WahyFloatingTopBar(
                     border = BorderStroke(0.8.dp, Color(0x88FDE68A)),
                     modifier = Modifier
                         .weight(1f)
-                        .padding(horizontal = 4.dp)
+                        .padding(horizontal = 2.dp)
                         .testTag("wahy_prayer_countdown_pill")
                 ) {
                     Text(
-                        text = "${prayerCountdown.nextPrayerName}: ${prayerCountdown.nextPrayerTimeFormatted} • بقي $hoursStr:$minsStr",
+                        text = "${prayerCountdown.nextPrayerName} • -$hoursStr:$minsStr",
                         color = Color(0xFFFFFBEB),
-                        fontSize = 11.sp,
+                        fontSize = 10.5.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 5.dp)
                     )
                 }
             } else {
@@ -147,42 +163,42 @@ fun WahyFloatingTopBar(
             IconButton(
                 onClick = onToggleNightMode,
                 modifier = Modifier
-                    .size(48.dp)
+                    .size(44.dp)
                     .testTag("wahy_night_toggle_btn")
             ) {
                 Icon(
                     imageVector = if (isNightTheme) Icons.Filled.LightMode else Icons.Filled.DarkMode,
                     contentDescription = if (isNightTheme) "الوضع النهاري للمصحف" else "الوضع الليلي للمصحف",
                     tint = if (isNightTheme) Color(0xFFFDE68A) else Color.White,
-                    modifier = Modifier.size(21.dp)
+                    modifier = Modifier.size(20.dp)
                 )
             }
 
             IconButton(
                 onClick = onOpenIndex,
                 modifier = Modifier
-                    .size(48.dp)
+                    .size(44.dp)
                     .testTag("jump_page_button")
             ) {
                 Icon(
                     imageVector = Icons.Filled.FormatListBulleted,
                     contentDescription = "فهرس السور والأجزاء",
                     tint = Color.White,
-                    modifier = Modifier.size(22.dp)
+                    modifier = Modifier.size(21.dp)
                 )
             }
 
             IconButton(
                 onClick = onOpenSettings,
                 modifier = Modifier
-                    .size(48.dp)
+                    .size(44.dp)
                     .testTag("theme_picker_button")
             ) {
                 Icon(
                     imageVector = Icons.Filled.Settings,
                     contentDescription = "إعدادات العرض والتجويد",
                     tint = Color.White,
-                    modifier = Modifier.size(21.dp)
+                    modifier = Modifier.size(20.dp)
                 )
             }
         }
@@ -190,26 +206,33 @@ fun WahyFloatingTopBar(
 }
 
 /**
- * Wahy-inspired Floating Bottom Stack:
- * 1) Sleek 604-page Scrubber Slider capsule
- * 2) Floating rounded emerald 5-action dock with center ornate octagonal Mushaf/Hifz emblem.
+ * Wahy-inspired Docked Bottom Stack (sits cleanly BELOW the Mushaf — never overlaps Quran text):
+ * 1) Optional integrated single-row Audio Recitation Strip (when a recitation is active)
+ * 2) Sleek 604-page Scrubber Slider capsule
+ * 3) Rounded emerald 5-action dock with center ornate octagonal Mushaf/Hifz emblem & Full-Screen toggle.
  */
 @Composable
 fun WahyFloatingBottomBar(
     isNightTheme: Boolean,
+    isImageMode: Boolean,
     scrubPageValue: Float,
+    audioState: AudioPlayerState,
     isPlaying: Boolean,
     isBookmarked: Boolean,
     isCurrentPageRead: Boolean,
-    autoScrollSpeed: Int,
     activeHifzMask: HifzMaskMode,
     onScrubChange: (Float) -> Unit,
     onScrubFinished: () -> Unit,
     onTogglePlay: () -> Unit,
+    onPreviousAyah: () -> Unit,
+    onNextAyah: () -> Unit,
+    onCycleSpeed: () -> Unit,
+    onToggleViewMode: () -> Unit,
+    onStopAudio: () -> Unit,
     onOpenReciters: () -> Unit,
     onOpenBookmarks: () -> Unit,
     onOpenQuickTools: () -> Unit,
-    onCycleAutoScroll: () -> Unit,
+    onEnterFullScreen: () -> Unit,
     onOpenJumpSearch: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -220,21 +243,169 @@ fun WahyFloatingBottomBar(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 10.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
-        // Floating Page Scrubber Capsule (1..604)
+        // Integrated Compact Audio Strip (merged inside bottom bar — never floats over Mushaf text)
+        val activeSurah = audioState.currentSurah
+        if (activeSurah != null) {
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = barColor,
+                border = BorderStroke(0.9.dp, Color(0x66FDE68A)),
+                shadowElevation = 4.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("mushaf_audio_mini_bar")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    // Surah, Active Ayah & Reciter info (tap to switch reciter)
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(onClick = onOpenReciters)
+                            .padding(horizontal = 4.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (audioState.isBuffering) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(14.dp),
+                                color = Color(0xFFFDE68A),
+                                strokeWidth = 1.8.dp
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Filled.GraphicEq,
+                                contentDescription = null,
+                                tint = Color(0xFFFDE68A),
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "سورة ${activeSurah.nameArabic} • آية ${toArabicDigits(audioState.activeAyahNumber.coerceAtLeast(1))}/${toArabicDigits(activeSurah.ayahCount)}",
+                                color = Color.White,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = if (audioState.isInTalqeenPause) {
+                                    "وقفة تلقين • ${toArabicDigits(audioState.talqeenRemainingSec)}ث"
+                                } else {
+                                    audioState.currentReciter.name
+                                },
+                                color = Color(0xFFD1FAE5),
+                                fontSize = 9.5.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    // 1-Tap Switch between Medina Image Mode & Exact Word-Highlighted Uthmani Text Mode
+                    Surface(
+                        color = if (!isImageMode) IslamicGoldPrimary.copy(alpha = 0.32f) else Color.White.copy(alpha = 0.14f),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier
+                            .clickable(onClick = onToggleViewMode)
+                            .testTag("mushaf_audio_mode_toggle_btn")
+                    ) {
+                        Text(
+                            text = if (isImageMode) "نصي" else "مصوّر",
+                            color = Color(0xFFFDE68A),
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                        )
+                    }
+
+                    // Compact Speed Chip
+                    Surface(
+                        color = Color.White.copy(alpha = 0.14f),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier
+                            .clickable(onClick = onCycleSpeed)
+                            .testTag("mushaf_audio_speed_btn")
+                    ) {
+                        Text(
+                            text = String.format(java.util.Locale.US, "%.2gx", audioState.playbackSpeed),
+                            color = Color(0xFFFDE68A),
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                        )
+                    }
+
+                    // Previous / Next Ayah & Stop Controls
+                    IconButton(
+                        onClick = onPreviousAyah,
+                        modifier = Modifier
+                            .size(34.dp)
+                            .testTag("mushaf_prev_ayah_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.SkipPrevious,
+                            contentDescription = "الآية السابقة",
+                            tint = Color.White,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = onNextAyah,
+                        modifier = Modifier
+                            .size(34.dp)
+                            .testTag("mushaf_next_ayah_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.SkipNext,
+                            contentDescription = "الآية التالية",
+                            tint = Color.White,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = onStopAudio,
+                        modifier = Modifier
+                            .size(34.dp)
+                            .testTag("mushaf_stop_audio_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = "إغلاق شريط التلاوة",
+                            tint = Color(0xFFFECACA),
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        // Docked Page Scrubber Capsule (1..604)
         Surface(
             shape = RoundedCornerShape(50),
-            color = barColor.copy(alpha = 0.90f),
+            color = barColor.copy(alpha = 0.92f),
             border = BorderStroke(0.8.dp, Color(0x55FDE68A)),
-            shadowElevation = 6.dp,
+            shadowElevation = 4.dp,
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 2.dp),
+                    .padding(horizontal = 12.dp, vertical = 1.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -258,7 +429,7 @@ fun WahyFloatingBottomBar(
                     ),
                     modifier = Modifier
                         .weight(1f)
-                        .height(28.dp)
+                        .height(26.dp)
                         .testTag("mushaf_page_scrubber")
                 )
                 Text(
@@ -270,11 +441,11 @@ fun WahyFloatingBottomBar(
             }
         }
 
-        // Main Floating 5-Action Pill Dock
+        // Main 5-Action Emerald Pill Dock
         Surface(
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(22.dp),
             color = barColor,
-            shadowElevation = 10.dp,
+            shadowElevation = 6.dp,
             border = BorderStroke(1.dp, Color(0x55FDE68A)),
             modifier = Modifier
                 .fillMaxWidth()
@@ -283,11 +454,11 @@ fun WahyFloatingBottomBar(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // 1. Play / Pause Recitation
+                // 1. Play / Pause Recitation (synced to current page & Ayah-by-Ayah)
                 IconButton(
                     onClick = onTogglePlay,
                     modifier = Modifier
@@ -296,7 +467,7 @@ fun WahyFloatingBottomBar(
                 ) {
                     Icon(
                         imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                        contentDescription = if (isPlaying) "إيقاف مؤقت" else "تشغيل التلاوة",
+                        contentDescription = if (isPlaying) "إيقاف مؤقت" else "تشغيل التلاوة من هذه الصفحة",
                         tint = if (isPlaying) Color(0xFFFDE68A) else Color.White,
                         modifier = Modifier.size(28.dp)
                     )
@@ -356,32 +527,22 @@ fun WahyFloatingBottomBar(
                     )
                 }
 
-                // 4. Smooth Auto-Scroll Toggle (0 -> 1 -> 2 -> 3 -> 0)
-                Box(contentAlignment = Alignment.BottomCenter) {
-                    IconButton(
-                        onClick = onCycleAutoScroll,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("wahy_autoscroll_btn")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.KeyboardDoubleArrowDown,
-                            contentDescription = "التمرير التلقائي",
-                            tint = if (autoScrollSpeed > 0) Color(0xFFFDE68A) else Color.White,
-                            modifier = Modifier.size(26.dp)
-                        )
-                    }
-                    if (autoScrollSpeed > 0) {
-                        Text(
-                            text = "${autoScrollSpeed}×",
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = Color(0xFFFDE68A)
-                        )
-                    }
+                // 4. Full-Screen Immersive Mushaf Mode (hides top & bottom bars cleanly!)
+                IconButton(
+                    onClick = onEnterFullScreen,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("wahy_fullscreen_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Fullscreen,
+                        contentDescription = "عرض المصحف بملء الشاشة",
+                        tint = Color.White,
+                        modifier = Modifier.size(26.dp)
+                    )
                 }
 
-                // 5. Quick Jump & Reciters / Search
+                // 5. Quick Jump & Search
                 IconButton(
                     onClick = onOpenJumpSearch,
                     modifier = Modifier
@@ -651,11 +812,13 @@ fun WahyQuickToolsDialog(
                                 )
                             }
                             if (settings.mushafTajweedColorEnabled) {
+                                val isDarkSurface = MaterialTheme.colorScheme.surface.red < 0.35f
                                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     items(TajweedColorizer.legendItems) { item ->
+                                        val swatch = if (isDarkSurface) item.nightColor else item.lightColor
                                         Surface(
                                             shape = RoundedCornerShape(8.dp),
-                                            color = item.lightColor.copy(alpha = 0.14f)
+                                            color = swatch.copy(alpha = 0.16f)
                                         ) {
                                             Row(
                                                 modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
@@ -666,13 +829,13 @@ fun WahyQuickToolsDialog(
                                                     modifier = Modifier
                                                         .size(8.dp)
                                                         .clip(CircleShape)
-                                                        .background(item.lightColor)
+                                                        .background(swatch)
                                                 )
                                                 Text(
                                                     text = item.title.substringBefore(" ("),
                                                     fontSize = 10.sp,
                                                     fontWeight = FontWeight.SemiBold,
-                                                    color = item.lightColor
+                                                    color = swatch
                                                 )
                                             }
                                         }
@@ -683,35 +846,33 @@ fun WahyQuickToolsDialog(
                     }
                 }
 
-                // 3. In-Mushaf Progressive Hifz Masking (Maher)
+                // 3. In-Mushaf Progressive Hifz Masking (Maher) — LazyRow prevents narrow-dialog clipping
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("التسميع البصري (إخفاء الكلمات داخل المصحف):", fontWeight = FontWeight.Bold, fontSize = 12.5.sp, color = IslamicGreenPrimary)
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                            HifzMaskMode.entries.forEach { mode ->
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                            items(HifzMaskMode.entries) { mode ->
                                 FilterChip(
                                     selected = activeHifzMask == mode,
                                     onClick = { onSelectHifzMask(mode) },
-                                    label = { Text(mode.label, fontSize = 11.sp, maxLines = 1) },
-                                    modifier = Modifier.weight(1f)
+                                    label = { Text(mode.label, fontSize = 11.5.sp, maxLines = 1, softWrap = false) }
                                 )
                             }
                         }
                     }
                 }
 
-                // 4. Smooth Auto-Scroll Speed
+                // 4. Smooth Auto-Scroll / Auto-Flip Speed — works in BOTH Image & Text modes
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("التمرير التلقائي الهادئ (الوضع النصي):", fontWeight = FontWeight.Bold, fontSize = 12.5.sp, color = IslamicGreenPrimary)
+                        Text("التمرير / التقليب التلقائي الهادئ:", fontWeight = FontWeight.Bold, fontSize = 12.5.sp, color = IslamicGreenPrimary)
                         val speeds = listOf(0 to "إيقاف", 1 to "بطيء", 2 to "متوسط", 3 to "سريع")
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                            speeds.forEach { (spd, lbl) ->
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                            items(speeds) { (spd, lbl) ->
                                 FilterChip(
                                     selected = settings.mushafAutoScrollSpeed == spd,
                                     onClick = { onSelectAutoScrollSpeed(spd) },
-                                    label = { Text(lbl, fontSize = 11.sp, maxLines = 1) },
-                                    modifier = Modifier.weight(1f)
+                                    label = { Text(lbl, fontSize = 11.5.sp, maxLines = 1, softWrap = false) }
                                 )
                             }
                         }

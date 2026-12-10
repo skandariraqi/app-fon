@@ -87,30 +87,39 @@ fun TajweedSpeedSelectorRow(
         0.85f to "متأنٍّ 0.85x",
         1.0f to "طبيعي 1.0x"
     )
-    Row(
+    LazyRow(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
-            Icons.Filled.Speed,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(16.dp)
-        )
-        Text(
-            text = "سرعة الشيخ:",
-            fontSize = 11.5.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        speedOptions.forEach { (speed, label) ->
+        item {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(
+                    Icons.Filled.Speed,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = "سرعة الشيخ:",
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    softWrap = false,
+                    maxLines = 1
+                )
+            }
+        }
+        items(speedOptions) { (speed, label) ->
             val selected = kotlin.math.abs(selectedSpeed - speed) < 0.03f
             FilterChip(
                 selected = selected,
                 onClick = { onSelectSpeed(speed) },
                 modifier = Modifier.testTag("tajweed_speed_chip_${(speed * 100).toInt()}"),
-                label = { Text(label, fontSize = 11.sp) }
+                label = { Text(label, fontSize = 11.sp, softWrap = false, maxLines = 1) }
             )
         }
     }
@@ -411,14 +420,14 @@ fun TajweedFreeAyahPracticeSection(
             is TajweedEvalUiState.Error -> {
                 Surface(
                     shape = RoundedCornerShape(14.dp),
-                    color = Color(0xFFFEF2F2),
-                    border = BorderStroke(1.dp, Color(0xFFFCA5A5)),
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
                         text = s.message,
                         fontSize = 13.sp,
-                        color = Color(0xFF991B1B),
+                        color = MaterialTheme.colorScheme.onErrorContainer,
                         modifier = Modifier.padding(12.dp)
                     )
                 }
@@ -650,13 +659,18 @@ fun TajweedBadgesAndReviewSection(
                 fontSize = 15.sp,
                 color = MaterialTheme.colorScheme.onSurface
             )
+            val isDarkSurface = MaterialTheme.colorScheme.surface.red < 0.35f
             reviewQueue.forEach { (priority, idx, lesson) ->
                 val wasMissed = priority == 0
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(
-                        containerColor = if (wasMissed) Color(0xFFFFFBEB) else MaterialTheme.colorScheme.surface
+                        containerColor = if (wasMissed) {
+                            if (isDarkSurface) Color(0xFF2B210E) else Color(0xFFFFFBEB)
+                        } else {
+                            MaterialTheme.colorScheme.surface
+                        }
                     ),
                     border = BorderStroke(
                         1.dp,
@@ -675,12 +689,20 @@ fun TajweedBadgesAndReviewSection(
                                 text = lesson.title,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 14.sp,
-                                color = if (wasMissed) Color(0xFF78350F) else MaterialTheme.colorScheme.onSurface
+                                color = if (wasMissed) {
+                                    if (isDarkSurface) Color(0xFFFDE68A) else Color(0xFF78350F)
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                }
                             )
                             Text(
                                 text = if (wasMissed) "رُصد خطأ سابق — يُنصح بإعادة التمرين" else "حكم قيد الإتقان — ${lesson.category}",
                                 fontSize = 11.5.sp,
-                                color = if (wasMissed) Color(0xFFB45309) else MaterialTheme.colorScheme.onSurfaceVariant
+                                color = if (wasMissed) {
+                                    if (isDarkSurface) Color(0xFFFBBF24) else Color(0xFFB45309)
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                }
                             )
                         }
                         Button(

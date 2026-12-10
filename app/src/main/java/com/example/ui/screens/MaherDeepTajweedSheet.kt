@@ -57,7 +57,7 @@ import com.example.ui.theme.IslamicGreenPrimary
 fun MaherDeepTajweedSheet(
     pageData: MushafPageData,
     onDismiss: () -> Unit,
-    coachViewModel: TajweedCoachViewModel = viewModel()
+    coachViewModel: TajweedCoachViewModel = viewModel(key = "maher_deep_tajweed_vm")
 ) {
     val context = LocalContext.current
     val evalState by coachViewModel.evalState.collectAsState()
@@ -75,10 +75,11 @@ fun MaherDeepTajweedSheet(
     var selectedIdx by remember(pageData) { mutableIntStateOf(0) }
     val selectedPageAyah = pageAyat.getOrNull(selectedIdx.coerceIn(0, (pageAyat.size - 1).coerceAtLeast(0)))
 
-    val reciter = remember { TajweedCoachCurriculum.coachReciters.first() }
+    var selectedReciterIdx by remember { mutableIntStateOf(0) }
+    val reciter = TajweedCoachCurriculum.coachReciters[selectedReciterIdx.coerceIn(0, TajweedCoachCurriculum.coachReciters.lastIndex)]
     val tajweedAudio = remember { TajweedAudioPlayer.getInstance() }
     val audioUiState by tajweedAudio.audioState.collectAsState()
-    val sheikhKey = selectedPageAyah?.let { "maher_deep_${it.surahId}_${it.ayah.number}" } ?: ""
+    val sheikhKey = selectedPageAyah?.let { "maher_deep_${reciter.id}_${it.surahId}_${it.ayah.number}" } ?: ""
     val isPlayingSheikh = audioUiState.playingSnippetId == sheikhKey && !audioUiState.isBuffering
     val isBufferingSheikh = audioUiState.playingSnippetId == sheikhKey && audioUiState.isBuffering
 
@@ -201,7 +202,31 @@ fun MaherDeepTajweedSheet(
                     FilterChip(
                         selected = idx == selectedIdx,
                         onClick = { selectedIdx = idx },
-                        label = { Text("${item.surahName}: ${toArabicDigits(item.ayah.number)}", fontSize = 12.sp) }
+                        label = { Text("${item.surahName}: ${toArabicDigits(item.ayah.number)}", fontSize = 12.sp, softWrap = false, maxLines = 1) }
+                    )
+                }
+            }
+
+            // Reciter & educational speed selector
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                itemsIndexed(TajweedCoachCurriculum.coachReciters) { idx, r ->
+                    FilterChip(
+                        selected = idx == selectedReciterIdx,
+                        onClick = {
+                            selectedReciterIdx = idx
+                            tajweedAudio.stop()
+                        },
+                        label = { Text(r.name, fontSize = 11.5.sp, softWrap = false, maxLines = 1) }
+                    )
+                }
+                itemsIndexed(listOf(0.75f to "٠.٧٥× بطيء", 0.85f to "٠.٨٥×", 1.0f to "١.٠×")) { _, (spd, label) ->
+                    FilterChip(
+                        selected = kotlin.math.abs(audioUiState.playbackSpeed - spd) < 0.03f,
+                        onClick = { tajweedAudio.setPlaybackSpeed(spd) },
+                        label = { Text(label, fontSize = 11.5.sp, softWrap = false, maxLines = 1) }
                     )
                 }
             }
@@ -336,14 +361,14 @@ fun MaherDeepTajweedSheet(
                     is TajweedEvalUiState.Error -> {
                         Surface(
                             shape = RoundedCornerShape(14.dp),
-                            color = Color(0xFFFEF2F2),
-                            border = BorderStroke(1.dp, Color(0xFFFCA5A5)),
+                            color = MaterialTheme.colorScheme.errorContainer,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
                                 text = s.message,
                                 fontSize = 13.sp,
-                                color = Color(0xFF991B1B),
+                                color = MaterialTheme.colorScheme.onErrorContainer,
                                 modifier = Modifier.padding(12.dp)
                             )
                         }

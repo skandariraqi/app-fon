@@ -20,6 +20,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -34,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.service.MirasCalculatorEngine
 import com.example.service.MirasInput
+import com.example.service.UserPreferencesRepository
 import com.example.ui.theme.AmiriFontFamily
 import com.example.ui.theme.IslamicGoldDark
 import com.example.ui.theme.IslamicGoldLight
@@ -108,11 +110,12 @@ private val roundDuas = listOf(
 @Composable
 fun HajjAndMirasScreen(
     initialTab: Int = 0,
+    userPrefs: UserPreferencesRepository? = null,
     onBack: () -> Unit
 ) {
     BackHandler(onBack = onBack)
 
-    var selectedTab by remember { mutableIntStateOf(initialTab.coerceIn(0, 1)) }
+    var selectedTab by rememberSaveable(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 1)) }
 
     Scaffold(
         topBar = {
@@ -157,7 +160,7 @@ fun HajjAndMirasScreen(
             }
 
             if (selectedTab == 0) {
-                HajjUmrahGuideTab()
+                HajjUmrahGuideTab(userPrefs = userPrefs)
             } else {
                 MirasCalculatorTab()
             }
@@ -166,10 +169,38 @@ fun HajjAndMirasScreen(
 }
 
 @Composable
-private fun HajjUmrahGuideTab() {
+private fun HajjUmrahGuideTab(userPrefs: UserPreferencesRepository? = null) {
     val context = LocalContext.current
-    var modeIsTawaf by remember { mutableStateOf(true) } // true = طواف, false = سعي
-    var currentRound by remember { mutableIntStateOf(0) } // 0..7
+    val settingsState = userPrefs?.settings?.collectAsState()
+    var localModeIsTawaf by rememberSaveable { mutableStateOf(true) }
+    var localTawafRound by rememberSaveable { mutableIntStateOf(0) }
+    var localSaiRound by rememberSaveable { mutableIntStateOf(0) }
+
+    val modeIsTawaf = settingsState?.value?.hajjModeIsTawaf ?: localModeIsTawaf
+    val currentRound = if (modeIsTawaf) {
+        settingsState?.value?.hajjTawafRound ?: localTawafRound
+    } else {
+        settingsState?.value?.hajjSaiRound ?: localSaiRound
+    }
+
+    fun selectMode(isTawaf: Boolean) {
+        if (userPrefs != null) {
+            userPrefs.setHajjModeIsTawaf(isTawaf)
+        } else {
+            localModeIsTawaf = isTawaf
+        }
+    }
+
+    fun updateCurrentRound(nextRound: Int) {
+        val clamped = nextRound.coerceIn(0, 7)
+        if (userPrefs != null) {
+            userPrefs.setHajjRound(modeIsTawaf, clamped)
+        } else if (modeIsTawaf) {
+            localTawafRound = clamped
+        } else {
+            localSaiRound = clamped
+        }
+    }
 
     fun vibratePulse(strong: Boolean = false) {
         runCatching {
@@ -213,15 +244,31 @@ private fun HajjUmrahGuideTab() {
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            val chipColors = FilterChipDefaults.filterChipColors(
+                                containerColor = Color.White.copy(alpha = 0.14f),
+                                labelColor = Color.White,
+                                selectedContainerColor = IslamicGoldPrimary,
+                                selectedLabelColor = Color(0xFF0A2419)
+                            )
+                            val chipBorder = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = false,
+                                borderColor = Color.White.copy(alpha = 0.45f),
+                                selectedBorderColor = Color(0xFFFDE68A)
+                            )
                             FilterChip(
                                 selected = modeIsTawaf,
-                                onClick = { modeIsTawaf = true; currentRound = 0 },
-                                label = { Text("عدّاد الطواف (7)", fontWeight = FontWeight.Bold) }
+                                onClick = { selectMode(true) },
+                                label = { Text("عدّاد الطواف (7)", fontWeight = FontWeight.Bold) },
+                                colors = chipColors,
+                                border = chipBorder
                             )
                             FilterChip(
                                 selected = !modeIsTawaf,
-                                onClick = { modeIsTawaf = false; currentRound = 0 },
-                                label = { Text("عدّاد السعي (7)", fontWeight = FontWeight.Bold) }
+                                onClick = { selectMode(false) },
+                                label = { Text("عدّاد السعي (7)", fontWeight = FontWeight.Bold) },
+                                colors = chipColors,
+                                border = chipBorder
                             )
                         }
 
@@ -233,8 +280,9 @@ private fun HajjUmrahGuideTab() {
                                 .background(IslamicGoldPrimary.copy(alpha = 0.25f))
                                 .clickable {
                                     if (currentRound < 7) {
-                                        currentRound += 1
-                                        vibratePulse(strong = currentRound == 7)
+                                        val next = currentRound + 1
+                                        updateCurrentRound(next)
+                                        vibratePulse(strong = next == 7)
                                     }
                                 }
                                 .testTag("tawaf_round_increment_btn"),
@@ -285,7 +333,7 @@ private fun HajjUmrahGuideTab() {
                         }
 
                         if (currentRound > 0) {
-                            TextButton(onClick = { currentRound = 0 }) {
+                            TextButton(onClick = { updateCurrentRound(0) }) {
                                 Icon(Icons.Filled.Refresh, contentDescription = null, tint = Color(0xFFFDE68A), modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text("تصفير العدّاد", color = Color(0xFFFDE68A), fontWeight = FontWeight.Bold)
