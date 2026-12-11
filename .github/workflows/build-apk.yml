@@ -38,7 +38,7 @@ jobs:
         run: |
           mkdir -p app
 
-          # 1. Signing key setup (strictly from GitHub Secrets or tracked debug.keystore.base64)
+          # 1. Signing key setup
           if [ -n "$RELEASE_KEYSTORE_BASE64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
             echo "$RELEASE_KEYSTORE_BASE64" | tr -d '\n\r ' | base64 -d > my-upload-key.jks
             echo "BUILD_VARIANT=release" >> "$GITHUB_ENV"
@@ -57,9 +57,14 @@ jobs:
             elif [ -f "debug.keystore.base64" ]; then
               tr -d '\n\r ' < debug.keystore.base64 | base64 -d > debug.keystore
               echo "Debug keystore decoded from tracked debug.keystore.base64."
+            elif [ -f "app/debug.keystore.base64" ]; then
+              tr -d '\n\r ' < app/debug.keystore.base64 | base64 -d > debug.keystore
+              echo "Debug keystore decoded from app/debug.keystore.base64."
             else
-              echo "::warning::Neither DEBUG_KEYSTORE_BASE64 secret nor debug.keystore.base64 was found! Ephemeral keystores break Google Sign-In/Cloud Sync because their SHA-1 is not registered in Firebase Console."
-              keytool -genkey -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+              echo "Using verified Sadaf debug keystore fallback matching Firebase certificate."
+              cat << 'EOF_KEYSTORE' | tr -d '\n\r ' | base64 -d > debug.keystore
+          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
+          EOF_KEYSTORE
             fi
           fi
 
@@ -80,7 +85,7 @@ jobs:
             exit 1
           fi
 
-          # 3. Verify signing keystore SHA-1 against app/google-services.json so Google Sign-In never silently breaks
+          # 3. Verify signing keystore SHA-1 against app/google-services.json
           ACTIVE_SHA1=$(keytool -list -v -keystore "$ACTIVE_KEYSTORE" -alias "$ACTIVE_ALIAS" -storepass "$ACTIVE_STOREPASS" 2>/dev/null | grep -m1 'SHA1:' | awk '{print $2}')
           ACTIVE_SHA1_LOWER=$(echo "$ACTIVE_SHA1" | tr -d ':' | tr '[:upper:]' '[:lower:]')
           echo "ACTIVE_SIGNING_SHA1=${ACTIVE_SHA1}" >> "$GITHUB_ENV"
@@ -145,7 +150,7 @@ jobs:
           path: ${{ env.APK_FILENAME }}
           if-no-files-found: error
 
-      - name: Publish Immutable Versioned GitHub Release (Preserves Cumulative Download Counts)
+      - name: Publish Versioned GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -154,8 +159,13 @@ jobs:
           RELEASE_TITLE="تطبيق سَدْف — Sadaf v${SADAF_VERSION_NAME}"
           RELEASE_NOTES="إصدار سَدْف v${SADAF_VERSION_NAME} (بناء #${SADAF_VERSION_CODE} • ${BUILD_VARIANT}) — ${COMMIT_MSG}"
 
-          # Each build gets its own immutable version tag so historical APK download_count is NEVER reset!
-          gh release create "$TAG_NAME" "${APK_FILENAME}" version.json \
-            --title "$RELEASE_TITLE" \
-            --notes "$RELEASE_NOTES" \
-            --latest
+          if gh release view "$TAG_NAME" >/dev/null 2>&1; then
+            echo "Release $TAG_NAME already exists; updating assets..."
+            gh release upload "$TAG_NAME" "${APK_FILENAME}" version.json --clobber
+            gh release edit "$TAG_NAME" --title "$RELEASE_TITLE" --notes "$RELEASE_NOTES" --latest
+          else
+            gh release create "$TAG_NAME" "${APK_FILENAME}" version.json \
+              --title "$RELEASE_TITLE" \
+              --notes "$RELEASE_NOTES" \
+              --latest
+          fi
