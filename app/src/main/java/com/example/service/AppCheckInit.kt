@@ -18,6 +18,30 @@ private const val INJECTED_DEBUG_TOKEN_KEY = "intent_injected_debug_token"
 private const val RECAPTCHA_SITE_KEY_RES = "recaptcha_site_key"
 
 /**
+ * Observable runtime diagnostics for Firebase App Check initialization and token pre-warming.
+ * Surfaced inside AI error cards so HTTP 403 / attestation root causes are never hidden.
+ */
+object AppCheckDiagnostics {
+    @Volatile
+    var activeProviderLabel: String = "Uninitialized"
+
+    @Volatile
+    var lastTokenError: String? = null
+
+    @Volatile
+    var tokenPrewarmed: Boolean = false
+
+    fun summaryForDiagnostics(): String {
+        val err = lastTokenError?.trim()?.takeIf { it.isNotBlank() }
+        return if (err != null) {
+            "AppCheck[$activeProviderLabel]: ${err.take(150)}"
+        } else {
+            "AppCheck[$activeProviderLabel]"
+        }
+    }
+}
+
+/**
  * Configures Firebase App Check before Compose UI, ViewModels, or Firebase AI calls execute.
  * - Debug builds with a genuine intent-injected debug token (e.g., AI Studio streaming emulator):
  *   synchronously persists the token via `.commit()` and installs [DebugAppCheckProviderFactory].
@@ -52,6 +76,8 @@ fun configureAppCheck(context: Context, intent: Intent?) {
                 FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
                     DebugAppCheckProviderFactory.getInstance()
                 )
+                AppCheckDiagnostics.activeProviderLabel = "DebugToken(Intent)"
+                AppCheckDiagnostics.lastTokenError = null
                 Log.d(APP_CHECK_TAG, "DebugAppCheckProviderFactory installed.")
                 return
             }
@@ -65,6 +91,8 @@ fun configureAppCheck(context: Context, intent: Intent?) {
                 FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
                     DebugAppCheckProviderFactory.getInstance()
                 )
+                AppCheckDiagnostics.activeProviderLabel = "DebugToken(Cached)"
+                AppCheckDiagnostics.lastTokenError = null
                 Log.d(APP_CHECK_TAG, "DebugAppCheckProviderFactory installed from verified intent-injected token.")
                 return
             }
@@ -84,10 +112,13 @@ fun configureAppCheck(context: Context, intent: Intent?) {
             FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
                 DebugAppCheckProviderFactory.getInstance()
             )
+            AppCheckDiagnostics.activeProviderLabel = "DebugFallback(Unregistered)"
         } else {
             installRecaptchaProviderIfConfigured(context)
         }
     } catch (e: Exception) {
+        AppCheckDiagnostics.activeProviderLabel = "InitError"
+        AppCheckDiagnostics.lastTokenError = e.message ?: e::class.java.simpleName
         Log.e(APP_CHECK_TAG, "Failed to initialize Firebase App Check", e)
     }
 }
@@ -97,6 +128,8 @@ private fun installRecaptchaProviderIfConfigured(context: Context): Boolean {
         context.getString(com.example.R.string.recaptcha_site_key).trim()
     }.getOrNull().orEmpty()
     if (siteKey.isBlank()) {
+        AppCheckDiagnostics.activeProviderLabel = "MissingRecaptchaKey"
+        AppCheckDiagnostics.lastTokenError = "recaptcha_site_key is missing"
         Log.e(APP_CHECK_TAG, "recaptcha_site_key resource string is blank or missing.")
         return false
     }
@@ -104,11 +137,21 @@ private fun installRecaptchaProviderIfConfigured(context: Context): Boolean {
     appCheck.installAppCheckProviderFactory(
         RecaptchaAppCheckProviderFactory.getInstance(siteKey)
     )
+    AppCheckDiagnostics.activeProviderLabel = "reCAPTCHA-Enterprise"
+    AppCheckDiagnostics.lastTokenError = null
     // Pre-warm reCAPTCHA Enterprise attestation asynchronously during app startup so first AI call is instant.
     runCatching {
         appCheck.getAppCheckToken(false)
-            .addOnSuccessListener { Log.d(APP_CHECK_TAG, "App Check reCAPTCHA token pre-warmed.") }
-            .addOnFailureListener { err -> Log.w(APP_CHECK_TAG, "App Check token pre-warm deferred: ${err.message}") }
+            .addOnSuccessListener {
+                AppCheckDiagnostics.tokenPrewarmed = true
+                AppCheckDiagnostics.lastTokenError = null
+                Log.d(APP_CHECK_TAG, "App Check reCAPTCHA token pre-warmed.")
+            }
+            .addOnFailureListener { err ->
+                AppCheckDiagnostics.tokenPrewarmed = false
+                AppCheckDiagnostics.lastTokenError = err.message ?: err::class.java.simpleName
+                Log.w(APP_CHECK_TAG, "App Check token pre-warm deferred: ${err.message}")
+            }
     }
     Log.d(APP_CHECK_TAG, "RecaptchaAppCheckProviderFactory installed.")
     return true

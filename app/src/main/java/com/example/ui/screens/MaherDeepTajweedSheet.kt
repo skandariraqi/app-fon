@@ -41,6 +41,7 @@ import com.example.service.TajweedAudioPlayer
 import com.example.service.TajweedAudioRecorder
 import com.example.service.TajweedCoachViewModel
 import com.example.service.TajweedEvalUiState
+import com.example.service.TajweedLocalSpeechController
 import com.example.ui.theme.AmiriFontFamily
 import com.example.ui.theme.IslamicGoldLight
 import com.example.ui.theme.IslamicGoldPrimary
@@ -84,6 +85,9 @@ fun MaherDeepTajweedSheet(
     val isBufferingSheikh = audioUiState.playingSnippetId == sheikhKey && audioUiState.isBuffering
 
     val latestSelected by rememberUpdatedState(selectedPageAyah)
+    var useLocalSpeechEval by remember { mutableStateOf(false) }
+    val latestUseLocal by rememberUpdatedState(useLocalSpeechEval)
+
     val recorder = remember {
         TajweedAudioRecorder(
             context = context,
@@ -100,9 +104,26 @@ fun MaherDeepTajweedSheet(
     }
     val recorderState by recorder.state.collectAsState()
 
+    val localSpeechController = remember {
+        TajweedLocalSpeechController(
+            context = context,
+            onHypothesesReady = { hypotheses ->
+                val target = latestSelected ?: return@TajweedLocalSpeechController
+                coachViewModel.evaluateFreeAyahSpokenTranscriptLocally(
+                    hypotheses = hypotheses,
+                    surahName = target.surahName,
+                    ayahLabel = "آية ${target.ayah.number}",
+                    expectedText = target.ayah.text
+                )
+            }
+        )
+    }
+    val localSpeechState by localSpeechController.state.collectAsState()
+
     LaunchedEffect(selectedIdx) {
         tajweedAudio.stop()
         recorder.clearClip()
+        localSpeechController.cancel()
         coachViewModel.resetEvaluation()
     }
 
@@ -121,17 +142,28 @@ fun MaherDeepTajweedSheet(
         onDispose {
             tajweedAudio.stop()
             recorder.release()
+            localSpeechController.release()
             coachViewModel.resetEvaluation()
         }
     }
 
-    fun startRec() {
+    fun startRec(forceLocal: Boolean = latestUseLocal) {
         tajweedAudio.stop()
         coachViewModel.resetEvaluation()
-        recorder.startRecording()
+        if (forceLocal) {
+            recorder.clearClip()
+            localSpeechController.startListening()
+        } else {
+            localSpeechController.cancel()
+            recorder.startRecording()
+        }
     }
 
     fun stopAndAnalyze() {
+        if (localSpeechState.isListening) {
+            localSpeechController.stopAndEvaluate()
+            return
+        }
         val target = selectedPageAyah ?: return
         val bytes = recorder.stopRecordingAndGetAudioBytes() ?: return
         coachViewModel.evaluateFreeAyahRecitation(
@@ -145,13 +177,13 @@ fun MaherDeepTajweedSheet(
     val micPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
-        if (granted) startRec()
+        if (granted) startRec(forceLocal = latestUseLocal)
         else Toast.makeText(context, "يرجى منح إذن الميكروفون للتقييم التجويدي", Toast.LENGTH_LONG).show()
     }
 
     fun onMicTap() {
         if (evalState is TajweedEvalUiState.Evaluating) return
-        if (recorderState.isRecording) {
+        if (recorderState.isRecording || localSpeechState.isListening) {
             stopAndAnalyze()
             return
         }
@@ -159,7 +191,20 @@ fun MaherDeepTajweedSheet(
             context,
             Manifest.permission.RECORD_AUDIO
         ) == PackageManager.PERMISSION_GRANTED
-        if (granted) startRec() else micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        if (granted) startRec(forceLocal = useLocalSpeechEval)
+        else micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+    }
+
+    fun switchToLocalAndStart() {
+        useLocalSpeechEval = true
+        recorder.clearClip()
+        coachViewModel.resetEvaluation()
+        val granted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.RECORD_AUDIO
+        ) == PackageManager.PERMISSION_GRANTED
+        if (granted) startRec(forceLocal = true)
+        else micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
     }
 
     ModalBottomSheet(
@@ -195,6 +240,18 @@ fun MaherDeepTajweedSheet(
                     Icon(Icons.Filled.Close, contentDescription = "إغلاق")
                 }
             }
+
+            TajweedEvaluationModeStrip(
+                useLocalSpeechEval = useLocalSpeechEval,
+                onSelectMode = { selectLocal ->
+                    if (useLocalSpeechEval != selectLocal) {
+                        recorder.clearClip()
+                        localSpeechController.cancel()
+                        coachViewModel.resetEvaluation()
+                        useLocalSpeechEval = selectLocal
+                    }
+                }
+            )
 
             // Ayah selector chips for current page
             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -288,6 +345,7 @@ fun MaherDeepTajweedSheet(
                         )
                     }
 
+                    val isActiveCapture = recorderState.isRecording || localSpeechState.isListening
                     Button(
                         onClick = { onMicTap() },
                         enabled = evalState !is TajweedEvalUiState.Evaluating,
@@ -297,7 +355,7 @@ fun MaherDeepTajweedSheet(
                             .testTag("maher_deep_tajweed_mic_btn"),
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = if (recorderState.isRecording) Color(0xFFDC2626) else IslamicGreenPrimary
+                            containerColor = if (isActiveCapture) Color(0xFFDC2626) else IslamicGreenPrimary
                         )
                     ) {
                         if (evalState is TajweedEvalUiState.Evaluating) {
@@ -310,16 +368,17 @@ fun MaherDeepTajweedSheet(
                             Text("جاري التحليل...", fontWeight = FontWeight.Bold, fontSize = 13.sp)
                         } else {
                             Icon(
-                                if (recorderState.isRecording) Icons.Filled.Stop else Icons.Filled.Mic,
+                                if (isActiveCapture) Icons.Filled.Stop else Icons.Filled.Mic,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = if (recorderState.isRecording) {
-                                    "إيقاف (${toArabicDigits(recorderState.elapsedSeconds)}ث)"
-                                } else {
-                                    "سجّل للتقييم"
+                                text = when {
+                                    localSpeechState.isListening -> "إيقاف وتقييم"
+                                    recorderState.isRecording -> "إيقاف (${toArabicDigits(recorderState.elapsedSeconds)}ث)"
+                                    useLocalSpeechEval -> "اقرأ (محلي)"
+                                    else -> "سجّل للتقييم"
                                 },
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 13.sp
@@ -328,10 +387,26 @@ fun MaherDeepTajweedSheet(
                     }
                 }
 
-                if (recorderState.isRecording) {
+                if (recorderState.isRecording || localSpeechState.isListening) {
                     Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        TajweedLiveWaveform(amplitude = recorderState.amplitude, isRecording = true)
+                        TajweedLiveWaveform(
+                            amplitude = if (localSpeechState.isListening) localSpeechState.amplitude else recorderState.amplitude,
+                            isRecording = true
+                        )
                     }
+                }
+
+                if (useLocalSpeechEval && localSpeechState.partialTranscript.isNotBlank() && localSpeechState.isListening) {
+                    Text(
+                        text = "يُسمع الآن: ${localSpeechState.partialTranscript}",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = IslamicGreenPrimary
+                    )
+                }
+
+                localSpeechState.errorMessage?.takeIf { useLocalSpeechEval }?.let { err ->
+                    Text(text = err, fontSize = 12.sp, color = Color(0xFFDC2626))
                 }
 
                 audioUiState.errorMessage?.let { err ->
@@ -359,19 +434,12 @@ fun MaherDeepTajweedSheet(
                         )
                     }
                     is TajweedEvalUiState.Error -> {
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.errorContainer,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f)),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = s.message,
-                                fontSize = 13.sp,
-                                color = MaterialTheme.colorScheme.onErrorContainer,
-                                modifier = Modifier.padding(12.dp)
-                            )
-                        }
+                        TajweedErrorDiagnosticCard(
+                            message = s.message,
+                            isUsingLocalMode = useLocalSpeechEval,
+                            onRetry = { onMicTap() },
+                            onSwitchToLocalEval = { switchToLocalAndStart() }
+                        )
                     }
                     else -> Unit
                 }

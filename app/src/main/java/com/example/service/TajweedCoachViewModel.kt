@@ -3,6 +3,7 @@ package com.example.service
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.QuranData
 import com.example.data.TajweedCoachLesson
 import com.example.data.TajweedDrill
 import com.google.firebase.Firebase
@@ -49,7 +50,8 @@ data class TajweedEvaluationFeedback(
     val mistakeFocusWord: String,
     val mistakeDetail: String,
     val correctionStep: String,
-    val replaySheikhRecommended: Boolean
+    val replaySheikhRecommended: Boolean,
+    val isLocalEvaluation: Boolean = false
 )
 
 sealed interface TajweedEvalUiState {
@@ -226,26 +228,67 @@ class TajweedCoachViewModel : ViewModel() {
 
     private fun mapFriendlyArabicError(e: Exception): String {
         val chain = fullErrorChainMessage(e)
-        return when {
-            isNetworkOfflineError(e) || e is IOException ->
-                "لا يوجد اتصال مستقر بالإنترنت حالياً. تحقق من الشبكة ثم أعد التسجيل والمحاولة."
-            "recaptcha" in chain ->
-                "تعذر إتمام التحقق الأمني للجلسة عبر خدمات جوجل. تأكد من استقرار الإنترنت وتفعيل خدمات Google Play ثم أعد المحاولة. (reCAPTCHA)"
-            "app check" in chain || "appcheck" in chain || "403" in chain || "401" in chain ->
-                "تعذر التحقق الأمني من الجلسة حالياً. تأكد من استقرار الإنترنت وتحديث التطبيق لآخر إصدار ثم أعد المحاولة. (AppCheck/403)"
-            e is QuotaExceededException || "429" in chain || "quota" in chain || "resource_exhausted" in chain ->
-                "تشهد خدمة التحليل الصوتي ضغطاً مرتفعاً الآن. انتظر بضع ثوانٍ ثم أعد المحاولة. (429)"
-            "400" in chain || "mime" in chain || "audio" in chain ->
-                "تعذر قراءة التسجيل الصوتي بوضوح. قرّب الميكروفون واقرأ الآية بهدوء لمدة ٣ ثوانٍ على الأقل. (Audio/400)"
-            else ->
-                "تعذر إكمال التحليل الصوتي مؤقتاً. تأكد من اتصال الإنترنت ووضوح التلاوة ثم أعد المحاولة."
-        }
+        val rawDetail = extractCompactDiagnostic(e)
+        return buildFriendlyArabicError(
+            lowercaseChain = chain,
+            rawDetail = rawDetail,
+            isOffline = isNetworkOfflineError(e) || e is IOException,
+            isQuota = e is QuotaExceededException,
+            appCheckSummary = AppCheckDiagnostics.summaryForDiagnostics()
+        )
     }
 
     fun resetEvaluation() {
         activeEvalJob?.cancel()
         activeEvalJob = null
         _evalState.value = TajweedEvalUiState.Idle
+    }
+
+    /**
+     * Real on-device evaluation of spoken Arabic hypotheses captured by Android [android.speech.SpeechRecognizer]
+     * using [QuranRecitationMatcher]. Clearly marks [TajweedEvaluationFeedback.isLocalEvaluation] = true.
+     */
+    fun evaluateSpokenTranscriptLocally(
+        hypotheses: List<String>,
+        lesson: TajweedCoachLesson,
+        drill: TajweedDrill,
+        onMastered: () -> Unit = {}
+    ) {
+        activeEvalJob?.cancel()
+        activeEvalJob = null
+        val feedback = evaluateLocalDrillTranscript(
+            hypotheses = hypotheses,
+            lesson = lesson,
+            drill = drill
+        )
+        _evalState.value = TajweedEvalUiState.Result(feedback)
+        if (feedback.passed) {
+            onMastered()
+        }
+    }
+
+    /**
+     * Real on-device evaluation of spoken Arabic hypotheses for Free-Ayah Practice mode.
+     */
+    fun evaluateFreeAyahSpokenTranscriptLocally(
+        hypotheses: List<String>,
+        surahName: String,
+        ayahLabel: String,
+        expectedText: String,
+        onMastered: () -> Unit = {}
+    ) {
+        activeEvalJob?.cancel()
+        activeEvalJob = null
+        val feedback = evaluateLocalFreeAyahTranscript(
+            hypotheses = hypotheses,
+            surahName = surahName,
+            ayahLabel = ayahLabel,
+            expectedText = expectedText
+        )
+        _evalState.value = TajweedEvalUiState.Result(feedback)
+        if (feedback.passed) {
+            onMastered()
+        }
     }
 
     fun evaluateRecitation(
@@ -379,6 +422,278 @@ class TajweedCoachViewModel : ViewModel() {
     }
 
     companion object {
+        internal fun extractCompactDiagnostic(t: Throwable): String {
+            val parts = mutableListOf<String>()
+            var cur: Throwable? = t
+            var depth = 0
+            while (cur != null && depth < 5) {
+                val msg = cur.message?.replace(Regex("\\s+"), " ")?.trim().orEmpty()
+                if (msg.isNotBlank() && parts.none { it.contains(msg, ignoreCase = true) }) {
+                    parts.add(msg)
+                }
+                cur = cur.cause
+                depth++
+            }
+            val joined = parts.joinToString(" ← ")
+            return joined.take(180)
+        }
+
+        internal fun buildFriendlyArabicError(
+            lowercaseChain: String,
+            rawDetail: String,
+            isOffline: Boolean,
+            isQuota: Boolean,
+            appCheckSummary: String
+        ): String {
+            val cleanDetail = rawDetail.trim().take(180)
+            val diagnosticLine = buildString {
+                if (cleanDetail.isNotBlank()) {
+                    append("\nالتفاصيل التقنية: ")
+                    append(cleanDetail)
+                }
+                if (appCheckSummary.isNotBlank() &&
+                    ("app check" in lowercaseChain || "appcheck" in lowercaseChain || "recaptcha" in lowercaseChain || "403" in lowercaseChain || "401" in lowercaseChain)
+                ) {
+                    append("\nحالة التحقق: ")
+                    append(appCheckSummary)
+                }
+            }
+            return when {
+                isOffline ->
+                    "لا يوجد اتصال مستقر بالإنترنت حالياً. يمكنك استخدام التقييم الصوتي المحلي المباشر أو إعادة المحاولة بعد عودة الشبكة."
+                "recaptcha" in lowercaseChain ->
+                    "تعذر إتمام التحقق الأمني للجلسة عبر خدمات جوجل على هذه النسخة. يمكنك التحويل فوراً للتقييم الصوتي المحلي بالأسفل.$diagnosticLine"
+                "app check" in lowercaseChain || "appcheck" in lowercaseChain || "403" in lowercaseChain || "401" in lowercaseChain ->
+                    "رفض الخادم التحقق الأمني لهذه النسخة (AppCheck/403) — غالباً لأنها نسخة مثبّتة خارج المتجر دون شهادة Play Integrity/App Check. يمكنك المتابعة فوراً عبر «التقييم الصوتي المحلي الفوري» بالأسفل.$diagnosticLine"
+                isQuota || "429" in lowercaseChain || "quota" in lowercaseChain || "resource_exhausted" in lowercaseChain ->
+                    "تشهد خدمة التحليل السحابي ضغطاً مرتفعاً الآن. يمكنك التحويل للتقييم الصوتي المحلي أو المحاولة بعد قليل. (429)"
+                "400" in lowercaseChain || "mime" in lowercaseChain || "audio" in lowercaseChain ->
+                    "تعذر قراءة التسجيل الصوتي بوضوح. قرّب الميكروفون واقرأ الآية بهدوء لمدة ٣ ثوانٍ على الأقل. (Audio/400)$diagnosticLine"
+                else ->
+                    "تعذر إكمال التحليل السحابي مؤقتاً. يمكنك التحويل للتقييم الصوتي المحلي الفوري أو إعادة المحاولة.$diagnosticLine"
+            }
+        }
+
+        fun evaluateLocalDrillTranscript(
+            hypotheses: List<String>,
+            lesson: TajweedCoachLesson,
+            drill: TajweedDrill
+        ): TajweedEvaluationFeedback {
+            val validHypotheses = hypotheses.map { it.trim() }.filter { it.isNotBlank() }
+            val rawExpectedWords = QuranData.splitAyahWords(drill.ayahText)
+                .filter { QuranRecitationMatcher.normalizeWord(it).isNotBlank() }
+
+            if (validHypotheses.isEmpty() || validHypotheses.all { QuranRecitationMatcher.tokenizeSpokenTranscript(it).isEmpty() }) {
+                return TajweedEvaluationFeedback(
+                    passed = false,
+                    score = 15,
+                    heardSummary = "لم يُلتقط نطق عربي واضح عبر الميكروفون.",
+                    ruleVerdict = "لم يتم التقاط تلاوة واضحة للآية المطلوبة.",
+                    mistakeFocusWord = drill.targetPhrase,
+                    mistakeDetail = "تأكد من القراءة بصوت مسموع وواضح قريب من الميكروفون ثم أعد المحاولة.",
+                    correctionStep = "استمع للشيخ أولاً ثم اقرأ الآية كاملة بهدوء ووضوح.",
+                    replaySheikhRecommended = true,
+                    isLocalEvaluation = true
+                )
+            }
+
+            val slots = rawExpectedWords.mapIndexed { idx, word ->
+                RecitationWordSlot(
+                    globalIndex = idx,
+                    surahId = drill.surahId,
+                    surahName = drill.surahName,
+                    ayahNumber = drill.ayahNumber,
+                    wordIndexInAyah = idx,
+                    displayText = word,
+                    normalizedText = QuranRecitationMatcher.normalizeWord(word),
+                    isFirstInAyah = idx == 0,
+                    isEndOfAyah = idx == rawExpectedWords.lastIndex,
+                    status = WordRecitationStatus.HIDDEN
+                )
+            }
+
+            val bestPair = validHypotheses.map { candidate ->
+                candidate to QuranRecitationMatcher.alignSpokenTranscript(
+                    slots = slots,
+                    cursorIndex = 0,
+                    spokenTranscript = candidate,
+                    isFinalResult = true,
+                    lookaheadWindow = 4
+                )
+            }.maxByOrNull { (_, outcome) ->
+                val matched = outcome.updatedSlots.count { it.status == WordRecitationStatus.REVEALED_CORRECT }
+                (matched * 100) - (outcome.newMistakes.size * 30)
+            }!!
+
+            val bestTranscript = bestPair.first
+            val outcome = bestPair.second
+            val totalWords = slots.size.coerceAtLeast(1)
+            val matchedWords = outcome.updatedSlots.count { it.status == WordRecitationStatus.REVEALED_CORRECT }
+            val wordRatio = matchedWords.toDouble() / totalWords.toDouble()
+
+            val targetTokens = QuranRecitationMatcher.tokenizeSpokenTranscript(drill.targetPhrase)
+            val matchedNormalizedSet = outcome.updatedSlots
+                .filter { it.status == WordRecitationStatus.REVEALED_CORRECT }
+                .map { it.normalizedText }
+            val spokenTokens = QuranRecitationMatcher.tokenizeSpokenTranscript(bestTranscript)
+            val targetPhraseMatched = if (targetTokens.isEmpty()) {
+                matchedWords > 0
+            } else {
+                targetTokens.all { tToken ->
+                    matchedNormalizedSet.any { QuranRecitationMatcher.wordsMatch(tToken, it) } ||
+                        spokenTokens.indices.any { sIdx -> QuranRecitationMatcher.matchTokenCount(tToken, spokenTokens, sIdx) > 0 }
+                }
+            }
+
+            val rawScore = (wordRatio * 100.0).toInt().coerceIn(0, 100)
+            val finalScore = if (targetPhraseMatched) rawScore else minOf(rawScore, 74)
+            val passed = wordRatio >= 0.80 && targetPhraseMatched && matchedWords >= 1
+
+            val firstMistake = outcome.newMistakes.firstOrNull()
+            val firstMissedSlot = outcome.updatedSlots.firstOrNull {
+                it.status == WordRecitationStatus.REVEALED_MISTAKE || it.status == WordRecitationStatus.HIDDEN
+            }
+
+            val focusWord = when {
+                passed -> ""
+                !targetPhraseMatched -> drill.targetPhrase
+                firstMistake != null -> firstMistake.expectedWord
+                firstMissedSlot != null -> firstMissedSlot.displayText
+                else -> drill.targetPhrase
+            }
+
+            val mistakeDetail = when {
+                passed -> ""
+                !targetPhraseMatched ->
+                    "لم يتطابق نطق موضع الحكم «${drill.targetPhrase}» بشكل واضح. تنبيه الحكم: ${lesson.commonMistake}"
+                firstMistake != null ->
+                    "رُصد اختلاف عند كلمة «${firstMistake.expectedWord}» (${firstMistake.mistakeType.labelArabic}). ${lesson.commonMistake}"
+                firstMissedSlot != null ->
+                    "لم تُستكمل قراءة كلمة «${firstMissedSlot.displayText}» ضمن الآية. اقرأ الآية كاملة بتأنٍّ."
+                else ->
+                    "أعد قراءة الآية كاملة بوضوح مع الانتباه لحكم «${lesson.title}»."
+            }
+
+            val ruleVerdict = when {
+                passed ->
+                    "أحسنتَ! نطقك لكلمات الآية وموضع «${drill.targetPhrase}» صحيح. (فحص نطق محلي فوري — قارن مقدار الغنّة والمد بصوت الشيخ لتثبيت الإتقان)"
+                !targetPhraseMatched ->
+                    "تحتاج لإعادة نطق موضع الحكم «${drill.targetPhrase}» بوضوح أكبر."
+                else ->
+                    "تلاوة جيدة وتقترب من الإتقان؛ راجع الكلمات التي سقطت أو تغيّرت ثم أعد المحاولة."
+            }
+
+            val correctionStep = if (passed) {
+                "ضابط «${lesson.title}»: ${drill.ruleFocusNote} (${drill.expectedTimingHint}). استمع للشيخ لتثبيت الأداء الصوتي."
+            } else {
+                "${lesson.howToPronounce} — ركّز على موضع «${drill.targetPhrase}» ثم أعد القراءة."
+            }
+
+            return TajweedEvaluationFeedback(
+                passed = passed,
+                score = finalScore,
+                heardSummary = "«$bestTranscript» (تطابق $matchedWords من $totalWords كلمة)",
+                ruleVerdict = ruleVerdict,
+                mistakeFocusWord = focusWord,
+                mistakeDetail = mistakeDetail,
+                correctionStep = correctionStep,
+                replaySheikhRecommended = !passed,
+                isLocalEvaluation = true
+            )
+        }
+
+        fun evaluateLocalFreeAyahTranscript(
+            hypotheses: List<String>,
+            surahName: String,
+            ayahLabel: String,
+            expectedText: String
+        ): TajweedEvaluationFeedback {
+            val validHypotheses = hypotheses.map { it.trim() }.filter { it.isNotBlank() }
+            val rawExpectedWords = QuranData.splitAyahWords(expectedText)
+                .filter { QuranRecitationMatcher.normalizeWord(it).isNotBlank() }
+
+            if (validHypotheses.isEmpty() || validHypotheses.all { QuranRecitationMatcher.tokenizeSpokenTranscript(it).isEmpty() }) {
+                return TajweedEvaluationFeedback(
+                    passed = false,
+                    score = 15,
+                    heardSummary = "لم يُلتقط نطق عربي واضح عبر الميكروفون.",
+                    ruleVerdict = "لم يتم التقاط تلاوة واضحة لـ $surahName ($ayahLabel).",
+                    mistakeFocusWord = rawExpectedWords.firstOrNull().orEmpty(),
+                    mistakeDetail = "اقترب من الميكروفون واقرأ الآية بصوت مسموع وواضح ثم أعد المحاولة.",
+                    correctionStep = "استمع للشيخ أولاً ثم أعد قراءة الآية بتأنٍّ.",
+                    replaySheikhRecommended = true,
+                    isLocalEvaluation = true
+                )
+            }
+
+            val slots = rawExpectedWords.mapIndexed { idx, word ->
+                RecitationWordSlot(
+                    globalIndex = idx,
+                    surahId = 0,
+                    surahName = surahName,
+                    ayahNumber = 0,
+                    wordIndexInAyah = idx,
+                    displayText = word,
+                    normalizedText = QuranRecitationMatcher.normalizeWord(word),
+                    isFirstInAyah = idx == 0,
+                    isEndOfAyah = idx == rawExpectedWords.lastIndex,
+                    status = WordRecitationStatus.HIDDEN
+                )
+            }
+
+            val bestPair = validHypotheses.map { candidate ->
+                candidate to QuranRecitationMatcher.alignSpokenTranscript(
+                    slots = slots,
+                    cursorIndex = 0,
+                    spokenTranscript = candidate,
+                    isFinalResult = true,
+                    lookaheadWindow = 4
+                )
+            }.maxByOrNull { (_, outcome) ->
+                val matched = outcome.updatedSlots.count { it.status == WordRecitationStatus.REVEALED_CORRECT }
+                (matched * 100) - (outcome.newMistakes.size * 30)
+            }!!
+
+            val bestTranscript = bestPair.first
+            val outcome = bestPair.second
+            val totalWords = slots.size.coerceAtLeast(1)
+            val matchedWords = outcome.updatedSlots.count { it.status == WordRecitationStatus.REVEALED_CORRECT }
+            val wordRatio = matchedWords.toDouble() / totalWords.toDouble()
+            val score = (wordRatio * 100.0).toInt().coerceIn(0, 100)
+            val passed = wordRatio >= 0.80 && matchedWords >= 1
+
+            val firstMistake = outcome.newMistakes.firstOrNull()
+            val firstMissedSlot = outcome.updatedSlots.firstOrNull {
+                it.status == WordRecitationStatus.REVEALED_MISTAKE || it.status == WordRecitationStatus.HIDDEN
+            }
+            val focusWord = if (passed) "" else firstMistake?.expectedWord ?: firstMissedSlot?.displayText.orEmpty()
+
+            return TajweedEvaluationFeedback(
+                passed = passed,
+                score = score,
+                heardSummary = "«$bestTranscript» (تطابق $matchedWords من $totalWords كلمة)",
+                ruleVerdict = if (passed) {
+                    "أحسنتَ! قراءتك لكلمات $surahName ($ayahLabel) صحيحة. (فحص نطق محلي فوري — استمع للشيخ لمراجعة أحكام الغنّة والمد)"
+                } else {
+                    "رُصدت كلمات ناقصة أو مختلفة في $surahName ($ayahLabel) — راجع الكلمة المحددة وأعد القراءة."
+                },
+                mistakeFocusWord = focusWord,
+                mistakeDetail = when {
+                    passed -> ""
+                    firstMistake != null -> "اختلاف عند كلمة «${firstMistake.expectedWord}» (${firstMistake.mistakeType.labelArabic})."
+                    firstMissedSlot != null -> "لم تُسمع كلمة «${firstMissedSlot.displayText}» بوضوح ضمن التلاوة."
+                    else -> "أعد قراءة الآية كاملة بوضوح."
+                },
+                correctionStep = if (passed) {
+                    "استمع للشيخ بسرعة ٠.٨٥× لمطابقة المدود والغنن في هذه الآية."
+                } else {
+                    "استمع لتلاوة الشيخ أولاً، ثم ركّز على كلمة «$focusWord» وأعد التلاوة ببطء."
+                },
+                replaySheikhRecommended = !passed,
+                isLocalEvaluation = true
+            )
+        }
+
         fun parseTajweedEvaluationJson(jsonString: String): TajweedEvaluationFeedback {
             // Strip optional markdown code fences if a fallback response ever wraps JSON
             val cleaned = jsonString
@@ -405,7 +720,8 @@ class TajweedCoachViewModel : ViewModel() {
                 mistakeFocusWord = json.optString("mistakeFocusWord", "").trim(),
                 mistakeDetail = json.optString("mistakeDetail", "").trim(),
                 correctionStep = json.optString("correctionStep", "").trim(),
-                replaySheikhRecommended = json.optBoolean("replaySheikhRecommended", !passed)
+                replaySheikhRecommended = json.optBoolean("replaySheikhRecommended", !passed),
+                isLocalEvaluation = false
             )
         }
     }

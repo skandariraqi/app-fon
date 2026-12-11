@@ -345,6 +345,48 @@ class ExampleRobolectricTest {
       com.example.service.SadafUpdateChecker.DEFAULT_APK_DOWNLOAD_URL.endsWith("/releases/latest")
     )
   }
+
+  @Test
+  fun `verify local on-device Tajweed transcript evaluation passes accurate recitation and flags missing words`() {
+    val firstLesson = com.example.data.TajweedCoachCurriculum.lessons.first()
+    val firstDrill = firstLesson.drills.first() // Surah Quraysh Ayah 4
+
+    // Accurate spoken recitation matching Quraysh Ayah 4
+    val passResult = com.example.service.TajweedCoachViewModel.evaluateLocalDrillTranscript(
+      hypotheses = listOf("الذي اطعمهم من جوع وامنهم من خوف"),
+      lesson = firstLesson,
+      drill = firstDrill
+    )
+    assertEquals(true, passResult.isLocalEvaluation)
+    assertEquals(true, passResult.passed)
+    assertTrue("Expected high score >= 80, got ${passResult.score}", passResult.score >= 80)
+
+    // Incomplete recitation missing the target phrase ("مِّنْ خَوْفٍ")
+    val failResult = com.example.service.TajweedCoachViewModel.evaluateLocalDrillTranscript(
+      hypotheses = listOf("الذي اطعمهم من جوع"),
+      lesson = firstLesson,
+      drill = firstDrill
+    )
+    assertEquals(true, failResult.isLocalEvaluation)
+    assertEquals(false, failResult.passed)
+    assertTrue(failResult.mistakeFocusWord.isNotBlank())
+    assertEquals(true, failResult.replaySheikhRecommended)
+  }
+
+  @Test
+  fun `verify Tajweed diagnostic error preserves exact App Check and server reason`() {
+    val msg = com.example.service.TajweedCoachViewModel.buildFriendlyArabicError(
+      lowercaseChain = "firebaseaiexception: 403 app check token rejected",
+      rawDetail = "HTTP 403: App attestation failed for unregistered debug build",
+      isOffline = false,
+      isQuota = false,
+      appCheckSummary = "AppCheck[reCAPTCHA-Enterprise]: Site key attestation denied"
+    )
+    assertTrue(msg.contains("AppCheck/403"))
+    assertTrue(msg.contains("HTTP 403: App attestation failed"))
+    assertTrue(msg.contains("AppCheck[reCAPTCHA-Enterprise]"))
+    assertTrue(msg.contains("التقييم الصوتي المحلي"))
+  }
 }
 
 

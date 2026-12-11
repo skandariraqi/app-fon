@@ -39,6 +39,7 @@ import com.example.service.TajweedAudioPlayer
 import com.example.service.TajweedAudioRecorder
 import com.example.service.TajweedCoachViewModel
 import com.example.service.TajweedEvalUiState
+import com.example.service.TajweedLocalSpeechController
 import com.example.service.UserPreferencesRepository
 import com.example.ui.theme.AmiriFontFamily
 import com.example.ui.theme.IslamicGoldLight
@@ -95,6 +96,8 @@ fun TajweedCoachScreen(
     var hasListenedToSheikh by remember(lessonIndex, drillIndex) { mutableStateOf(false) }
     var hasReviewedRule by remember(lessonIndex) { mutableStateOf(false) }
     var showLessonsSheet by remember { mutableStateOf(false) }
+    var useLocalSpeechEval by remember { mutableStateOf(false) }
+    val latestUseLocalSpeechEval by rememberUpdatedState(useLocalSpeechEval)
     val needsReviewLessonIds = settings.tajweedReviewLessonIds
 
     // Free-Ayah mode state
@@ -164,12 +167,46 @@ fun TajweedCoachScreen(
     }
     val recorderState by recorder.state.collectAsState()
 
+    fun evaluateLocalHypotheses(hypotheses: List<String>) {
+        if (latestModeTab == 1) {
+            coachViewModel.evaluateFreeAyahSpokenTranscriptLocally(
+                hypotheses = hypotheses,
+                surahName = latestFreeSurah.nameArabic,
+                ayahLabel = "آية ${latestFreeAyahNum}",
+                expectedText = latestFreeText
+            )
+        } else {
+            val activeLesson = latestLesson
+            val activeDrill = latestDrill
+            coachViewModel.evaluateSpokenTranscriptLocally(
+                hypotheses = hypotheses,
+                lesson = activeLesson,
+                drill = activeDrill,
+                onMastered = {
+                    resolvedPrefs.markLearningLessonCompleted("tajweed_drill_${activeDrill.id}")
+                    resolvedPrefs.clearTajweedLessonNeedsReview(activeLesson.id)
+                }
+            )
+        }
+    }
+
+    val localSpeechController = remember {
+        TajweedLocalSpeechController(
+            context = context,
+            onHypothesesReady = { hypotheses ->
+                evaluateLocalHypotheses(hypotheses)
+            }
+        )
+    }
+    val localSpeechState by localSpeechController.state.collectAsState()
+
     val ttsState by LibraryTtsController.state.collectAsState()
     val ruleTtsId = "coach_tts_${currentLesson.id}"
     val isSpeakingRule = ttsState.activeItemId == ruleTtsId && ttsState.isSpeaking
 
     fun playSheikhAyah() {
         recorder.stopPlayback()
+        localSpeechController.cancel()
         LibraryTtsController.stop()
         val sId = if (coachModeTab == 1) freeSurah.id else currentDrill.surahId
         val aNum = if (coachModeTab == 1) freeAyahNumber else currentDrill.ayahNumber
@@ -192,6 +229,7 @@ fun TajweedCoachScreen(
         tajweedAudio.stop()
         LibraryTtsController.stop()
         recorder.clearClip()
+        localSpeechController.cancel()
         coachViewModel.resetEvaluation()
     }
 
@@ -213,6 +251,7 @@ fun TajweedCoachScreen(
             tajweedAudio.stop()
             LibraryTtsController.stop()
             recorder.release()
+            localSpeechController.release()
         }
     }
 
@@ -223,18 +262,29 @@ fun TajweedCoachScreen(
             tajweedAudio.stop()
             LibraryTtsController.stop()
             recorder.release()
+            localSpeechController.release()
             onBack()
         }
     }
 
-    fun startUserRecording() {
+    fun startUserRecording(forceLocal: Boolean = latestUseLocalSpeechEval) {
         tajweedAudio.stop()
         LibraryTtsController.stop()
         coachViewModel.resetEvaluation()
-        recorder.startRecording()
+        if (forceLocal) {
+            recorder.clearClip()
+            localSpeechController.startListening()
+        } else {
+            localSpeechController.cancel()
+            recorder.startRecording()
+        }
     }
 
     fun stopAndEvaluateRecitation() {
+        if (localSpeechState.isListening) {
+            localSpeechController.stopAndEvaluate()
+            return
+        }
         val audioBytes = recorder.stopRecordingAndGetAudioBytes() ?: return
         evaluateCapturedAudio(audioBytes)
     }
@@ -243,7 +293,7 @@ fun TajweedCoachScreen(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) {
-            startUserRecording()
+            startUserRecording(forceLocal = latestUseLocalSpeechEval)
         } else {
             Toast.makeText(
                 context,
@@ -255,7 +305,7 @@ fun TajweedCoachScreen(
 
     fun onRecordButtonTap() {
         if (evalState is TajweedEvalUiState.Evaluating) return
-        if (recorderState.isRecording) {
+        if (recorderState.isRecording || localSpeechState.isListening) {
             stopAndEvaluateRecitation()
             return
         }
@@ -264,7 +314,22 @@ fun TajweedCoachScreen(
             Manifest.permission.RECORD_AUDIO
         ) == PackageManager.PERMISSION_GRANTED
         if (granted) {
-            startUserRecording()
+            startUserRecording(forceLocal = useLocalSpeechEval)
+        } else {
+            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
+    fun switchToLocalSpeechModeAndStart() {
+        useLocalSpeechEval = true
+        recorder.clearClip()
+        coachViewModel.resetEvaluation()
+        val granted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.RECORD_AUDIO
+        ) == PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            startUserRecording(forceLocal = true)
         } else {
             micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
         }
@@ -288,9 +353,11 @@ fun TajweedCoachScreen(
         }
     }
 
+    val isCapturingVoice = recorderState.isRecording || localSpeechState.isListening
+
     val activeStep = when {
         evalState is TajweedEvalUiState.Result -> 4
-        recorderState.isRecording || evalState is TajweedEvalUiState.Evaluating -> 3
+        isCapturingVoice || evalState is TajweedEvalUiState.Evaluating -> 3
         hasListenedToSheikh -> 3
         hasReviewedRule || showRuleDetails || isSpeakingRule -> 2
         else -> 1
@@ -304,16 +371,20 @@ fun TajweedCoachScreen(
         evalState is TajweedEvalUiState.Evaluating ->
             if (coachModeTab == 1) "جاري فحص تلاوتك وتقييم أحكام التجويد في الآية..."
             else "جاري تحليل تلاوتك لحكم «${currentLesson.title}»..."
+        localSpeechState.isListening ->
+            localSpeechState.statusMessage ?: "اقرأ الآية الظاهرة أعلاه (تقييم محلي فوري)..."
         recorderState.isRecording ->
             "اقرأ الآية الظاهرة أعلاه ثم اضغط إيقاف (${toArabicDigits(recorderState.elapsedSeconds)} / ${toArabicDigits(recorderState.maxDurationSeconds)} ث)"
+        useLocalSpeechEval ->
+            "وضع التقييم المحلي الفوري مفعّل — اضغط الميكروفون واقرأ الآية أعلاه"
         else ->
             "اضغط الميكروفون واقرأ الآية أعلاه، أو استمع للقارئ أولاً"
     }
 
     val middleScrollState = rememberScrollState()
     val uiScope = rememberCoroutineScope()
-    LaunchedEffect(recorderState.isRecording) {
-        if (recorderState.isRecording) {
+    LaunchedEffect(isCapturingVoice) {
+        if (isCapturingVoice) {
             middleScrollState.animateScrollTo(0)
         }
     }
@@ -349,6 +420,7 @@ fun TajweedCoachScreen(
                             tajweedAudio.stop()
                             LibraryTtsController.stop()
                             recorder.release()
+                            localSpeechController.release()
                             onBack()
                         },
                         modifier = Modifier.testTag("tajweed_coach_back_btn")
@@ -401,7 +473,10 @@ fun TajweedCoachScreen(
                         } else {
                             advanceToNext()
                         }
-                    }
+                    },
+                    isLocalListening = localSpeechState.isListening,
+                    localAmplitude = localSpeechState.amplitude,
+                    localErrorMessage = if (useLocalSpeechEval) localSpeechState.errorMessage else null
                 )
             }
         }
@@ -445,6 +520,21 @@ fun TajweedCoachScreen(
                         )
                     }
                 }
+            }
+
+            if (coachModeTab == 0 || coachModeTab == 1) {
+                TajweedEvaluationModeStrip(
+                    useLocalSpeechEval = useLocalSpeechEval,
+                    onSelectMode = { selectLocal ->
+                        if (useLocalSpeechEval != selectLocal) {
+                            recorder.clearClip()
+                            localSpeechController.cancel()
+                            coachViewModel.resetEvaluation()
+                            useLocalSpeechEval = selectLocal
+                        }
+                    },
+                    modifier = Modifier.padding(bottom = 8.dp)
+                )
             }
 
             // Slim 1-tap sticky bar shown ONLY after user scrolls past the Ayah card
@@ -516,7 +606,8 @@ fun TajweedCoachScreen(
                             ayahNumber = freeAyahNumber,
                             ayahText = freeAyahText,
                             fontSizeSp = ayahFontSizeSp,
-                            isRecording = recorderState.isRecording,
+                            isRecording = isCapturingVoice,
+                            liveTranscript = if (useLocalSpeechEval && localSpeechState.isListening) localSpeechState.partialTranscript else null,
                             onDecreaseFont = { ayahFontSizeSp = (ayahFontSizeSp - 2f).coerceAtLeast(18f) },
                             onIncreaseFont = { ayahFontSizeSp = (ayahFontSizeSp + 2f).coerceAtMost(34f) },
                             headerExtraContent = {
@@ -556,7 +647,9 @@ fun TajweedCoachScreen(
                             onToggleOwnRecording = { recorder.togglePlaybackOwnRecording() },
                             onNextAyah = {
                                 if (freeAyahNumber < freeSurah.ayahCount) freeAyahNumber += 1
-                            }
+                            },
+                            useLocalSpeechEval = useLocalSpeechEval,
+                            onSwitchToLocalEval = { switchToLocalSpeechModeAndStart() }
                         )
                     }
 
@@ -580,10 +673,11 @@ fun TajweedCoachScreen(
                             ayahNumber = currentDrill.ayahNumber,
                             ayahText = currentDrill.ayahText,
                             fontSizeSp = ayahFontSizeSp,
-                            isRecording = recorderState.isRecording,
+                            isRecording = isCapturingVoice,
                             isMastered = isDrillMastered,
                             targetPhrase = currentDrill.targetPhrase,
                             ruleFocusNote = currentDrill.ruleFocusNote,
+                            liveTranscript = if (useLocalSpeechEval && localSpeechState.isListening) localSpeechState.partialTranscript else null,
                             onDecreaseFont = { ayahFontSizeSp = (ayahFontSizeSp - 2f).coerceAtLeast(18f) },
                             onIncreaseFont = { ayahFontSizeSp = (ayahFontSizeSp + 2f).coerceAtMost(34f) }
                         )
@@ -605,47 +699,12 @@ fun TajweedCoachScreen(
                                 )
                             }
                             is TajweedEvalUiState.Error -> {
-                                Card(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("tajweed_coach_error_card"),
-                                    shape = RoundedCornerShape(16.dp),
-                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f))
-                                ) {
-                                    Column(
-                                        modifier = Modifier.padding(14.dp),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            Icon(Icons.Filled.WifiOff, contentDescription = null, tint = MaterialTheme.colorScheme.error)
-                                            Text(
-                                                text = "تعذر إكمال التحليل الصوتي",
-                                                fontWeight = FontWeight.Bold,
-                                                fontSize = 14.5.sp,
-                                                color = MaterialTheme.colorScheme.onErrorContainer
-                                            )
-                                        }
-                                        Text(
-                                            text = currentEval.message,
-                                            fontSize = 13.sp,
-                                            color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.9f),
-                                            lineHeight = 19.sp
-                                        )
-                                        OutlinedButton(
-                                            onClick = { onRecordButtonTap() },
-                                            modifier = Modifier.heightIn(min = 48.dp),
-                                            shape = RoundedCornerShape(12.dp)
-                                        ) {
-                                            Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                                            Spacer(modifier = Modifier.width(6.dp))
-                                            Text("أعِد التسجيل والمحاولة")
-                                        }
-                                    }
-                                }
+                                TajweedErrorDiagnosticCard(
+                                    message = currentEval.message,
+                                    isUsingLocalMode = useLocalSpeechEval,
+                                    onRetry = { onRecordButtonTap() },
+                                    onSwitchToLocalEval = { switchToLocalSpeechModeAndStart() }
+                                )
                             }
                             else -> Unit
                         }

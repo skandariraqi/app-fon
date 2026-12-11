@@ -146,6 +146,7 @@ fun TajweedPinnedAyahStageCard(
     isMastered: Boolean = false,
     targetPhrase: String? = null,
     ruleFocusNote: String? = null,
+    liveTranscript: String? = null,
     onDecreaseFont: () -> Unit,
     onIncreaseFont: () -> Unit,
     headerExtraContent: (@Composable () -> Unit)? = null
@@ -281,6 +282,40 @@ fun TajweedPinnedAyahStageCard(
                 }
             }
 
+            if (!liveTranscript.isNullOrBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = IslamicGreenLight,
+                    border = BorderStroke(0.8.dp, IslamicGreenPrimary.copy(alpha = 0.35f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("tajweed_live_transcript_pill")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Filled.GraphicEq,
+                            contentDescription = null,
+                            tint = IslamicGreenPrimary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "يُسمع الآن: $liveTranscript",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = IslamicGreenPrimary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+
             // Compact target phrase pill for Curriculum drills
             if (!targetPhrase.isNullOrBlank()) {
                 Surface(
@@ -340,15 +375,22 @@ fun TajweedDockedRecitationBar(
     onPlaySheikh: () -> Unit,
     onRecordTap: () -> Unit,
     onToggleOwnRecording: () -> Unit,
-    onNextItem: () -> Unit
+    onNextItem: () -> Unit,
+    isLocalListening: Boolean = false,
+    localAmplitude: Float = 0f,
+    localErrorMessage: String? = null
 ) {
+    val isActiveCapture = recorderState.isRecording || isLocalListening
+    val activeAmplitude = if (isLocalListening) localAmplitude else recorderState.amplitude
+    val activeError = localErrorMessage?.takeIf { it.isNotBlank() } ?: recorderState.errorMessage
+
     val micScale by animateFloatAsState(
-        targetValue = if (recorderState.isRecording) 1.0f + recorderState.amplitude * 0.14f else 1.0f,
+        targetValue = if (isActiveCapture) 1.0f + activeAmplitude * 0.14f else 1.0f,
         label = "tajweed_docked_mic_scale"
     )
-    val showActiveStatus = recorderState.isRecording ||
+    val showActiveStatus = isActiveCapture ||
         evalState is TajweedEvalUiState.Evaluating ||
-        !recorderState.errorMessage.isNullOrBlank()
+        !activeError.isNullOrBlank()
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -357,8 +399,8 @@ fun TajweedDockedRecitationBar(
         shadowElevation = 8.dp,
         shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp),
         border = BorderStroke(
-            width = if (recorderState.isRecording) 1.5.dp else 0.7.dp,
-            color = if (recorderState.isRecording) Color(0xFFDC2626) else MaterialTheme.colorScheme.outlineVariant
+            width = if (isActiveCapture) 1.5.dp else 0.7.dp,
+            color = if (isActiveCapture) Color(0xFFDC2626) else MaterialTheme.colorScheme.outlineVariant
         )
     ) {
         Column(
@@ -370,24 +412,24 @@ fun TajweedDockedRecitationBar(
             verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             if (showActiveStatus) {
-                if (recorderState.isRecording) {
+                if (isActiveCapture) {
                     TajweedLiveWaveform(
-                        amplitude = recorderState.amplitude,
+                        amplitude = activeAmplitude,
                         isRecording = true
                     )
                 }
-                if (recorderState.isRecording || evalState is TajweedEvalUiState.Evaluating) {
+                if (isActiveCapture || evalState is TajweedEvalUiState.Evaluating) {
                     Text(
                         text = statusMessage,
                         fontSize = 11.5.sp,
-                        fontWeight = if (recorderState.isRecording) FontWeight.Bold else FontWeight.Medium,
-                        color = if (recorderState.isRecording) Color(0xFFB91C1C) else MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontWeight = if (isActiveCapture) FontWeight.Bold else FontWeight.Medium,
+                        color = if (isActiveCapture) Color(0xFFB91C1C) else MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                recorderState.errorMessage?.let { recErr ->
+                activeError?.let { recErr ->
                     Text(
                         text = recErr,
                         fontSize = 11.sp,
@@ -458,7 +500,7 @@ fun TajweedDockedRecitationBar(
                         .clip(CircleShape)
                         .background(
                             Brush.radialGradient(
-                                colors = if (recorderState.isRecording) {
+                                colors = if (isActiveCapture) {
                                     listOf(Color(0xFFEF4444), Color(0xFFB91C1C))
                                 } else {
                                     listOf(IslamicGreenPrimary, Color(0xFF0B3D24))
@@ -479,8 +521,8 @@ fun TajweedDockedRecitationBar(
                         )
                     } else {
                         Icon(
-                            imageVector = if (recorderState.isRecording) Icons.Filled.Stop else Icons.Filled.Mic,
-                            contentDescription = if (recorderState.isRecording) "إيقاف وتحليل التلاوة" else "ابدأ القراءة الآن",
+                            imageVector = if (isActiveCapture) Icons.Filled.Stop else Icons.Filled.Mic,
+                            contentDescription = if (isActiveCapture) "إيقاف وتحليل التلاوة" else "ابدأ القراءة الآن",
                             tint = Color.White,
                             modifier = Modifier.size(25.dp)
                         )
@@ -693,7 +735,9 @@ fun TajweedFreeAyahPracticeSection(
     onPlaySheikh: () -> Unit,
     onRecordTap: () -> Unit,
     onToggleOwnRecording: () -> Unit,
-    onNextAyah: () -> Unit
+    onNextAyah: () -> Unit,
+    useLocalSpeechEval: Boolean = false,
+    onSwitchToLocalEval: (() -> Unit)? = null
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // Evaluation result right at the top below the pinned Ayah
@@ -713,19 +757,12 @@ fun TajweedFreeAyahPracticeSection(
                 )
             }
             is TajweedEvalUiState.Error -> {
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.errorContainer,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = s.message,
-                        fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onErrorContainer,
-                        modifier = Modifier.padding(12.dp)
-                    )
-                }
+                TajweedErrorDiagnosticCard(
+                    message = s.message,
+                    isUsingLocalMode = useLocalSpeechEval,
+                    onRetry = onRecordTap,
+                    onSwitchToLocalEval = onSwitchToLocalEval
+                )
             }
             else -> Unit
         }

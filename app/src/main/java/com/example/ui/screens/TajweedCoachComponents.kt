@@ -231,6 +231,34 @@ fun TajweedEvaluationResultCard(
                 }
             }
 
+            if (feedback.isLocalEvaluation) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = IslamicGreenPrimary.copy(alpha = 0.12f),
+                    border = BorderStroke(0.8.dp, IslamicGreenPrimary.copy(alpha = 0.35f)),
+                    modifier = Modifier.testTag("tajweed_result_local_badge")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(
+                            Icons.Filled.RecordVoiceOver,
+                            contentDescription = null,
+                            tint = if (isDarkSurface) Color(0xFF6EE7B7) else IslamicGreenPrimary,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = "تقييم محلي فوري للنطق (على الجهاز بدون سحابة)",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isDarkSurface) Color(0xFF6EE7B7) else IslamicGreenPrimary
+                        )
+                    }
+                }
+            }
+
             if (feedback.ruleVerdict.isNotBlank()) {
                 Text(
                     text = feedback.ruleVerdict,
@@ -457,6 +485,177 @@ fun TajweedEvaluationResultCard(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Compact 2-mode evaluation engine selector allowing the learner to switch seamlessly
+ * between Cloud AI Acoustic Tajweed Analysis and Instant On-Device Local Speech Evaluation.
+ */
+@Composable
+fun TajweedEvaluationModeStrip(
+    useLocalSpeechEval: Boolean,
+    onSelectMode: (useLocal: Boolean) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            val cloudSelected = !useLocalSpeechEval
+            Surface(
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 42.dp)
+                    .clip(RoundedCornerShape(9.dp))
+                    .clickable { onSelectMode(false) }
+                    .testTag("tajweed_eval_mode_cloud"),
+                shape = RoundedCornerShape(9.dp),
+                color = if (cloudSelected) IslamicGreenPrimary else Color.Transparent
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Filled.AutoAwesome,
+                        contentDescription = null,
+                        tint = if (cloudSelected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text(
+                        text = "تحليل AI السحابي",
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (cloudSelected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            val localSelected = useLocalSpeechEval
+            Surface(
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 42.dp)
+                    .clip(RoundedCornerShape(9.dp))
+                    .clickable { onSelectMode(true) }
+                    .testTag("tajweed_eval_mode_local"),
+                shape = RoundedCornerShape(9.dp),
+                color = if (localSelected) IslamicGreenPrimary else Color.Transparent
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Filled.RecordVoiceOver,
+                        contentDescription = null,
+                        tint = if (localSelected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text(
+                        text = "التقييم المحلي الفوري",
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (localSelected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Transparent error card displaying exact server/App Check diagnostics along with
+ * a 1-tap switch to On-Device Local Speech Evaluation so learners are never blocked.
+ */
+@Composable
+fun TajweedErrorDiagnosticCard(
+    message: String,
+    isUsingLocalMode: Boolean,
+    onRetry: () -> Unit,
+    onSwitchToLocalEval: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("tajweed_coach_error_card"),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f))
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(Icons.Filled.WifiOff, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                Text(
+                    text = "تعذر إكمال التحليل الصوتي",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.5.sp,
+                    color = MaterialTheme.colorScheme.onErrorContainer
+                )
+            }
+            Text(
+                text = message,
+                fontSize = 12.8.sp,
+                color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.92f),
+                lineHeight = 19.sp
+            )
+            if (!isUsingLocalMode && onSwitchToLocalEval != null) {
+                Button(
+                    onClick = onSwitchToLocalEval,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("tajweed_switch_local_eval_btn"),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = IslamicGreenPrimary)
+                ) {
+                    Icon(Icons.Filled.RecordVoiceOver, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "التحويل للتقييم الصوتي المحلي الفوري",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp
+                    )
+                }
+            }
+            OutlinedButton(
+                onClick = onRetry,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag("tajweed_error_retry_btn"),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("أعِد التسجيل والمحاولة")
             }
         }
     }

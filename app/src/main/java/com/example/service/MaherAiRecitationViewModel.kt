@@ -253,15 +253,26 @@ class MaherAiRecitationViewModel : ViewModel() {
 
     private fun friendlyArabicError(e: Exception): String {
         val chain = fullChain(e)
+        val rawDetail = TajweedCoachViewModel.extractCompactDiagnostic(e)
+        val diagSuffix = buildString {
+            if (rawDetail.isNotBlank()) {
+                append("\nالتفاصيل التقنية: ")
+                append(rawDetail)
+            }
+            if ("app check" in chain || "appcheck" in chain || "recaptcha" in chain || "403" in chain || "401" in chain) {
+                append("\nحالة التحقق: ")
+                append(AppCheckDiagnostics.summaryForDiagnostics())
+            }
+        }
         return when {
             isOffline(e) || e is IOException ->
-                "لا يوجد اتصال مستقر بالإنترنت. تحقق من الشبكة ثم أعد المحاولة."
-            "app check" in chain || "403" in chain || "401" in chain ->
-                "تعذر التحقق الأمني من الجلسة حالياً. تأكد من الاتصال بالإنترنت ثم أعد المحاولة."
+                "لا يوجد اتصال مستقر بالإنترنت. تحقق من الشبكة أو استخدم التسميع المباشر المحلي."
+            "app check" in chain || "appcheck" in chain || "recaptcha" in chain || "403" in chain || "401" in chain ->
+                "رفض الخادم التحقق الأمني لهذه النسخة (AppCheck/403). يمكنك التبديل إلى «التسميع المباشر المحلي» لمتابعة التسميع فوراً.$diagSuffix"
             e is QuotaExceededException || "429" in chain || "quota" in chain ->
-                "تشهد خدمة التسميع الذكي ضغطاً مؤقتاً. انتظر بضع ثوانٍ ثم أعد المحاولة."
+                "تشهد خدمة التسميع الذكي ضغطاً مؤقتاً. انتظر بضع ثوانٍ أو استخدم التسميع المباشر المحلي."
             else ->
-                "تعذر تحليل التلاوة الصوتية حالياً. قرّب الميكروفون واقرأ بوضوح ثم أعد المحاولة."
+                "تعذر تحليل التلاوة الصوتية حالياً. قرّب الميكروفون واقرأ بوضوح ثم أعد المحاولة.$diagSuffix"
         }
     }
 
