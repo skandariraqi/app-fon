@@ -85,6 +85,52 @@ class PrayerReminderReceiver : BroadcastReceiver() {
                 PrayerReminderScheduler.scheduleDailySpiritualReminders(context)
                 return
             }
+
+            ACTION_FASTING_SUNNAH_REMINDER -> {
+                val userPrefs = UserPreferencesRepository(context.applicationContext)
+                val settings = userPrefs.settings.value
+                if (settings.fastingSunnahReminder) {
+                    val tomorrow = java.time.LocalDate.now().plusDays(1)
+                    val tomorrowHijri = HijriSeasonsCalendar.convertGregorianToHijri(
+                        gregorian = tomorrow,
+                        offsetDays = settings.hijriDayOffset
+                    )
+                    val isEidOrTashreeq = (tomorrowHijri.month == 10 && tomorrowHijri.day == 1) ||
+                        (tomorrowHijri.month == 12 && tomorrowHijri.day in 10..13)
+                    val fastingTitleAndBody: Pair<String, String>? = when {
+                        isEidOrTashreeq -> null
+                        tomorrowHijri.month == 12 && tomorrowHijri.day == 9 ->
+                            "🌙 غداً يوم عرفة المبارك (${tomorrowHijri.formatted})" to
+                                "صيام يوم عرفة يكفّر السنة الماضية والباقية لغير الحاج؛ انوِ الصيام وتهيأ للسحور."
+                        tomorrowHijri.month == 1 && tomorrowHijri.day == 10 ->
+                            "🌙 غداً يوم عاشوراء (${tomorrowHijri.formatted})" to
+                                "صيام يوم عاشوراء يكفّر السنة الماضية؛ انوِ صيام غدٍ واغتنم الأجر."
+                        tomorrowHijri.month == 1 && tomorrowHijri.day == 9 ->
+                            "🌙 غداً يوم تاسوعاء (${tomorrowHijri.formatted})" to
+                                "يُستحب صيام التاسع من محرم مع العاشر اتباعاً لسنة النبي ﷺ."
+                        tomorrowHijri.day in 13..15 ->
+                            "🌕 غداً من الأيام البيض (${tomorrowHijri.formatted})" to
+                                "تذكير بصيام اليوم ${tomorrowHijri.day} من ${tomorrowHijri.monthNameArabic} — صيام 3 أيام من كل شهر كصيام الدهر."
+                        tomorrow.dayOfWeek == java.time.DayOfWeek.MONDAY ->
+                            "🌙 غداً صيام يوم الإثنين (${tomorrowHijri.formatted})" to
+                                "«تُعرض الأعمال يوم الإثنين والخميس فأحب أن يُعرض عملي وأنا صائم»."
+                        tomorrow.dayOfWeek == java.time.DayOfWeek.THURSDAY ->
+                            "🌙 غداً صيام يوم الخميس (${tomorrowHijri.formatted})" to
+                                "تذكير بسنة صيام الخميس؛ جدّد النية واغتنم أجر الصيام."
+                        else -> null
+                    }
+                    if (fastingTitleAndBody != null) {
+                        NotificationHelper.showReminderNotification(
+                            context = context,
+                            notificationId = NOTIF_ID_FASTING_SUNNAH,
+                            title = fastingTitleAndBody.first,
+                            message = fastingTitleAndBody.second
+                        )
+                    }
+                }
+                PrayerReminderScheduler.scheduleDailySpiritualReminders(context)
+                return
+            }
         }
 
         if (action != ACTION_PRAYER_REMINDER && action != ACTION_PRE_PRAYER_REMINDER) {
@@ -148,6 +194,7 @@ class PrayerReminderReceiver : BroadcastReceiver() {
         const val ACTION_EVENING_ADHKAR_REMINDER = "com.example.ACTION_EVENING_ADHKAR_REMINDER"
         const val ACTION_FRIDAY_KAHF_REMINDER = "com.example.ACTION_FRIDAY_KAHF_REMINDER"
         const val ACTION_KHATMAH_REMINDER = "com.example.ACTION_KHATMAH_REMINDER"
+        const val ACTION_FASTING_SUNNAH_REMINDER = "com.example.ACTION_FASTING_SUNNAH_REMINDER"
         const val ACTION_KHUSHU_RESTORE = "com.example.ACTION_KHUSHU_RESTORE"
 
         const val EXTRA_PRAYER_NAME = "extra_prayer_name"
@@ -164,6 +211,7 @@ class PrayerReminderReceiver : BroadcastReceiver() {
         const val NOTIF_ID_EVENING_ADHKAR = 1004
         const val NOTIF_ID_FRIDAY_KAHF = 1005
         const val NOTIF_ID_KHATMAH = 1006
+        const val NOTIF_ID_FASTING_SUNNAH = 1007
     }
 }
 
@@ -174,6 +222,7 @@ object PrayerReminderScheduler {
     private const val REQUEST_CODE_EVENING_ADHKAR = 4021
     private const val REQUEST_CODE_FRIDAY_KAHF = 4022
     private const val REQUEST_CODE_KHATMAH = 4023
+    private const val REQUEST_CODE_FASTING_SUNNAH = 4024
     private const val REQUEST_CODE_ALARM_SHOW_INTENT = 4099
 
     fun scheduleNext(context: Context) = scheduleAllReminders(context)
@@ -361,6 +410,18 @@ object PrayerReminderScheduler {
             scheduleCompatAlarm(alarmManager, nextDailyTriggerMillis(hour = 20, minute = 30), khatmahPi)
         } else {
             alarmManager.cancel(khatmahPi)
+        }
+
+        // 5. Smart Sunnah Fasting Eve Check (Every evening at 20:15 -> alerts only if tomorrow is White Day, Mon/Thu, Arafah, Ashura)
+        val fastingPi = buildSimpleBroadcastPi(
+            context,
+            REQUEST_CODE_FASTING_SUNNAH,
+            PrayerReminderReceiver.ACTION_FASTING_SUNNAH_REMINDER
+        )
+        if (settings.fastingSunnahReminder) {
+            scheduleCompatAlarm(alarmManager, nextDailyTriggerMillis(hour = 20, minute = 15), fastingPi)
+        } else {
+            alarmManager.cancel(fastingPi)
         }
     }
 

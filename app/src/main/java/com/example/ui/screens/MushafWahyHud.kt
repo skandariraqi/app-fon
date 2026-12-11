@@ -697,6 +697,7 @@ fun WahyQuickToolsDialog(
     onToggleMarkPageRead: () -> Unit,
     onOpenReciters: () -> Unit,
     onOpenSleepTimer: () -> Unit,
+    onOpenKhatmahDua: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val weekPages = settings.quranWeeklyPagesHistory.sumOf { it.second }
@@ -932,6 +933,28 @@ fun WahyQuickToolsDialog(
                         }
                     }
                 }
+
+                // 6. Authentic Khatmah Completion Dua
+                if (onOpenKhatmahDua != null) {
+                    item {
+                        FilledTonalButton(
+                            onClick = onOpenKhatmahDua,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("wahy_khatmah_dua_btn"),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = IslamicGoldLight,
+                                contentColor = IslamicGoldDark
+                            )
+                        ) {
+                            Icon(Icons.Filled.MenuBook, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("دعاء ختم القرآن الكريم", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        }
+                    }
+                }
             }
         },
         confirmButton = {
@@ -1022,3 +1045,188 @@ fun MutashabihatComparisonSection(
         }
     }
 }
+
+/**
+ * Reusable authentic "دعاء ختم القرآن الكريم" dialog accessible from Mushaf Quick Tools,
+ * Khatmah Planner, and Home completion screen — with font scaling, audio recitation, copy & share.
+ */
+@Composable
+fun KhatmahDuaDialog(
+    onDismiss: () -> Unit,
+    onShareAsCard: ((String, String) -> Unit)? = null
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val ttsState by com.example.service.LibraryTtsController.state.collectAsState()
+    var fontSizeSp by remember { mutableFloatStateOf(19f) }
+
+    val duaParagraphs = remember {
+        listOf(
+            "اللَّهُمَّ ارْحَمْنِي بِالْقُرْآنِ، وَاجْعَلْهُ لِي إِمَامًا وَنُورًا وَهُدًى وَرَحْمَةً.",
+            "اللَّهُمَّ ذَكِّرْنِي مِنْهُ مَا نُسِّيتُ، وَعَلِّمْنِي مِنْهُ مَا جَهِلْتُ، وَارْزُقْنِي تِلَاوَتَهُ آنَاءَ اللَّيْلِ وَأَطْرَافَ النَّهَارِ، وَاجْعَلْهُ لِي حُجَّةً يَا رَبَّ الْعَالَمِينَ.",
+            "اللَّهُمَّ أَصْلِحْ لِي دِينِيَ الَّذِي هُوَ عِصْمَةُ أَمْرِي، وَأَصْلِحْ لِي دُنْيَايَ الَّتِي فِيهَا مَعَاشِي، وَأَصْلِحْ لِي آخِرَتِي الَّتِي فِيهَا مَعَادِي، وَاجْعَلِ الْحَيَاةَ زِيَادَةً لِي فِي كُلِّ خَيْرٍ، وَاجْعَلِ الْمَوْتَ رَاحَةً لِي مِنْ كُلِّ شَرٍّ.",
+            "اللَّهُمَّ اجْعَلْ خَيْرَ عُمْرِي آخِرَهُ، وَخَيْرَ عَمَلِي خَوَاتِمَهُ، وَخَيْرَ أَيَّامِي يَوْمَ أَلْقَاكَ فِيهِ.",
+            "اللَّهُمَّ إِنِّي أَسْأَلُكَ عِيشَةً هَنِيَّةً، وَمِيتَةً سَوِيَّةً، وَمَرَدًّا غَيْرَ مُخْزٍ وَلَا فَاضِحٍ.",
+            "اللَّهُمَّ إِنِّي أَسْأَلُكَ خَيْرَ الْمَسْأَلَةِ، وَخَيْرَ الدُّعَاءِ، وَخَيْرَ النَّجَاحِ، وَخَيْرَ الْعِلْمِ، وَخَيْرَ الْعَمَلِ، وَخَيْرَ الثَّوَابِ، وَخَيْرَ الْحَيَاةِ، وَخَيْرَ الْمَمَاتِ، وَثَبِّتْنِي وَثَقِّلْ مَوَازِينِي وَحَقِّقْ إِيمَانِي وَارْفَعْ دَرَجَتِي.",
+            "اللَّهُمَّ أَحْسِنْ عَاقِبَتَنَا فِي الْأُمُورِ كُلِّهَا، وَأَجِرْنَا مِنْ خِزْيِ الدُّنْيَا وَعَذَابِ الْآخِرَةِ.",
+            "اللَّهُمَّ اقْسِمْ لَنَا مِنْ خَشْيَتِكَ مَا تَحُولُ بِهِ بَيْنَنَا وَبَيْنَ مَعْصِيَتِكَ، وَمِنْ طَاعَتِكَ مَا تُبَلِّغُنَا بِهِ جَنَّتَكَ، وَمِنَ الْيَقِينِ مَا تُهَوِّنُ بِهِ عَلَيْنَا مَصَائِبَ الدُّنْيَا.",
+            "اللَّهُمَّ لَا تَدَعْ لَنَا ذَنْبًا إِلَّا غَفَرْتَهُ، وَلَا هَمًّا إِلَّا فَرَّجْتَهُ، وَلَا دَيْنًا إِلَّا قَضَيْتَهُ، وَلَا حَاجَةً مِنْ حَوَائِجِ الدُّنْيَا وَالْآخِرَةِ إِلَّا قَضَيْتَهَا يَا أَرْحَمَ الرَّاحِمِينَ.",
+            "رَبَّنَا آتِنَا فِي الدُّنْيَا حَسَنَةً وَفِي الْآخِرَةِ حَسَنَةً وَقِنَا عَذَابَ النَّارِ، وَصَلَّى اللَّهُ عَلَى نَبِيِّنَا مُحَمَّدٍ وَعَلَى آلِهِ وَأَصْحَابِهِ الْأَخْيَارِ وَسَلَّمَ تَسْلِيمًا كَثِيرًا."
+        )
+    }
+    val fullDuaText = remember(duaParagraphs) { duaParagraphs.joinToString("\n\n") }
+    val isSpeakingThis = ttsState.isSpeaking && ttsState.activeItemId == "khatmah_completion_dua"
+
+    DisposableEffect(Unit) {
+        onDispose {
+            if (com.example.service.LibraryTtsController.state.value.activeItemId == "khatmah_completion_dua") {
+                com.example.service.LibraryTtsController.stop()
+            }
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = IslamicGoldPrimary)
+                    Text(
+                        text = "دعاء ختم القرآن الكريم",
+                        fontFamily = AmiriFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 19.sp,
+                        color = IslamicGreenPrimary
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    IconButton(
+                        onClick = { fontSizeSp = (fontSizeSp - 2f).coerceAtLeast(15f) },
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Icon(Icons.Filled.TextDecrease, contentDescription = "تصغير الخط", modifier = Modifier.size(18.dp))
+                    }
+                    IconButton(
+                        onClick = { fontSizeSp = (fontSizeSp + 2f).coerceAtMost(26f) },
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Icon(Icons.Filled.TextIncrease, contentDescription = "تكبير الخط", modifier = Modifier.size(18.dp))
+                    }
+                }
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                // Quick audio + copy + share row
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    FilledTonalButton(
+                        onClick = {
+                            if (isSpeakingThis) {
+                                com.example.service.LibraryTtsController.stop()
+                            } else {
+                                com.example.service.LibraryTtsController.speakRawText(
+                                    context = context,
+                                    itemId = "khatmah_completion_dua",
+                                    title = "دعاء ختم القرآن الكريم",
+                                    text = fullDuaText
+                                )
+                            }
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("khatmah_dua_listen_btn"),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = if (isSpeakingThis) IslamicGreenPrimary else IslamicGreenLight,
+                            contentColor = if (isSpeakingThis) Color.White else IslamicGreenPrimary
+                        )
+                    ) {
+                        Icon(
+                            imageVector = if (isSpeakingThis) Icons.Filled.Stop else Icons.Filled.VolumeUp,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(if (isSpeakingThis) "إيقاف" else "استماع", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("دعاء ختم القرآن", fullDuaText))
+                            android.widget.Toast.makeText(context, "تم نسخ دعاء ختم القرآن الكريم", android.widget.Toast.LENGTH_SHORT).show()
+                        },
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+                    ) {
+                        Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(15.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("نسخ", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                    }
+                    if (onShareAsCard != null) {
+                        OutlinedButton(
+                            onClick = {
+                                onDismiss()
+                                onShareAsCard(duaParagraphs.take(2).joinToString(" "), "دعاء ختم القرآن الكريم")
+                            },
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+                        ) {
+                            Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(15.dp), tint = IslamicGoldDark)
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("بطاقة", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 380.dp)
+                        .testTag("khatmah_dua_scroll_list"),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    items(duaParagraphs) { paragraph ->
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = IslamicGoldLight.copy(alpha = 0.28f),
+                            border = BorderStroke(0.8.dp, IslamicGoldPrimary.copy(alpha = 0.35f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = paragraph,
+                                fontFamily = AmiriFontFamily,
+                                fontSize = fontSizeSp.sp,
+                                lineHeight = (fontSizeSp * 1.65f).sp,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                textAlign = TextAlign.Justify,
+                                modifier = Modifier.padding(12.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onDismiss,
+                colors = ButtonDefaults.buttonColors(containerColor = IslamicGreenPrimary)
+            ) {
+                Text("آمين • إغلاق", fontWeight = FontWeight.Bold)
+            }
+        }
+    )
+}
+

@@ -18,9 +18,9 @@ android {
     targetSdk = 36
     val ciVersionCode = (project.findProperty("sadafVersionCode") as? String)?.toIntOrNull()
       ?: System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()?.let { it + 10 }
-    versionCode = maxOf(3, ciVersionCode ?: 3)
+    versionCode = maxOf(4, ciVersionCode ?: 4)
     val ciVersionName = (project.findProperty("sadafVersionName") as? String)?.takeIf { it.isNotBlank() }
-    versionName = ciVersionName ?: "1.2.0"
+    versionName = ciVersionName ?: "1.3.0"
     buildConfigField("long", "BUILD_TIME_MILLIS", "${System.currentTimeMillis()}L")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

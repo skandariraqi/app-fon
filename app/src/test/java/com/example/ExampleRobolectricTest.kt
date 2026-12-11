@@ -182,4 +182,57 @@ class ExampleRobolectricTest {
     assertEquals("لَيُنبَذَنَّ", parsed.mistakeFocusWord)
     assertTrue(parsed.replaySheikhRecommended)
   }
+
+  @Test
+  fun `verify local backup v2 round trip and v1 backward compatibility`() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val sourcePrefs = com.example.service.UserPreferencesRepository(context)
+    sourcePrefs.addPersonalDua("دعاء التوفيق", "اللهم وفقني لما تحب وترضى", "العلم")
+    sourcePrefs.setQadaFastingPlan(totalDays = 7, completedDays = 3)
+    sourcePrefs.adjustQadaPrayer("fajr", 4)
+    sourcePrefs.adjustQadaPrayer("isha", 2)
+    sourcePrefs.setHijriDayOffset(-1)
+    sourcePrefs.setFastingSunnahReminder(false)
+    sourcePrefs.recordMaherPageCompleted(accuracyPercent = 96)
+    sourcePrefs.markTajweedLessonNeedsReview("idgham_ghunnah")
+
+    val backupJson = com.example.service.LocalBackupManager.buildBackupJson(sourcePrefs)
+    assertTrue("Backup JSON must carry schemaVersion 2", backupJson.contains("\"schemaVersion\": 2"))
+    assertTrue("Backup JSON must include personalDuas", backupJson.contains("دعاء التوفيق"))
+
+    // Reset SharedPreferences cleanly to simulate restoring on a fresh device
+    context.getSharedPreferences("zad_al_muslim_prefs", Context.MODE_PRIVATE).edit().clear().commit()
+    val targetPrefs = com.example.service.UserPreferencesRepository(context)
+    val restoreResult = com.example.service.LocalBackupManager.restoreFromBackupJson(backupJson, targetPrefs)
+    assertTrue("Restore v2 should succeed: ${restoreResult.message}", restoreResult.success)
+
+    val restored = targetPrefs.settings.value
+    assertEquals(1, restored.personalDuas.size)
+    assertEquals("دعاء التوفيق", restored.personalDuas.first().title)
+    assertEquals(7, restored.qadaFastingTotal)
+    assertEquals(3, restored.qadaFastingCompleted)
+    assertEquals(4, restored.qadaFajr)
+    assertEquals(2, restored.qadaIsha)
+    assertEquals(-1, restored.hijriDayOffset)
+    assertEquals(false, restored.fastingSunnahReminder)
+    assertEquals(1, restored.maherSessionsCompleted)
+    assertEquals(96, restored.maherBestAccuracy)
+    assertTrue("idgham_ghunnah" in restored.tajweedReviewLessonIds)
+
+    // Backward compatibility: v1 backup without v2 keys must still succeed without crashing or clobbering defaults
+    val legacyV1Json = """
+      {
+        "format": "sadaf_local_backup",
+        "schemaVersion": 1,
+        "khatmahDays": 15,
+        "mushafReadPages": [1, 2, 3],
+        "memorizeMap": {"1": "MEMORIZED"}
+      }
+    """.trimIndent()
+    val v1Result = com.example.service.LocalBackupManager.restoreFromBackupJson(legacyV1Json, targetPrefs)
+    assertTrue("Legacy v1 backup must restore cleanly", v1Result.success)
+    assertEquals(3, v1Result.restoredPages)
+    assertEquals(1, v1Result.restoredSurahs)
+  }
 }
+

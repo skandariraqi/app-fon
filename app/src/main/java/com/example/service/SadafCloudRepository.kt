@@ -48,6 +48,17 @@ data class UserSyncProfile(
     val quizBestStreak: Long = 0L,
     val quizGamesPlayed: Long = 0L,
     val tasbihLifetimeCount: Long = 0L,
+    val personalDuas: List<String> = emptyList(),
+    val qadaFastingTotal: Long = 0L,
+    val qadaFastingCompleted: Long = 0L,
+    val qadaFajr: Long = 0L,
+    val qadaDhuhr: Long = 0L,
+    val qadaAsr: Long = 0L,
+    val qadaMaghrib: Long = 0L,
+    val qadaIsha: Long = 0L,
+    val hijriDayOffset: Long = 0L,
+    val maherSessionsCompleted: Long = 0L,
+    val maherBestAccuracy: Long = 0L,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
@@ -176,6 +187,9 @@ class SadafCloudRepository(
             val safeSavedLibrary = settings.savedLibraryIds
                 .take(300)
                 .map { it.take(300) }
+            val safePersonalDuas = settings.personalDuas
+                .take(100)
+                .map { UserPreferencesRepository.serializePersonalDua(it).take(300) }
 
             val docRef = db.collection("users").document(uid)
             val existingSnap = docRef.get().await()
@@ -192,6 +206,17 @@ class SadafCloudRepository(
                     "quizBestStreak" to settings.quizBestStreak.coerceAtLeast(0).toLong(),
                     "quizGamesPlayed" to settings.quizGamesPlayed.coerceAtLeast(0).toLong(),
                     "tasbihLifetimeCount" to settings.tasbihLifetimeCount.coerceAtLeast(0).toLong(),
+                    "personalDuas" to safePersonalDuas,
+                    "qadaFastingTotal" to settings.qadaFastingTotal.coerceIn(0, 365).toLong(),
+                    "qadaFastingCompleted" to settings.qadaFastingCompleted.coerceIn(0, 365).toLong(),
+                    "qadaFajr" to settings.qadaFajr.coerceIn(0, 10000).toLong(),
+                    "qadaDhuhr" to settings.qadaDhuhr.coerceIn(0, 10000).toLong(),
+                    "qadaAsr" to settings.qadaAsr.coerceIn(0, 10000).toLong(),
+                    "qadaMaghrib" to settings.qadaMaghrib.coerceIn(0, 10000).toLong(),
+                    "qadaIsha" to settings.qadaIsha.coerceIn(0, 10000).toLong(),
+                    "hijriDayOffset" to settings.hijriDayOffset.coerceIn(-2, 2).toLong(),
+                    "maherSessionsCompleted" to settings.maherSessionsCompleted.coerceIn(0, 100000).toLong(),
+                    "maherBestAccuracy" to settings.maherBestAccuracy.coerceIn(0, 100).toLong(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
                 docRef.update(updatePayload).await()
@@ -209,6 +234,17 @@ class SadafCloudRepository(
                     "quizBestStreak" to settings.quizBestStreak.coerceAtLeast(0).toLong(),
                     "quizGamesPlayed" to settings.quizGamesPlayed.coerceAtLeast(0).toLong(),
                     "tasbihLifetimeCount" to settings.tasbihLifetimeCount.coerceAtLeast(0).toLong(),
+                    "personalDuas" to safePersonalDuas,
+                    "qadaFastingTotal" to settings.qadaFastingTotal.coerceIn(0, 365).toLong(),
+                    "qadaFastingCompleted" to settings.qadaFastingCompleted.coerceIn(0, 365).toLong(),
+                    "qadaFajr" to settings.qadaFajr.coerceIn(0, 10000).toLong(),
+                    "qadaDhuhr" to settings.qadaDhuhr.coerceIn(0, 10000).toLong(),
+                    "qadaAsr" to settings.qadaAsr.coerceIn(0, 10000).toLong(),
+                    "qadaMaghrib" to settings.qadaMaghrib.coerceIn(0, 10000).toLong(),
+                    "qadaIsha" to settings.qadaIsha.coerceIn(0, 10000).toLong(),
+                    "hijriDayOffset" to settings.hijriDayOffset.coerceIn(-2, 2).toLong(),
+                    "maherSessionsCompleted" to settings.maherSessionsCompleted.coerceIn(0, 100000).toLong(),
+                    "maherBestAccuracy" to settings.maherBestAccuracy.coerceIn(0, 100).toLong(),
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
@@ -509,9 +545,20 @@ class SadafCloudViewModel(
             quizHighScore = profile.quizHighScore.toInt(),
             quizBestStreak = profile.quizBestStreak.toInt(),
             quizGamesPlayed = profile.quizGamesPlayed.toInt(),
-            tasbihLifetimeCount = profile.tasbihLifetimeCount.toInt()
+            tasbihLifetimeCount = profile.tasbihLifetimeCount.toInt(),
+            serializedPersonalDuas = profile.personalDuas.toSet(),
+            qadaFastingTotal = profile.qadaFastingTotal.toInt(),
+            qadaFastingCompleted = profile.qadaFastingCompleted.toInt(),
+            qadaFajr = profile.qadaFajr.toInt(),
+            qadaDhuhr = profile.qadaDhuhr.toInt(),
+            qadaAsr = profile.qadaAsr.toInt(),
+            qadaMaghrib = profile.qadaMaghrib.toInt(),
+            qadaIsha = profile.qadaIsha.toInt(),
+            hijriDayOffset = profile.hijriDayOffset.toInt(),
+            maherSessionsCompleted = profile.maherSessionsCompleted.toInt(),
+            maherBestAccuracy = profile.maherBestAccuracy.toInt()
         )
-        _syncMessage.value = "تم استعادة ختمتك وفواصلك والمفضلة العلمية من السحابة بنجاح"
+        _syncMessage.value = "تم استعادة ختمتك وفواصلك وأدعيتك وسجل القضاء من السحابة بنجاح"
     }
 
     fun saveReflection(

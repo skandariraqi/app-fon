@@ -55,6 +55,7 @@ fun LibraryScreen(
     var showQuizDialog by remember { mutableStateOf(false) }
     var showSavedDialog by remember { mutableStateOf(false) }
     var showUpdatesDialog by remember { mutableStateOf(false) }
+    var showSectionsPicker by remember { mutableStateOf(false) }
     val remoteConfig by SadafRemoteConfigStore.appConfig.collectAsState()
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
 
@@ -126,6 +127,103 @@ fun LibraryScreen(
         )
     }
 
+    if (showSectionsPicker) {
+        val tabIcons = listOf(
+            Icons.Filled.AutoAwesome,
+            Icons.Filled.MenuBook,
+            Icons.Filled.FormatQuote,
+            Icons.Filled.RecordVoiceOver,
+            Icons.Filled.School,
+            Icons.Filled.HelpOutline,
+            Icons.Filled.HistoryEdu,
+            Icons.Filled.Public,
+            Icons.Filled.Groups,
+            Icons.Filled.LibraryBooks,
+            Icons.Filled.Stars,
+            Icons.Filled.Palette
+        )
+        AlertDialog(
+            onDismissRequest = { showSectionsPicker = false },
+            title = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(Icons.Filled.GridView, contentDescription = null, tint = IslamicGreenPrimary)
+                    Text("فهرس أقسام المكتبة (١٢ قسماً)", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                }
+            },
+            text = {
+                LazyColumn(
+                    modifier = Modifier.heightIn(max = 420.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    val rows = tabs.indices.chunked(2)
+                    items(rows) { rowIndices ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            rowIndices.forEach { idx ->
+                                val isCurrent = selectedTab == idx
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = if (isCurrent) IslamicGreenPrimary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                    border = if (isCurrent) {
+                                        androidx.compose.foundation.BorderStroke(1.2.dp, IslamicGoldPrimary)
+                                    } else null,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 58.dp)
+                                        .clickable {
+                                            selectedTab = idx
+                                            globalSearchQuery = ""
+                                            isSearchExpanded = false
+                                            showSectionsPicker = false
+                                        }
+                                        .testTag("library_picker_tab_$idx")
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 10.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = tabIcons.getOrElse(idx) { Icons.Filled.MenuBook },
+                                            contentDescription = null,
+                                            tint = if (isCurrent) Color(0xFFFDE68A) else IslamicGreenPrimary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Text(
+                                            text = tabs[idx],
+                                            fontSize = 12.sp,
+                                            fontWeight = if (isCurrent) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                            color = if (isCurrent) Color.White else MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 2,
+                                            lineHeight = 16.sp,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                }
+                            }
+                            if (rowIndices.size == 1) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showSectionsPicker = false }) {
+                    Text("إغلاق")
+                }
+            }
+        )
+    }
+
     Scaffold(
         modifier = Modifier
             .fillMaxSize()
@@ -145,6 +243,16 @@ fun LibraryScreen(
                         )
                     },
                     actions = {
+                        IconButton(
+                            onClick = { showSectionsPicker = true },
+                            modifier = Modifier.testTag("library_sections_grid_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.GridView,
+                                contentDescription = "فهرس أقسام المكتبة السريع",
+                                tint = IslamicGreenPrimary
+                            )
+                        }
                         IconButton(
                             onClick = {
                                 if (isSearchExpanded) {

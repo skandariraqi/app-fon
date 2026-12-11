@@ -67,6 +67,7 @@ import kotlin.math.sin
 fun PrayerTimesScreen(
     userPrefs: UserPreferencesRepository,
     onOpenNearestMosques: () -> Unit = {},
+    onOpenHijriCalendar: ((Int) -> Unit)? = null,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -182,6 +183,9 @@ fun PrayerTimesScreen(
     }
     val liveCountdown = remember(schedule, nowMillis) {
         PrayerTimeCalculator.calculateLiveCountdown(schedule, nowMillis)
+    }
+    val todayHijri = remember(currentDayOfYear, settings.hijriDayOffset) {
+        HijriSeasonsCalendar.convertGregorianToHijri(java.time.LocalDate.now(), settings.hijriDayOffset)
     }
 
     // Re-schedule alarms automatically whenever key prayer settings change
@@ -353,6 +357,37 @@ fun PrayerTimesScreen(
                             )
                         }
                         Spacer(modifier = Modifier.height(6.dp))
+                        // Clickable Today's Hijri Date pill
+                        Surface(
+                            color = IslamicGoldPrimary.copy(alpha = 0.2f),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable(enabled = onOpenHijriCalendar != null) {
+                                    onOpenHijriCalendar?.invoke(0)
+                                }
+                                .testTag("prayer_hijri_date_pill")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    Icons.Filled.CalendarMonth,
+                                    contentDescription = null,
+                                    tint = IslamicGoldPrimary,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text(
+                                    text = "${todayHijri.day} ${todayHijri.monthNameArabic} ${todayHijri.year} هـ",
+                                    color = Color(0xFFFDE68A),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
                         Surface(
                             color = Color.White.copy(alpha = 0.14f),
                             shape = RoundedCornerShape(10.dp),
@@ -379,22 +414,56 @@ fun PrayerTimesScreen(
                             }
                         }
                         Spacer(modifier = Modifier.height(12.dp))
-                        FilledTonalButton(
-                            onClick = onOpenNearestMosques,
-                            shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.filledTonalButtonColors(
-                                containerColor = Color.White.copy(alpha = 0.92f)
-                            ),
-                            modifier = Modifier.testTag("prayer_open_mosques_btn")
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(Icons.Filled.Mosque, contentDescription = null, tint = IslamicGreenPrimary, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "عرض خريطة أقرب المساجد من موقعك",
-                                color = IslamicGreenPrimary,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 12.sp
-                            )
+                            FilledTonalButton(
+                                onClick = onOpenNearestMosques,
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.filledTonalButtonColors(
+                                    containerColor = Color.White.copy(alpha = 0.92f)
+                                ),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 44.dp)
+                                    .testTag("prayer_open_mosques_btn")
+                            ) {
+                                Icon(Icons.Filled.Mosque, contentDescription = null, tint = IslamicGreenPrimary, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text(
+                                    text = "أقرب المساجد",
+                                    color = IslamicGreenPrimary,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.sp,
+                                    maxLines = 1
+                                )
+                            }
+                            if (onOpenHijriCalendar != null) {
+                                FilledTonalButton(
+                                    onClick = { onOpenHijriCalendar(1) },
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = ButtonDefaults.filledTonalButtonColors(
+                                        containerColor = Color(0xFFFDE68A)
+                                    ),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 44.dp)
+                                        .testTag("prayer_open_imsakiya_btn")
+                                ) {
+                                    Icon(Icons.Filled.CalendarMonth, contentDescription = null, tint = Color(0xFF78350F), modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text(
+                                        text = "الإمساكية الشهرية",
+                                        color = Color(0xFF78350F),
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 12.sp,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
                         }
                     }
                 }

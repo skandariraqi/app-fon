@@ -1160,7 +1160,43 @@ class ExampleUnitTest {
     assertFalse(com.example.data.HifzQuizEngine.hasTrackedSurahs(mapOf(1 to com.example.service.MemorizeStatus.NOT_STARTED)))
     assertTrue(com.example.data.HifzQuizEngine.hasTrackedSurahs(mapOf(1 to com.example.service.MemorizeStatus.MEMORIZED)))
   }
+
+  @Test
+  fun testFullQuranSearchHijriOffsetAndPersonalDuaSerialization() {
+    // 1. Diacritic-insensitive Quran search across built-in / full Ayat
+    val kursiHits = com.example.data.QuranData.searchAyat("الله لا اله الا هو الحي القيوم", limit = 10)
+    assertTrue("Should find Ayat al-Kursi without diacritics", kursiHits.any { it.surah.id == 2 && it.ayah.number == 255 })
+    val shortQuery = com.example.data.QuranData.searchAyat("ا", limit = 10)
+    assertTrue("Single-character query should return empty to avoid noise", shortQuery.isEmpty())
+
+    // 2. Hijri moon-sighting offset (-2..+2) shifting & clamping
+    val baseDate = java.time.LocalDate.of(2026, 3, 15)
+    val zeroOffset = com.example.service.HijriSeasonsCalendar.convertGregorianToHijri(baseDate, offsetDays = 0)
+    val plusOne = com.example.service.HijriSeasonsCalendar.convertGregorianToHijri(baseDate, offsetDays = 1)
+    val minusOne = com.example.service.HijriSeasonsCalendar.convertGregorianToHijri(baseDate, offsetDays = -1)
+    val clampedPlus = com.example.service.HijriSeasonsCalendar.convertGregorianToHijri(baseDate, offsetDays = 99)
+    val plusTwo = com.example.service.HijriSeasonsCalendar.convertGregorianToHijri(baseDate, offsetDays = 2)
+    assertNotEquals("Offset +1 must shift Hijri date", zeroOffset.formatted, plusOne.formatted)
+    assertNotEquals("Offset -1 must shift Hijri date", zeroOffset.formatted, minusOne.formatted)
+    assertEquals("Out-of-range offset must clamp to +2", plusTwo.formatted, clampedPlus.formatted)
+
+    // 3. Personal Dua serialization round-trip
+    val dua = com.example.service.PersonalDuaEntry(
+      id = "dua_test_1",
+      title = "دعاء للوالدين",
+      text = "رب ارحمهما كما ربياني صغيرا\nوارزقهما الفردوس الأعلى",
+      category = "الوالدين",
+      createdDate = "2026/12/11"
+    )
+    val serialized = com.example.service.UserPreferencesRepository.serializePersonalDua(dua)
+    val restored = com.example.service.UserPreferencesRepository.parsePersonalDuas(setOf(serialized))
+    assertEquals(1, restored.size)
+    assertEquals(dua.id, restored.first().id)
+    assertEquals(dua.title, restored.first().title)
+    assertTrue(restored.first().text.contains("\n"))
+  }
 }
+
 
 
 

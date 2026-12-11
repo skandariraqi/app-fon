@@ -24,7 +24,7 @@ data class LocalBackupRestoreResult(
 object LocalBackupManager {
 
     private const val BACKUP_FORMAT_ID = "sadaf_local_backup"
-    private const val BACKUP_SCHEMA_VERSION = 1
+    private const val BACKUP_SCHEMA_VERSION = 2
 
     fun suggestedFileName(): String {
         val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
@@ -81,6 +81,24 @@ object LocalBackupManager {
         root.put("quizBestStreak", s.quizBestStreak)
         root.put("quizGamesPlayed", s.quizGamesPlayed)
 
+        // Personal Duas, Qada Tracker, Hijri Calendar & Maher Recitation Stats (v2)
+        root.put(
+            "personalDuas",
+            JSONArray(s.personalDuas.map { UserPreferencesRepository.serializePersonalDua(it) })
+        )
+        root.put("qadaFastingTotal", s.qadaFastingTotal)
+        root.put("qadaFastingCompleted", s.qadaFastingCompleted)
+        root.put("qadaFajr", s.qadaFajr)
+        root.put("qadaDhuhr", s.qadaDhuhr)
+        root.put("qadaAsr", s.qadaAsr)
+        root.put("qadaMaghrib", s.qadaMaghrib)
+        root.put("qadaIsha", s.qadaIsha)
+        root.put("hijriDayOffset", s.hijriDayOffset)
+        root.put("fastingSunnahReminder", s.fastingSunnahReminder)
+        root.put("maherSessionsCompleted", s.maherSessionsCompleted)
+        root.put("maherBestAccuracy", s.maherBestAccuracy)
+        root.put("tajweedReviewLessonIds", JSONArray(s.tajweedReviewLessonIds.sorted()))
+
         return root.toString(2)
     }
 
@@ -135,6 +153,11 @@ object LocalBackupManager {
                 }
             }
 
+            val personalDuas = jsonArrayToStringSet(root.optJSONArray("personalDuas"))
+            val tajweedReviewIds = jsonArrayToStringSet(root.optJSONArray("tajweedReviewLessonIds"))
+            val restoredHijriOffset = if (root.has("hijriDayOffset")) root.optInt("hijriDayOffset", 0) else null
+            val restoredFastingReminder = if (root.has("fastingSunnahReminder")) root.optBoolean("fastingSunnahReminder", true) else null
+
             userPrefs.restoreFullLocalBackup(
                 khatmahDays = root.optInt("khatmahDays", 30),
                 khatmahPagesRead = root.optInt("khatmahPagesRead", readPages.size),
@@ -153,12 +176,26 @@ object LocalBackupManager {
                 quizXp = root.optInt("quizTotalXp", 0),
                 quizHighScore = root.optInt("quizHighScore", 0),
                 quizBestStreak = root.optInt("quizBestStreak", 0),
-                quizGamesPlayed = root.optInt("quizGamesPlayed", 0)
+                quizGamesPlayed = root.optInt("quizGamesPlayed", 0),
+                serializedPersonalDuas = personalDuas,
+                qadaFastingTotal = root.optInt("qadaFastingTotal", 0),
+                qadaFastingCompleted = root.optInt("qadaFastingCompleted", 0),
+                qadaFajr = root.optInt("qadaFajr", 0),
+                qadaDhuhr = root.optInt("qadaDhuhr", 0),
+                qadaAsr = root.optInt("qadaAsr", 0),
+                qadaMaghrib = root.optInt("qadaMaghrib", 0),
+                qadaIsha = root.optInt("qadaIsha", 0),
+                hijriDayOffset = restoredHijriOffset,
+                fastingSunnahReminder = restoredFastingReminder,
+                maherSessionsCompleted = root.optInt("maherSessionsCompleted", 0),
+                maherBestAccuracy = root.optInt("maherBestAccuracy", 0),
+                tajweedReviewLessonIds = tajweedReviewIds
             )
 
+            val duaPart = if (personalDuas.isNotEmpty()) "، ${personalDuas.size} دعاء خاص" else ""
             LocalBackupRestoreResult(
                 success = true,
-                message = "تمت الاستعادة بنجاح: ${readPages.size} صفحة، ${memoStatuses.size} سورة، ${mistakeMarks.size} علامة حفظ، ${notes.size} خاطرة.",
+                message = "تمت الاستعادة بنجاح: ${readPages.size} صفحة، ${memoStatuses.size} سورة، ${mistakeMarks.size} علامة حفظ، ${notes.size} خاطرة$duaPart.",
                 restoredPages = readPages.size,
                 restoredSurahs = memoStatuses.size,
                 restoredMistakes = mistakeMarks.size,

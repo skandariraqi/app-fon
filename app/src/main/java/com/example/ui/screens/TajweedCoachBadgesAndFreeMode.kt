@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -7,8 +8,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -16,11 +19,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.QuranData
@@ -126,239 +131,323 @@ fun TajweedSpeedSelectorRow(
 }
 
 /**
- * Free-Ayah Practice Mode: Pick ANY Surah (1..114) and ANY Ayah, listen to the Sheikh,
- * recite aloud, and receive full Tajweed pronunciation evaluation across all rules in that verse.
+ * Pinned, always-visible Quranic Ayah stage card so the learner ALWAYS sees the exact Ayah
+ * they are about to recite while listening to the Sheikh or recording with the docked microphone.
  */
 @Composable
-fun TajweedFreeAyahPracticeSection(
-    selectedSurah: Surah,
-    selectedAyahNumber: Int,
+fun TajweedPinnedAyahStageCard(
+    surahLabel: String,
+    ayahNumber: Int,
     ayahText: String,
-    reciters: List<Reciter>,
-    selectedReciter: Reciter,
-    selectedSpeed: Float,
-    isPlayingSheikh: Boolean,
-    isBufferingSheikh: Boolean,
-    audioError: String?,
-    recorderState: TajweedRecorderState,
-    evalState: TajweedEvalUiState,
-    onSelectSurah: (Surah) -> Unit,
-    onSelectAyahNumber: (Int) -> Unit,
-    onSelectReciter: (Reciter) -> Unit,
-    onSelectSpeed: (Float) -> Unit,
-    onPlaySheikh: () -> Unit,
-    onRecordTap: () -> Unit,
-    onToggleOwnRecording: () -> Unit,
-    onNextAyah: () -> Unit
+    fontSizeSp: Float,
+    isRecording: Boolean,
+    isMastered: Boolean = false,
+    targetPhrase: String? = null,
+    ruleFocusNote: String? = null,
+    onDecreaseFont: () -> Unit,
+    onIncreaseFont: () -> Unit,
+    headerExtraContent: (@Composable () -> Unit)? = null
 ) {
-    var showSurahDialog by remember { mutableStateOf(false) }
-
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        // Surah & Ayah picker card
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(18.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    val isDarkSurface = MaterialTheme.colorScheme.surface.red < 0.35f
+    val borderColor = when {
+        isRecording -> Color(0xFFDC2626)
+        isMastered -> Color(0xFF059669)
+        else -> IslamicGoldPrimary.copy(alpha = 0.65f)
+    }
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("tajweed_pinned_ayah_card"),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(if (isRecording) 2.dp else 1.2.dp, borderColor),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Column(
-                modifier = Modifier.padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+            // Header row: Surah/Ayah pill + Live recording badge + A-/A+ controls
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.weight(1f)
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = if (isRecording) Color(0xFFFEE2E2) else IslamicGoldLight
+                    ) {
                         Text(
-                            text = "التدريب الحر على أي آية من المصحف",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 15.sp
-                        )
-                        Text(
-                            text = "اختر أي سورة وآية، استمع للشيخ، ثم اقرأ ليصحّح المعلم جميع أحكام التجويد فيها",
+                            text = if (isRecording) {
+                                "اقرأ الآن • $surahLabel (${toArabicDigits(ayahNumber)})"
+                            } else {
+                                "سورة $surahLabel • آية ${toArabicDigits(ayahNumber)}"
+                            },
                             fontSize = 11.5.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            lineHeight = 17.sp
+                            fontWeight = FontWeight.Bold,
+                            color = if (isRecording) Color(0xFFB91C1C) else Color(0xFF92400E),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                    if (isMastered) {
+                        Icon(
+                            Icons.Filled.CheckCircle,
+                            contentDescription = "مُتقَن",
+                            tint = Color(0xFF059669),
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 }
 
+                // Font zoom controls
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    OutlinedButton(
-                        onClick = { showSurahDialog = true },
-                        modifier = Modifier
-                            .weight(1.3f)
-                            .heightIn(min = 48.dp)
-                            .testTag("tajweed_free_pick_surah_btn"),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Icon(Icons.Filled.MenuBook, contentDescription = null, modifier = Modifier.size(17.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "سورة ${selectedSurah.nameArabic}",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 13.sp
-                        )
-                    }
-
-                    // Ayah stepper
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                        modifier = Modifier.weight(1f)
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(onClick = onDecreaseFont)
+                            .testTag("tajweed_ayah_font_minus")
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            IconButton(
-                                onClick = { if (selectedAyahNumber > 1) onSelectAyahNumber(selectedAyahNumber - 1) },
-                                enabled = selectedAyahNumber > 1,
-                                modifier = Modifier.size(40.dp)
-                            ) {
-                                Icon(Icons.Filled.Remove, contentDescription = "الآية السابقة", modifier = Modifier.size(18.dp))
-                            }
+                        Box(contentAlignment = Alignment.Center) {
+                            Text("أ-", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(onClick = onIncreaseFont)
+                            .testTag("tajweed_ayah_font_plus")
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text("أ+", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+
+            if (headerExtraContent != null) {
+                headerExtraContent()
+            }
+
+            // Colorized Ayah Box (always visible; internally scrollable only for very long Ayat)
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                color = if (isRecording) {
+                    if (isDarkSurface) Color(0xFF2B1316) else Color(0xFFFFF5F5)
+                } else {
+                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+                }
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 172.dp)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    val baseColor = MaterialTheme.colorScheme.onSurface
+                    val colorized = remember(ayahText, baseColor, isDarkSurface) {
+                        TajweedColorizer.colorize(ayahText, baseColor, isDarkSurface)
+                    }
+                    Text(
+                        text = colorized,
+                        fontFamily = AmiriFontFamily,
+                        fontSize = fontSizeSp.sp,
+                        lineHeight = (fontSizeSp * 1.72f).sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                        color = baseColor,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+
+            // Target phrase pill for Curriculum drills
+            if (!targetPhrase.isNullOrBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = IslamicGreenPrimary.copy(alpha = 0.1f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "موضع الحكم: ﴿ $targetPhrase ﴾",
+                            fontFamily = AmiriFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 15.5.sp,
+                            color = IslamicGreenPrimary
+                        )
+                        if (!ruleFocusNote.isNullOrBlank()) {
                             Text(
-                                text = "آية ${toArabicDigits(selectedAyahNumber)}",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp
+                                text = "• $ruleFocusNote",
+                                fontSize = 11.5.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
                             )
-                            IconButton(
-                                onClick = {
-                                    if (selectedAyahNumber < selectedSurah.ayahCount) {
-                                        onSelectAyahNumber(selectedAyahNumber + 1)
-                                    }
-                                },
-                                enabled = selectedAyahNumber < selectedSurah.ayahCount,
-                                modifier = Modifier.size(40.dp)
-                            ) {
-                                Icon(Icons.Filled.Add, contentDescription = "الآية التالية", modifier = Modifier.size(18.dp))
-                            }
                         }
                     }
                 }
             }
         }
+    }
+}
 
-        // Ayah Display + Qari + Speed
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            border = BorderStroke(1.2.dp, IslamicGoldPrimary.copy(alpha = 0.5f))
+/**
+ * Always-accessible docked bottom bar for Sheikh listening, live waveform, microphone recording,
+ * and own-voice replay / next drill so the learner NEVER has to scroll away from the Ayah to record.
+ */
+@Composable
+fun TajweedDockedRecitationBar(
+    recorderState: TajweedRecorderState,
+    evalState: TajweedEvalUiState,
+    isPlayingSheikh: Boolean,
+    isBufferingSheikh: Boolean,
+    reciterShortName: String,
+    selectedSpeed: Float,
+    statusMessage: String,
+    listenBtnTag: String,
+    recordBtnTag: String,
+    hasNextItem: Boolean,
+    nextLabel: String,
+    onPlaySheikh: () -> Unit,
+    onRecordTap: () -> Unit,
+    onToggleOwnRecording: () -> Unit,
+    onNextItem: () -> Unit
+) {
+    val micScale by animateFloatAsState(
+        targetValue = if (recorderState.isRecording) 1.0f + recorderState.amplitude * 0.14f else 1.0f,
+        label = "tajweed_docked_mic_scale"
+    )
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 6.dp,
+        shadowElevation = 10.dp,
+        shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
+        border = BorderStroke(
+            width = if (recorderState.isRecording) 1.5.dp else 0.8.dp,
+            color = if (recorderState.isRecording) Color(0xFFDC2626) else MaterialTheme.colorScheme.outlineVariant
+        )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    val baseColor = MaterialTheme.colorScheme.onSurface
-                    val isNight = MaterialTheme.colorScheme.surface.red < 0.35f
-                    val colorized = remember(ayahText, baseColor, isNight) {
-                        TajweedColorizer.colorize(ayahText, baseColor, isNight)
-                    }
-                    Text(
-                        text = colorized,
-                        fontFamily = AmiriFontFamily,
-                        fontSize = 24.sp,
-                        lineHeight = 42.sp,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 16.dp)
-                    )
-                }
-
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(reciters, key = { it.id }) { reciter ->
-                        FilterChip(
-                            selected = selectedReciter.id == reciter.id,
-                            onClick = { onSelectReciter(reciter) },
-                            label = { Text(reciter.name, fontSize = 11.5.sp) }
-                        )
-                    }
-                }
-
-                TajweedSpeedSelectorRow(
-                    selectedSpeed = selectedSpeed,
-                    onSelectSpeed = onSelectSpeed
+            // Compact live waveform & status strip
+            if (recorderState.isRecording) {
+                TajweedLiveWaveform(
+                    amplitude = recorderState.amplitude,
+                    isRecording = true
                 )
+            }
 
-                Button(
+            Text(
+                text = statusMessage,
+                fontSize = 12.sp,
+                fontWeight = if (recorderState.isRecording) FontWeight.Bold else FontWeight.Medium,
+                color = if (recorderState.isRecording) Color(0xFFB91C1C) else MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            recorderState.errorMessage?.let { recErr ->
+                Text(
+                    text = recErr,
+                    fontSize = 11.5.sp,
+                    color = Color(0xFFDC2626),
+                    textAlign = TextAlign.Center
+                )
+            }
+
+            // Main 3-control bar: Listen to Sheikh | Center Hero Mic | Own Voice / Next
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // 1. Sheikh Listen / Stop button
+                FilledTonalButton(
                     onClick = onPlaySheikh,
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 50.dp)
-                        .testTag("tajweed_free_listen_sheikh_btn"),
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag(listenBtnTag),
                     shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (isPlayingSheikh) Color(0xFFB45309) else IslamicGreenPrimary
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = if (isPlayingSheikh) Color(0xFFB45309) else IslamicGreenLight,
+                        contentColor = if (isPlayingSheikh) Color.White else IslamicGreenPrimary
                     )
                 ) {
                     if (isBufferingSheikh) {
                         CircularProgressIndicator(
-                            color = Color.White,
+                            color = IslamicGreenPrimary,
                             strokeWidth = 2.dp,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(16.dp)
                         )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("جاري تحميل صوت القارئ...", fontWeight = FontWeight.Bold, fontSize = 13.5.sp)
                     } else {
                         Icon(
-                            if (isPlayingSheikh) Icons.Filled.Stop else Icons.Filled.PlayArrow,
-                            contentDescription = null,
-                            modifier = Modifier.size(22.dp)
+                            imageVector = if (isPlayingSheikh) Icons.Filled.Stop else Icons.Filled.VolumeUp,
+                            contentDescription = "استمع للقارئ",
+                            modifier = Modifier.size(18.dp)
                         )
-                        Spacer(modifier = Modifier.width(8.dp))
+                    }
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Column(horizontalAlignment = Alignment.Start) {
                         Text(
-                            text = if (isPlayingSheikh) "إيقاف التلاوة" else "استمع للآية (${selectedReciter.name})",
+                            text = if (isPlayingSheikh) "إيقاف" else "استمع",
                             fontWeight = FontWeight.Bold,
-                            fontSize = 13.5.sp
+                            fontSize = 12.5.sp,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = "$reciterShortName • ${selectedSpeed}x",
+                            fontSize = 9.5.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
 
-                audioError?.let { err ->
-                    Text(text = err, fontSize = 12.sp, color = Color(0xFFDC2626))
-                }
-            }
-        }
+                Spacer(modifier = Modifier.width(12.dp))
 
-        // Record & Evaluate card
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            border = BorderStroke(
-                width = if (recorderState.isRecording) 1.8.dp else 1.dp,
-                color = if (recorderState.isRecording) Color(0xFFDC2626) else MaterialTheme.colorScheme.outlineVariant
-            )
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                TajweedLiveWaveform(
-                    amplitude = recorderState.amplitude,
-                    isRecording = recorderState.isRecording
-                )
-
+                // 2. Center Hero Record / Stop Button
                 Box(
                     modifier = Modifier
-                        .size(80.dp)
+                        .size(66.dp)
+                        .scale(micScale)
                         .clip(CircleShape)
                         .background(
                             Brush.radialGradient(
@@ -369,70 +458,156 @@ fun TajweedFreeAyahPracticeSection(
                                 }
                             )
                         )
-                        .clickable(enabled = evalState !is TajweedEvalUiState.Evaluating) { onRecordTap() }
-                        .testTag("tajweed_free_record_btn"),
+                        .clickable(enabled = evalState !is TajweedEvalUiState.Evaluating) {
+                            onRecordTap()
+                        }
+                        .testTag(recordBtnTag),
                     contentAlignment = Alignment.Center
                 ) {
                     if (evalState is TajweedEvalUiState.Evaluating) {
                         CircularProgressIndicator(
                             color = Color.White,
                             strokeWidth = 3.dp,
-                            modifier = Modifier.size(28.dp)
+                            modifier = Modifier.size(26.dp)
                         )
                     } else {
                         Icon(
-                            if (recorderState.isRecording) Icons.Filled.Stop else Icons.Filled.Mic,
-                            contentDescription = if (recorderState.isRecording) "إيقاف وتحليل" else "سجّل الآية",
+                            imageVector = if (recorderState.isRecording) Icons.Filled.Stop else Icons.Filled.Mic,
+                            contentDescription = if (recorderState.isRecording) "إيقاف وتحليل التلاوة" else "ابدأ القراءة الآن",
                             tint = Color.White,
-                            modifier = Modifier.size(34.dp)
+                            modifier = Modifier.size(30.dp)
                         )
                     }
                 }
 
-                Text(
-                    text = when {
-                        evalState is TajweedEvalUiState.Evaluating -> "جاري فحص تلاوتك وتقييم جميع أحكام التجويد في الآية..."
-                        recorderState.isRecording -> "اقرأ الآية الآن ثم اضغط إيقاف (${toArabicDigits(recorderState.elapsedSeconds)} / ٤٥ ث)"
-                        else -> "اضغط الميكروفون واقرأ الآية لتصحيح أحكام التجويد والمخارج"
-                    },
-                    fontSize = 13.sp,
-                    textAlign = TextAlign.Center,
-                    color = if (recorderState.isRecording) Color(0xFFB91C1C) else MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
+                Spacer(modifier = Modifier.width(12.dp))
 
-        when (val s = evalState) {
-            is TajweedEvalUiState.Result -> {
-                TajweedEvaluationResultCard(
-                    feedback = s.feedback,
-                    hasOwnRecording = recorderState.hasRecordedClip,
-                    isPlayingSheikh = isPlayingSheikh,
-                    isPlayingOwnVoice = recorderState.isPlayingBackOwnVoice,
-                    hasNextDrillOrLesson = selectedAyahNumber < selectedSurah.ayahCount,
-                    nextActionLabel = "الآية التالية",
-                    onReplaySheikh = onPlaySheikh,
-                    onToggleOwnRecording = onToggleOwnRecording,
-                    onRetryRecitation = onRecordTap,
-                    onAdvanceNext = onNextAyah
-                )
-            }
-            is TajweedEvalUiState.Error -> {
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.errorContainer,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = s.message,
-                        fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onErrorContainer,
-                        modifier = Modifier.padding(12.dp)
-                    )
+                // 3. Right action: Replay own recording if available, else quick Next
+                if (recorderState.hasRecordedClip) {
+                    OutlinedButton(
+                        onClick = onToggleOwnRecording,
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("tajweed_docked_replay_own_btn"),
+                        shape = RoundedCornerShape(14.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (recorderState.isPlayingBackOwnVoice) Icons.Filled.Stop else Icons.Filled.Headphones,
+                            contentDescription = "سماع صوتي",
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text(
+                            text = if (recorderState.isPlayingBackOwnVoice) "إيقاف صوتي" else "اسمع صوتي",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp,
+                            maxLines = 1
+                        )
+                    }
+                } else {
+                    OutlinedButton(
+                        onClick = onNextItem,
+                        enabled = hasNextItem,
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("tajweed_docked_next_btn"),
+                        shape = RoundedCornerShape(14.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = nextLabel,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Icon(
+                            Icons.Filled.SkipNext,
+                            contentDescription = nextLabel,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
             }
-            else -> Unit
+        }
+    }
+}
+
+/**
+ * Compact Surah/Ayah picker bar placed inside the pinned Free-Ayah stage header.
+ */
+@Composable
+fun TajweedFreeSurahPickerBar(
+    selectedSurah: Surah,
+    selectedAyahNumber: Int,
+    onSelectSurah: (Surah) -> Unit,
+    onSelectAyahNumber: (Int) -> Unit
+) {
+    var showSurahDialog by remember { mutableStateOf(false) }
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        OutlinedButton(
+            onClick = { showSurahDialog = true },
+            modifier = Modifier
+                .weight(1.25f)
+                .heightIn(min = 44.dp)
+                .testTag("tajweed_free_pick_surah_btn"),
+            shape = RoundedCornerShape(12.dp),
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+        ) {
+            Icon(Icons.Filled.MenuBook, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(modifier = Modifier.width(5.dp))
+            Text(
+                text = "سورة ${selectedSurah.nameArabic}",
+                fontWeight = FontWeight.Bold,
+                fontSize = 12.5.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+            modifier = Modifier.weight(1f)
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                IconButton(
+                    onClick = { if (selectedAyahNumber > 1) onSelectAyahNumber(selectedAyahNumber - 1) },
+                    enabled = selectedAyahNumber > 1,
+                    modifier = Modifier.size(40.dp)
+                ) {
+                    Icon(Icons.Filled.Remove, contentDescription = "الآية السابقة", modifier = Modifier.size(18.dp))
+                }
+                Text(
+                    text = "آية ${toArabicDigits(selectedAyahNumber)}",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.5.sp
+                )
+                IconButton(
+                    onClick = {
+                        if (selectedAyahNumber < selectedSurah.ayahCount) {
+                            onSelectAyahNumber(selectedAyahNumber + 1)
+                        }
+                    },
+                    enabled = selectedAyahNumber < selectedSurah.ayahCount,
+                    modifier = Modifier.size(40.dp)
+                ) {
+                    Icon(Icons.Filled.Add, contentDescription = "الآية التالية", modifier = Modifier.size(18.dp))
+                }
+            }
         }
     }
 
@@ -486,6 +661,125 @@ fun TajweedFreeAyahPracticeSection(
                 TextButton(onClick = { showSurahDialog = false }) { Text("إغلاق") }
             }
         )
+    }
+}
+
+/**
+ * Scrollable lower body for Free-Ayah Practice Mode (the Ayah itself is pinned above,
+ * and the Sheikh Listen + Mic Record controls are docked at the bottom).
+ */
+@Composable
+fun TajweedFreeAyahPracticeSection(
+    selectedSurah: Surah,
+    selectedAyahNumber: Int,
+    reciters: List<Reciter>,
+    selectedReciter: Reciter,
+    selectedSpeed: Float,
+    isPlayingSheikh: Boolean,
+    audioError: String?,
+    recorderState: TajweedRecorderState,
+    evalState: TajweedEvalUiState,
+    autoReplayOnMistake: Boolean,
+    onToggleAutoReplay: (Boolean) -> Unit,
+    onSelectReciter: (Reciter) -> Unit,
+    onSelectSpeed: (Float) -> Unit,
+    onPlaySheikh: () -> Unit,
+    onRecordTap: () -> Unit,
+    onToggleOwnRecording: () -> Unit,
+    onNextAyah: () -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // Evaluation result right at the top below the pinned Ayah
+        when (val s = evalState) {
+            is TajweedEvalUiState.Result -> {
+                TajweedEvaluationResultCard(
+                    feedback = s.feedback,
+                    hasOwnRecording = recorderState.hasRecordedClip,
+                    isPlayingSheikh = isPlayingSheikh,
+                    isPlayingOwnVoice = recorderState.isPlayingBackOwnVoice,
+                    hasNextDrillOrLesson = selectedAyahNumber < selectedSurah.ayahCount,
+                    nextActionLabel = "الآية التالية",
+                    onReplaySheikh = onPlaySheikh,
+                    onToggleOwnRecording = onToggleOwnRecording,
+                    onRetryRecitation = onRecordTap,
+                    onAdvanceNext = onNextAyah
+                )
+            }
+            is TajweedEvalUiState.Error -> {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = s.message,
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
+            }
+            else -> Unit
+        }
+
+        // Reciter & speed selector card
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        ) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = "إعدادات القارئ المعلّم والتدريب الحر",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "استمع للآية الظاهرة أعلاه بصوت القارئ، ثم اضغط الميكروفون في الأسفل واقرأها ليصحّح المعلم جميع أحكام التجويد فيها.",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    lineHeight = 18.sp
+                )
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(reciters, key = { it.id }) { reciter ->
+                        FilterChip(
+                            selected = selectedReciter.id == reciter.id,
+                            onClick = { onSelectReciter(reciter) },
+                            label = { Text(reciter.name, fontSize = 11.5.sp) }
+                        )
+                    }
+                }
+                TajweedSpeedSelectorRow(
+                    selectedSpeed = selectedSpeed,
+                    onSelectSpeed = onSelectSpeed
+                )
+                audioError?.let { err ->
+                    Text(text = err, fontSize = 12.sp, color = Color(0xFFDC2626))
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "إعادة صوت الشيخ تلقائياً عند وجود خطأ",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Switch(
+                        checked = autoReplayOnMistake,
+                        onCheckedChange = onToggleAutoReplay
+                    )
+                }
+            }
+        }
     }
 }
 

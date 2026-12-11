@@ -56,6 +56,8 @@ private val zakatCurrencies = listOf(
 @Composable
 fun ZakatAndSeasonsScreen(
     initialTab: Int = 0,
+    hijriDayOffset: Int = 0,
+    onOpenFullCalendar: (() -> Unit)? = null,
     onBack: () -> Unit
 ) {
     var selectedTab by rememberSaveable(initialTab) { mutableIntStateOf(initialTab) }
@@ -94,14 +96,14 @@ fun ZakatAndSeasonsScreen(
         )
     }
 
-    val hijriSummary = remember { HijriSeasonsCalendar.resolveSummary() }
+    val hijriSummary = remember(hijriDayOffset) { HijriSeasonsCalendar.resolveSummary(offsetDays = hijriDayOffset) }
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = {
                     Column {
-                        Text("الزكاة ومواسم الطاعات", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                        Text("حاسبة الزكاة الشرعية", fontWeight = FontWeight.Bold, fontSize = 18.sp)
                         Text(
                             hijriSummary.fullHijriFormatted,
                             fontSize = 11.5.sp,
@@ -339,6 +341,21 @@ fun ZakatAndSeasonsScreen(
                                             color = Color.White.copy(alpha = 0.82f),
                                             fontSize = 11.5.sp
                                         )
+                                    }
+                                    if (onOpenFullCalendar != null) {
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        FilledTonalButton(
+                                            onClick = onOpenFullCalendar,
+                                            colors = ButtonDefaults.filledTonalButtonColors(
+                                                containerColor = Color.White.copy(alpha = 0.95f)
+                                            ),
+                                            shape = RoundedCornerShape(10.dp),
+                                            modifier = Modifier.fillMaxWidth().testTag("zakat_open_full_calendar_btn")
+                                        ) {
+                                            Icon(Icons.Filled.CalendarMonth, contentDescription = null, tint = IslamicGreenPrimary, modifier = Modifier.size(17.dp))
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text("فتح التقويم الهجري الشهري والإمساكية", color = IslamicGreenPrimary, fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
+                                        }
                                     }
                                 }
                             }

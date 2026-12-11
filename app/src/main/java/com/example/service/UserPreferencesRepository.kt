@@ -56,6 +56,15 @@ data class HifzReviewRecord(
     val lastReviewedDate: String = ""
 )
 
+data class PersonalDuaEntry(
+    val id: String,
+    val title: String,
+    val text: String,
+    val category: String = "دعاء خاص",
+    val isFavorite: Boolean = false,
+    val createdDate: String = ""
+)
+
 data class UserSettings(
     val selectedCityId: String = "makkah",
     val bookmark: Bookmark? = null,
@@ -131,7 +140,19 @@ data class UserSettings(
     val khatmahDailyPrayersDone: Set<String> = emptySet(),
     val hajjModeIsTawaf: Boolean = true,
     val hajjTawafRound: Int = 0,
-    val hajjSaiRound: Int = 0
+    val hajjSaiRound: Int = 0,
+    val hijriDayOffset: Int = 0, // -2..+2 manual moon-sighting adjustment
+    val fastingSunnahReminder: Boolean = true, // Eve of White Days & Mon/Thu reminders
+    val personalDuas: List<PersonalDuaEntry> = emptyList(),
+    val qadaFastingTotal: Int = 0,
+    val qadaFastingCompleted: Int = 0,
+    val qadaFajr: Int = 0,
+    val qadaDhuhr: Int = 0,
+    val qadaAsr: Int = 0,
+    val qadaMaghrib: Int = 0,
+    val qadaIsha: Int = 0,
+    val maherSessionsCompleted: Int = 0,
+    val maherBestAccuracy: Int = 0
 )
 
 class UserPreferencesRepository(context: Context) {
@@ -327,8 +348,132 @@ class UserPreferencesRepository(context: Context) {
             khatmahDailyPrayersDone = prefs.getStringSet("khatmah_prayers_${todayKey()}", emptySet())?.toSet() ?: emptySet(),
             hajjModeIsTawaf = prefs.getBoolean("hajj_mode_is_tawaf", true),
             hajjTawafRound = prefs.getInt("hajj_tawaf_round", 0).coerceIn(0, 7),
-            hajjSaiRound = prefs.getInt("hajj_sai_round", 0).coerceIn(0, 7)
+            hajjSaiRound = prefs.getInt("hajj_sai_round", 0).coerceIn(0, 7),
+            hijriDayOffset = prefs.getInt("hijri_day_offset", 0).coerceIn(-2, 2),
+            fastingSunnahReminder = prefs.getBoolean("fasting_sunnah_reminder", true),
+            personalDuas = parsePersonalDuas(prefs.getStringSet("personal_duas_v1", emptySet()) ?: emptySet()),
+            qadaFastingTotal = prefs.getInt("qada_fasting_total", 0).coerceAtLeast(0),
+            qadaFastingCompleted = prefs.getInt("qada_fasting_completed", 0).coerceAtLeast(0),
+            qadaFajr = prefs.getInt("qada_prayer_fajr", 0).coerceAtLeast(0),
+            qadaDhuhr = prefs.getInt("qada_prayer_dhuhr", 0).coerceAtLeast(0),
+            qadaAsr = prefs.getInt("qada_prayer_asr", 0).coerceAtLeast(0),
+            qadaMaghrib = prefs.getInt("qada_prayer_maghrib", 0).coerceAtLeast(0),
+            qadaIsha = prefs.getInt("qada_prayer_isha", 0).coerceAtLeast(0),
+            maherSessionsCompleted = prefs.getInt("maher_sessions_completed", 0).coerceAtLeast(0),
+            maherBestAccuracy = prefs.getInt("maher_best_accuracy", 0).coerceIn(0, 100)
         )
+    }
+
+    fun recordMaherPageCompleted(accuracyPercent: Int) {
+        val cur = _settings.value
+        val nextCount = cur.maherSessionsCompleted + 1
+        val nextBest = maxOf(cur.maherBestAccuracy, accuracyPercent.coerceIn(0, 100))
+        prefs.edit()
+            .putInt("maher_sessions_completed", nextCount)
+            .putInt("maher_best_accuracy", nextBest)
+            .apply()
+        _settings.value = cur.copy(
+            maherSessionsCompleted = nextCount,
+            maherBestAccuracy = nextBest
+        )
+    }
+
+    fun setHijriDayOffset(offset: Int) {
+        val safe = offset.coerceIn(-2, 2)
+        prefs.edit().putInt("hijri_day_offset", safe).apply()
+        _settings.value = _settings.value.copy(hijriDayOffset = safe)
+    }
+
+    fun setFastingSunnahReminder(enabled: Boolean) {
+        prefs.edit().putBoolean("fasting_sunnah_reminder", enabled).apply()
+        _settings.value = _settings.value.copy(fastingSunnahReminder = enabled)
+    }
+
+    fun addPersonalDua(title: String, text: String, category: String = "دعاء خاص") {
+        val cleanText = text.trim()
+        if (cleanText.isEmpty()) return
+        val cleanTitle = title.trim().ifEmpty { "دعاء خاص" }
+        val entry = PersonalDuaEntry(
+            id = System.currentTimeMillis().toString(),
+            title = cleanTitle,
+            text = cleanText,
+            category = category.trim().ifEmpty { "دعاء خاص" },
+            isFavorite = false,
+            createdDate = SimpleDateFormat("yyyy/MM/dd", Locale.US).format(Date())
+        )
+        val next = listOf(entry) + _settings.value.personalDuas
+        prefs.edit().putStringSet("personal_duas_v1", next.map { serializePersonalDua(it) }.toSet()).apply()
+        _settings.value = _settings.value.copy(personalDuas = next)
+    }
+
+    fun deletePersonalDua(id: String) {
+        val next = _settings.value.personalDuas.filterNot { it.id == id }
+        prefs.edit().putStringSet("personal_duas_v1", next.map { serializePersonalDua(it) }.toSet()).apply()
+        _settings.value = _settings.value.copy(personalDuas = next)
+    }
+
+    fun togglePersonalDuaFavorite(id: String) {
+        val next = _settings.value.personalDuas.map {
+            if (it.id == id) it.copy(isFavorite = !it.isFavorite) else it
+        }
+        prefs.edit().putStringSet("personal_duas_v1", next.map { serializePersonalDua(it) }.toSet()).apply()
+        _settings.value = _settings.value.copy(personalDuas = next)
+    }
+
+    fun setQadaFastingPlan(totalDays: Int, completedDays: Int = _settings.value.qadaFastingCompleted) {
+        val safeTotal = totalDays.coerceIn(0, 365)
+        val safeCompleted = completedDays.coerceIn(0, safeTotal)
+        prefs.edit()
+            .putInt("qada_fasting_total", safeTotal)
+            .putInt("qada_fasting_completed", safeCompleted)
+            .apply()
+        _settings.value = _settings.value.copy(
+            qadaFastingTotal = safeTotal,
+            qadaFastingCompleted = safeCompleted
+        )
+    }
+
+    fun adjustQadaFastingCompleted(delta: Int) {
+        val cur = _settings.value
+        val nextCompleted = (cur.qadaFastingCompleted + delta).coerceIn(0, cur.qadaFastingTotal)
+        prefs.edit().putInt("qada_fasting_completed", nextCompleted).apply()
+        _settings.value = cur.copy(qadaFastingCompleted = nextCompleted)
+    }
+
+    fun adjustQadaPrayer(prayerKey: String, delta: Int) {
+        val cur = _settings.value
+        val prefKey: String
+        val nextVal: Int
+        val updated = when (prayerKey) {
+            "fajr" -> {
+                prefKey = "qada_prayer_fajr"
+                nextVal = (cur.qadaFajr + delta).coerceIn(0, 5000)
+                cur.copy(qadaFajr = nextVal)
+            }
+            "dhuhr" -> {
+                prefKey = "qada_prayer_dhuhr"
+                nextVal = (cur.qadaDhuhr + delta).coerceIn(0, 5000)
+                cur.copy(qadaDhuhr = nextVal)
+            }
+            "asr" -> {
+                prefKey = "qada_prayer_asr"
+                nextVal = (cur.qadaAsr + delta).coerceIn(0, 5000)
+                cur.copy(qadaAsr = nextVal)
+            }
+            "maghrib" -> {
+                prefKey = "qada_prayer_maghrib"
+                nextVal = (cur.qadaMaghrib + delta).coerceIn(0, 5000)
+                cur.copy(qadaMaghrib = nextVal)
+            }
+            "isha" -> {
+                prefKey = "qada_prayer_isha"
+                nextVal = (cur.qadaIsha + delta).coerceIn(0, 5000)
+                cur.copy(qadaIsha = nextVal)
+            }
+            else -> return
+        }
+        prefs.edit().putInt(prefKey, nextVal).apply()
+        _settings.value = updated
     }
 
     fun markLearningLessonCompleted(lessonId: String) {
@@ -1128,7 +1273,18 @@ class UserPreferencesRepository(context: Context) {
         quizHighScore: Int,
         quizBestStreak: Int,
         quizGamesPlayed: Int,
-        tasbihLifetimeCount: Int
+        tasbihLifetimeCount: Int,
+        serializedPersonalDuas: Set<String> = emptySet(),
+        qadaFastingTotal: Int = 0,
+        qadaFastingCompleted: Int = 0,
+        qadaFajr: Int = 0,
+        qadaDhuhr: Int = 0,
+        qadaAsr: Int = 0,
+        qadaMaghrib: Int = 0,
+        qadaIsha: Int = 0,
+        hijriDayOffset: Int? = null,
+        maherSessionsCompleted: Int = 0,
+        maherBestAccuracy: Int = 0
     ) {
         val current = _settings.value
         val mergedReadPages = (current.mushafReadPages + readPages).filter { it in 1..604 }.toSet()
@@ -1146,6 +1302,23 @@ class UserPreferencesRepository(context: Context) {
         val mergedLifetime = maxOf(current.tasbihLifetimeCount, tasbihLifetimeCount)
         val safeDays = khatmahDays.coerceIn(1, 365)
 
+        val cloudDuas = parsePersonalDuas(serializedPersonalDuas)
+        val mergedDuasMap = linkedMapOf<String, PersonalDuaEntry>()
+        current.personalDuas.forEach { mergedDuasMap[it.id] = it }
+        cloudDuas.forEach { mergedDuasMap[it.id] = it }
+        val mergedDuas = mergedDuasMap.values.sortedWith(compareByDescending<PersonalDuaEntry> { it.isFavorite }.thenByDescending { it.id })
+
+        val mergedQadaFastTotal = maxOf(current.qadaFastingTotal, qadaFastingTotal.coerceIn(0, 365))
+        val mergedQadaFastDone = maxOf(current.qadaFastingCompleted, qadaFastingCompleted.coerceAtLeast(0)).coerceIn(0, mergedQadaFastTotal)
+        val mergedQadaFajr = maxOf(current.qadaFajr, qadaFajr.coerceAtLeast(0))
+        val mergedQadaDhuhr = maxOf(current.qadaDhuhr, qadaDhuhr.coerceAtLeast(0))
+        val mergedQadaAsr = maxOf(current.qadaAsr, qadaAsr.coerceAtLeast(0))
+        val mergedQadaMaghrib = maxOf(current.qadaMaghrib, qadaMaghrib.coerceAtLeast(0))
+        val mergedQadaIsha = maxOf(current.qadaIsha, qadaIsha.coerceAtLeast(0))
+        val resolvedHijriOffset = hijriDayOffset?.coerceIn(-2, 2) ?: current.hijriDayOffset
+        val mergedMaherSessions = maxOf(current.maherSessionsCompleted, maherSessionsCompleted.coerceAtLeast(0))
+        val mergedMaherBest = maxOf(current.maherBestAccuracy, maherBestAccuracy.coerceIn(0, 100))
+
         prefs.edit()
             .putInt("khatmah_days", safeDays)
             .putInt("khatmah_pages_read", mergedPagesRead)
@@ -1157,6 +1330,17 @@ class UserPreferencesRepository(context: Context) {
             .putInt("quiz_best_streak", mergedStreak)
             .putInt("quiz_games_played", mergedGames)
             .putInt("tasbih_lifetime", mergedLifetime)
+            .putStringSet("personal_duas_v1", mergedDuas.map { serializePersonalDua(it) }.toSet())
+            .putInt("qada_fasting_total", mergedQadaFastTotal)
+            .putInt("qada_fasting_completed", mergedQadaFastDone)
+            .putInt("qada_prayer_fajr", mergedQadaFajr)
+            .putInt("qada_prayer_dhuhr", mergedQadaDhuhr)
+            .putInt("qada_prayer_asr", mergedQadaAsr)
+            .putInt("qada_prayer_maghrib", mergedQadaMaghrib)
+            .putInt("qada_prayer_isha", mergedQadaIsha)
+            .putInt("hijri_day_offset", resolvedHijriOffset)
+            .putInt("maher_sessions_completed", mergedMaherSessions)
+            .putInt("maher_best_accuracy", mergedMaherBest)
             .apply()
 
         _settings.value = current.copy(
@@ -1169,7 +1353,18 @@ class UserPreferencesRepository(context: Context) {
             quizHighScore = mergedHigh,
             quizBestStreak = mergedStreak,
             quizGamesPlayed = mergedGames,
-            tasbihLifetimeCount = mergedLifetime
+            tasbihLifetimeCount = mergedLifetime,
+            personalDuas = mergedDuas,
+            qadaFastingTotal = mergedQadaFastTotal,
+            qadaFastingCompleted = mergedQadaFastDone,
+            qadaFajr = mergedQadaFajr,
+            qadaDhuhr = mergedQadaDhuhr,
+            qadaAsr = mergedQadaAsr,
+            qadaMaghrib = mergedQadaMaghrib,
+            qadaIsha = mergedQadaIsha,
+            hijriDayOffset = resolvedHijriOffset,
+            maherSessionsCompleted = mergedMaherSessions,
+            maherBestAccuracy = mergedMaherBest
         )
     }
 
@@ -1194,7 +1389,20 @@ class UserPreferencesRepository(context: Context) {
         quizXp: Int,
         quizHighScore: Int,
         quizBestStreak: Int,
-        quizGamesPlayed: Int
+        quizGamesPlayed: Int,
+        serializedPersonalDuas: Set<String> = emptySet(),
+        qadaFastingTotal: Int = 0,
+        qadaFastingCompleted: Int = 0,
+        qadaFajr: Int = 0,
+        qadaDhuhr: Int = 0,
+        qadaAsr: Int = 0,
+        qadaMaghrib: Int = 0,
+        qadaIsha: Int = 0,
+        hijriDayOffset: Int? = null,
+        fastingSunnahReminder: Boolean? = null,
+        maherSessionsCompleted: Int = 0,
+        maherBestAccuracy: Int = 0,
+        tajweedReviewLessonIds: Set<String> = emptySet()
     ) {
         val current = _settings.value
         val mergedReadPages = (current.mushafReadPages + readPages).filter { it in 1..604 }.toSet()
@@ -1228,8 +1436,15 @@ class UserPreferencesRepository(context: Context) {
         restoredNotes.forEach { mergedNotesMap[it.id] = it }
         val mergedNotes = mergedNotesMap.values.sortedByDescending { it.id }
 
+        val restoredDuas = parsePersonalDuas(serializedPersonalDuas)
+        val mergedDuasMap = linkedMapOf<String, PersonalDuaEntry>()
+        current.personalDuas.forEach { mergedDuasMap[it.id] = it }
+        restoredDuas.forEach { mergedDuasMap[it.id] = it }
+        val mergedDuas = mergedDuasMap.values.sortedWith(compareByDescending<PersonalDuaEntry> { it.isFavorite }.thenByDescending { it.id })
+
         val mergedSavedLib = current.savedLibraryIds + savedLibraryIds
         val mergedLessons = current.completedLearningLessons + completedLearningLessons
+        val mergedTajweedReview = current.tajweedReviewLessonIds + tajweedReviewLessonIds
         val safeDays = khatmahDays.coerceIn(1, 365)
         val safeNew = hifzNewPages.coerceIn(1, 5)
         val safeNear = hifzNearPages.coerceIn(1, 20)
@@ -1239,6 +1454,17 @@ class UserPreferencesRepository(context: Context) {
         val mergedStreak = maxOf(current.quizBestStreak, quizBestStreak)
         val mergedGames = maxOf(current.quizGamesPlayed, quizGamesPlayed)
         val mergedLifetime = maxOf(current.tasbihLifetimeCount, tasbihLifetimeCount)
+        val mergedQadaFastTotal = maxOf(current.qadaFastingTotal, qadaFastingTotal.coerceIn(0, 365))
+        val mergedQadaFastDone = maxOf(current.qadaFastingCompleted, qadaFastingCompleted.coerceAtLeast(0)).coerceIn(0, mergedQadaFastTotal)
+        val mergedQadaFajr = maxOf(current.qadaFajr, qadaFajr.coerceAtLeast(0))
+        val mergedQadaDhuhr = maxOf(current.qadaDhuhr, qadaDhuhr.coerceAtLeast(0))
+        val mergedQadaAsr = maxOf(current.qadaAsr, qadaAsr.coerceAtLeast(0))
+        val mergedQadaMaghrib = maxOf(current.qadaMaghrib, qadaMaghrib.coerceAtLeast(0))
+        val mergedQadaIsha = maxOf(current.qadaIsha, qadaIsha.coerceAtLeast(0))
+        val resolvedHijriOffset = hijriDayOffset?.coerceIn(-2, 2) ?: current.hijriDayOffset
+        val resolvedFastingReminder = fastingSunnahReminder ?: current.fastingSunnahReminder
+        val mergedMaherSessions = maxOf(current.maherSessionsCompleted, maherSessionsCompleted.coerceAtLeast(0))
+        val mergedMaherBest = maxOf(current.maherBestAccuracy, maherBestAccuracy.coerceIn(0, 100))
 
         val editor = prefs.edit()
             .putInt("khatmah_days", safeDays)
@@ -1253,11 +1479,24 @@ class UserPreferencesRepository(context: Context) {
             .putStringSet("local_tadabbur_notes", mergedNotes.map { serializeLocalTadabbur(it) }.toSet())
             .putStringSet("saved_library_ids", mergedSavedLib)
             .putStringSet("completed_learning_lessons", mergedLessons)
+            .putStringSet("tajweed_review_lessons", mergedTajweedReview)
             .putInt("quiz_total_xp", mergedXp)
             .putInt("quiz_high_score", mergedHigh)
             .putInt("quiz_best_streak", mergedStreak)
             .putInt("quiz_games_played", mergedGames)
             .putInt("tasbih_lifetime", mergedLifetime)
+            .putStringSet("personal_duas_v1", mergedDuas.map { serializePersonalDua(it) }.toSet())
+            .putInt("qada_fasting_total", mergedQadaFastTotal)
+            .putInt("qada_fasting_completed", mergedQadaFastDone)
+            .putInt("qada_prayer_fajr", mergedQadaFajr)
+            .putInt("qada_prayer_dhuhr", mergedQadaDhuhr)
+            .putInt("qada_prayer_asr", mergedQadaAsr)
+            .putInt("qada_prayer_maghrib", mergedQadaMaghrib)
+            .putInt("qada_prayer_isha", mergedQadaIsha)
+            .putInt("hijri_day_offset", resolvedHijriOffset)
+            .putBoolean("fasting_sunnah_reminder", resolvedFastingReminder)
+            .putInt("maher_sessions_completed", mergedMaherSessions)
+            .putInt("maher_best_accuracy", mergedMaherBest)
 
         val updatedMemo = _memorizeMap.value.toMutableMap()
         memorizationStatuses.forEach { (surahId, status) ->
@@ -1282,11 +1521,24 @@ class UserPreferencesRepository(context: Context) {
             localTadabburNotes = mergedNotes,
             savedLibraryIds = mergedSavedLib,
             completedLearningLessons = mergedLessons,
+            tajweedReviewLessonIds = mergedTajweedReview,
             quizTotalXp = mergedXp,
             quizHighScore = mergedHigh,
             quizBestStreak = mergedStreak,
             quizGamesPlayed = mergedGames,
-            tasbihLifetimeCount = mergedLifetime
+            tasbihLifetimeCount = mergedLifetime,
+            personalDuas = mergedDuas,
+            qadaFastingTotal = mergedQadaFastTotal,
+            qadaFastingCompleted = mergedQadaFastDone,
+            qadaFajr = mergedQadaFajr,
+            qadaDhuhr = mergedQadaDhuhr,
+            qadaAsr = mergedQadaAsr,
+            qadaMaghrib = mergedQadaMaghrib,
+            qadaIsha = mergedQadaIsha,
+            hijriDayOffset = resolvedHijriOffset,
+            fastingSunnahReminder = resolvedFastingReminder,
+            maherSessionsCompleted = mergedMaherSessions,
+            maherBestAccuracy = mergedMaherBest
         )
     }
 
@@ -1428,6 +1680,35 @@ class UserPreferencesRepository(context: Context) {
                 }
             }
             return map
+        }
+
+        fun serializePersonalDua(entry: PersonalDuaEntry): String {
+            val cleanTitle = entry.title.replace("§", " ").replace("\n", " ")
+            val cleanText = entry.text.replace("§", " ").replace("\n", "\\n")
+            val cleanCat = entry.category.replace("§", " ")
+            return listOf(
+                entry.id,
+                cleanTitle,
+                cleanText,
+                cleanCat,
+                if (entry.isFavorite) "1" else "0",
+                entry.createdDate
+            ).joinToString("§")
+        }
+
+        fun parsePersonalDuas(rawSet: Set<String>): List<PersonalDuaEntry> {
+            return rawSet.mapNotNull { line ->
+                val p = line.split("§")
+                if (p.size < 6) return@mapNotNull null
+                PersonalDuaEntry(
+                    id = p[0],
+                    title = p[1],
+                    text = p[2].replace("\\n", "\n"),
+                    category = p[3],
+                    isFavorite = p[4] == "1",
+                    createdDate = p[5]
+                )
+            }.sortedWith(compareByDescending<PersonalDuaEntry> { it.isFavorite }.thenByDescending { it.id })
         }
     }
 }

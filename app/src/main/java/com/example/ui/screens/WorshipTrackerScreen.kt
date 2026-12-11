@@ -15,6 +15,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,6 +46,8 @@ import kotlinx.coroutines.launch
 @Composable
 fun WorshipTrackerScreen(
     userPrefs: UserPreferencesRepository? = null,
+    initialTab: Int = 0,
+    onOpenDailyWird: (() -> Unit)? = null,
     onBack: () -> Unit
 ) {
     BackHandler(onBack = onBack)
@@ -56,10 +59,13 @@ fun WorshipTrackerScreen(
         .collectAsState(initial = safeFirebaseAuthOrNull(context)?.currentUser)
     val userId = currentUser?.uid
 
-    val recentDates = remember { WorshipTrackerRepository.recentDateKeys(7) }
+    var selectedTab by rememberSaveable(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 2)) }
+
+    val monthDates = remember { WorshipTrackerRepository.recentDateKeys(30) }
+    val recentDates = remember(monthDates) { monthDates.take(7) }
     var selectedDateKey by remember { mutableStateOf(recentDates.first()) }
     var logsByDate by remember {
-        mutableStateOf(recentDates.associateWith { repo.getLocalLog(it) })
+        mutableStateOf(monthDates.associateWith { repo.getLocalLog(it) })
     }
     var syncStatusText by remember { mutableStateOf<String?>(null) }
 
@@ -77,6 +83,9 @@ fun WorshipTrackerScreen(
     val currentLog = logsByDate[selectedDateKey] ?: DailyWorshipLog(dateKey = selectedDateKey)
     val orderedWeekLogs = remember(logsByDate, recentDates) {
         recentDates.map { logsByDate[it] ?: DailyWorshipLog(dateKey = it) }
+    }
+    val orderedMonthLogs = remember(logsByDate, monthDates) {
+        monthDates.map { logsByDate[it] ?: DailyWorshipLog(dateKey = it) }
     }
     val weeklySummary = remember(orderedWeekLogs) {
         WorshipTrackerRepository.computeWeeklySummary(orderedWeekLogs)
@@ -115,7 +124,7 @@ fun WorshipTrackerScreen(
             TopAppBar(
                 title = {
                     Column {
-                        Text("متابع العبادات والصيام", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                        Text("متابع العبادات وقضاء الفوائت", fontWeight = FontWeight.Bold, fontSize = 17.sp)
                         Text(
                             text = if (!userId.isNullOrBlank()) "مزامنة سحابية مفعّلة" else "حفظ محلي آمن",
                             fontSize = 11.sp,
@@ -128,18 +137,71 @@ fun WorshipTrackerScreen(
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "رجوع")
                     }
                 },
+                actions = {
+                    if (onOpenDailyWird != null) {
+                        TextButton(
+                            onClick = onOpenDailyWird,
+                            modifier = Modifier.testTag("worship_open_wird_btn")
+                        ) {
+                            Text("الورد اليومي", fontWeight = FontWeight.Bold, color = IslamicGreenPrimary, fontSize = 12.sp)
+                        }
+                    }
+                },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
             )
         }
     ) { innerPadding ->
-        LazyColumn(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            contentPadding = PaddingValues(top = 10.dp, bottom = 28.dp)
         ) {
+            TabRow(
+                selectedTabIndex = selectedTab,
+                containerColor = MaterialTheme.colorScheme.surface,
+                contentColor = IslamicGreenPrimary
+            ) {
+                listOf("اليوم والصلوات", "السجل الشهري", "قضاء الفوائت").forEachIndexed { idx, label ->
+                    Tab(
+                        selected = selectedTab == idx,
+                        onClick = { selectedTab = idx },
+                        text = {
+                            Text(
+                                text = label,
+                                fontSize = 12.5.sp,
+                                fontWeight = if (selectedTab == idx) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1
+                            )
+                        },
+                        modifier = Modifier.testTag("worship_tab_$idx")
+                    )
+                }
+            }
+
+            if (selectedTab == 1) {
+                WorshipMonthlyHeatmapTab(
+                    monthLogs = orderedMonthLogs,
+                    selectedDateKey = selectedDateKey,
+                    onSelectDay = { dateKey ->
+                        selectedDateKey = dateKey
+                        selectedTab = 0
+                    }
+                )
+            } else if (selectedTab == 2 && userPrefs != null) {
+                QadaTrackerTab(
+                    userPrefs = userPrefs,
+                    onLogQadaFastingToday = {
+                        updateLog { log -> log.copy(fastingType = FastingHabitType.VOLUNTARY.code) }
+                    }
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    contentPadding = PaddingValues(top = 10.dp, bottom = 28.dp)
+                ) {
             // Hero Weekly Summary Card
             item {
                 Card(
@@ -523,6 +585,393 @@ fun WorshipTrackerScreen(
                         textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth()
                     )
+                }
+            }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WorshipMonthlyHeatmapTab(
+    monthLogs: List<DailyWorshipLog>,
+    selectedDateKey: String,
+    onSelectDay: (String) -> Unit
+) {
+    val totalFard = monthLogs.sumOf { it.fardCompletedCount() }
+    val totalCong = monthLogs.sumOf { it.fardCongregationCount() }
+    val totalFast = monthLogs.count { FastingHabitType.fromCode(it.fastingType) != FastingHabitType.NONE }
+    val avgScore = if (monthLogs.isNotEmpty()) monthLogs.sumOf { it.dailyScorePercent() } / monthLogs.size else 0
+    val chronoLogs = remember(monthLogs) { monthLogs.reversed() }
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(top = 12.dp, bottom = 28.dp)
+    ) {
+        item {
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = IslamicGreenPrimary)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "ملخص التزامك الشهري (آخر 30 يوماً)",
+                        fontFamily = AmiriFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 18.sp,
+                        color = Color(0xFFFDE68A)
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        WorshipStatMini("المتوسط", "$avgScore%")
+                        WorshipStatMini("الفروض", "$totalFard/150")
+                        WorshipStatMini("جماعة", "$totalCong")
+                        WorshipStatMini("الصيام", "$totalFast يوم")
+                    }
+                }
+            }
+        }
+
+        item {
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "خريطة المحافظة اليومية (اضغط أي يوم للتعديل)",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp,
+                        color = IslamicGreenPrimary
+                    )
+                    // 6-column x 5-row clean heatmap for 30 days
+                    chronoLogs.chunked(6).forEach { rowLogs ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            rowLogs.forEach { log ->
+                                val score = log.dailyScorePercent()
+                                val hasFast = FastingHabitType.fromCode(log.fastingType) != FastingHabitType.NONE
+                                val tileColor = when {
+                                    score >= 85 -> IslamicGreenPrimary
+                                    score >= 55 -> Color(0xFF10B981)
+                                    score >= 25 -> IslamicGreenLight
+                                    else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+                                }
+                                val textColor = if (score >= 55) Color.White else MaterialTheme.colorScheme.onSurface
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(tileColor)
+                                        .clickable { onSelectDay(log.dateKey) }
+                                        .testTag("worship_heatmap_${log.dateKey}"),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Text(
+                                            text = log.dateKey.takeLast(2),
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = textColor
+                                        )
+                                        Text(
+                                            text = if (score > 0) "$score%" else "—",
+                                            fontSize = 9.sp,
+                                            color = textColor.copy(alpha = 0.85f)
+                                        )
+                                    }
+                                    if (hasFast) {
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.TopEnd)
+                                                .padding(4.dp)
+                                                .size(6.dp)
+                                                .clip(CircleShape)
+                                                .background(IslamicGoldPrimary)
+                                        )
+                                    }
+                                }
+                            }
+                            repeat(6 - rowLogs.size) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceEvenly
+                    ) {
+                        HeatmapLegendBox("ممتاز 85%+", IslamicGreenPrimary)
+                        HeatmapLegendBox("جيد 55%+", Color(0xFF10B981))
+                        HeatmapLegendBox("بداية", IslamicGreenLight)
+                        HeatmapLegendBox("صيام", IslamicGoldPrimary)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HeatmapLegendBox(label: String, color: Color) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Box(modifier = Modifier.size(10.dp).clip(RoundedCornerShape(3.dp)).background(color))
+        Text(label, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun QadaTrackerTab(
+    userPrefs: UserPreferencesRepository,
+    onLogQadaFastingToday: () -> Unit
+) {
+    val settings by userPrefs.settings.collectAsState()
+    val remainingFast = (settings.qadaFastingTotal - settings.qadaFastingCompleted).coerceAtLeast(0)
+    val fastProgress = if (settings.qadaFastingTotal > 0) {
+        (settings.qadaFastingCompleted.toFloat() / settings.qadaFastingTotal.toFloat()).coerceIn(0f, 1f)
+    } else 0f
+    val totalMissedPrayers = settings.qadaFajr + settings.qadaDhuhr + settings.qadaAsr + settings.qadaMaghrib + settings.qadaIsha
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+        contentPadding = PaddingValues(top = 12.dp, bottom = 28.dp)
+    ) {
+        // 1. Qada Fasting Card (Ramadan & Missed Fast Days)
+        item {
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.2.dp, IslamicGoldPrimary.copy(alpha = 0.55f))
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Icon(Icons.Filled.NightsStay, contentDescription = null, tint = IslamicGoldPrimary)
+                            Column {
+                                Text("قضاء أيام الصيام الفائتة", fontWeight = FontWeight.Bold, fontSize = 15.5.sp, color = IslamicGreenPrimary)
+                                Text("متابعة أيام رمضان (للسفر أو المرض أو العذر)", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                        Surface(color = IslamicGoldLight, shape = RoundedCornerShape(10.dp)) {
+                            Text(
+                                text = "المتبقي: $remainingFast",
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 12.sp,
+                                color = IslamicGoldDark,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+
+                    // Set Total Days Row
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("إجمالي الأيام المطلوب قضاؤها:", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            FilledTonalIconButton(
+                                onClick = { userPrefs.setQadaFastingPlan((settings.qadaFastingTotal - 1).coerceAtLeast(0)) },
+                                modifier = Modifier.size(38.dp).testTag("qada_fast_total_minus")
+                            ) {
+                                Icon(Icons.Filled.Remove, contentDescription = "إنقاص")
+                            }
+                            Text(
+                                text = "${settings.qadaFastingTotal}",
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 17.sp,
+                                color = IslamicGreenPrimary,
+                                modifier = Modifier.widthIn(min = 28.dp),
+                                textAlign = TextAlign.Center
+                            )
+                            FilledTonalIconButton(
+                                onClick = { userPrefs.setQadaFastingPlan(settings.qadaFastingTotal + 1) },
+                                modifier = Modifier.size(38.dp).testTag("qada_fast_total_plus")
+                            ) {
+                                Icon(Icons.Filled.Add, contentDescription = "زيادة")
+                            }
+                        }
+                    }
+
+                    // Quick Preset Chips
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(listOf(3, 5, 7, 10, 15, 30)) { preset ->
+                            FilterChip(
+                                selected = settings.qadaFastingTotal == preset,
+                                onClick = { userPrefs.setQadaFastingPlan(preset) },
+                                label = { Text("$preset أيام", fontSize = 11.5.sp) }
+                            )
+                        }
+                    }
+
+                    if (settings.qadaFastingTotal > 0) {
+                        LinearProgressIndicator(
+                            progress = { fastProgress },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(8.dp)
+                                .clip(RoundedCornerShape(4.dp)),
+                            color = IslamicGreenPrimary,
+                            trackColor = MaterialTheme.colorScheme.surfaceVariant
+                        )
+                        Text(
+                            text = "تم قضاء ${settings.qadaFastingCompleted} من ${settings.qadaFastingTotal} يوم (${(fastProgress * 100).toInt()}%)",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = IslamicGreenPrimary
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Button(
+                                onClick = {
+                                    userPrefs.adjustQadaFastingCompleted(1)
+                                    onLogQadaFastingToday()
+                                },
+                                enabled = remainingFast > 0,
+                                colors = ButtonDefaults.buttonColors(containerColor = IslamicGreenPrimary),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("qada_fast_mark_done_btn")
+                            ) {
+                                Icon(Icons.Filled.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = if (remainingFast == 0) "أتممت القضاء بحمد الله!" else "قضيتُ يوماً اليوم ✓",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.sp
+                                )
+                            }
+                            if (settings.qadaFastingCompleted > 0) {
+                                OutlinedButton(
+                                    onClick = { userPrefs.adjustQadaFastingCompleted(-1) },
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.heightIn(min = 48.dp)
+                                ) {
+                                    Text("تراجع", fontSize = 12.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2. Qada Missed Prayers Counter
+        item {
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text("سجل قضاء الصلوات الفائتة", fontWeight = FontWeight.Bold, fontSize = 15.5.sp, color = IslamicGreenPrimary)
+                            Text("أضف الفوائت وخصمها فور قضائها بانتظام", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Surface(color = IslamicGreenLight, shape = RoundedCornerShape(10.dp)) {
+                            Text(
+                                text = "المجموع: $totalMissedPrayers",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp,
+                                color = IslamicGreenPrimary,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+
+                    val prayerRows = listOf(
+                        Triple("fajr", "صلاة الفجر", settings.qadaFajr),
+                        Triple("dhuhr", "صلاة الظهر", settings.qadaDhuhr),
+                        Triple("asr", "صلاة العصر", settings.qadaAsr),
+                        Triple("maghrib", "صلاة المغرب", settings.qadaMaghrib),
+                        Triple("isha", "صلاة العشاء", settings.qadaIsha)
+                    )
+
+                    prayerRows.forEach { (key, label, count) ->
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(label, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    FilledTonalButton(
+                                        onClick = { userPrefs.adjustQadaPrayer(key, -1) },
+                                        enabled = count > 0,
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                        modifier = Modifier.heightIn(min = 38.dp).testTag("qada_prayer_done_$key")
+                                    ) {
+                                        Text("قضيت -1", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                    Text(
+                                        text = "$count",
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 16.sp,
+                                        color = if (count > 0) IslamicGoldDark else IslamicGreenPrimary,
+                                        modifier = Modifier.widthIn(min = 32.dp),
+                                        textAlign = TextAlign.Center
+                                    )
+                                    FilledTonalIconButton(
+                                        onClick = { userPrefs.adjustQadaPrayer(key, 1) },
+                                        modifier = Modifier.size(38.dp).testTag("qada_prayer_add_$key")
+                                    ) {
+                                        Icon(Icons.Filled.Add, contentDescription = "إضافة صلاة فائتة")
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -168,19 +169,33 @@ fun QuranReadingTab(
     onOpenPage: (Int) -> Unit = { page -> onOpenSurah(QuranData.getSurahForPage(page).id) },
     onShareAsCard: (text: String, source: String) -> Unit = { _, _ -> }
 ) {
+    val context = LocalContext.current
+    val isFullQuranLoaded by QuranData.fullQuranLoaded.collectAsState()
+    LaunchedEffect(Unit) {
+        QuranData.ensureFullQuranLoaded(context.applicationContext)
+    }
+
     var indexMode by remember { mutableIntStateOf(0) } // 0 = Surahs (114), 1 = Ajzaa (30), 2 = Thematic Index
     var selectedTopicId by remember { mutableStateOf(com.example.data.QuranThematicIndexData.topics.first().id) }
 
     val filteredSurahs = remember(searchQuery) {
-        if (searchQuery.isBlank()) {
+        val q = searchQuery.trim()
+        if (q.isBlank()) {
             QuranData.surahs
         } else {
+            val normQ = QuranData.normalizeArabicForSearch(q)
             QuranData.surahs.filter {
-                it.nameArabic.contains(searchQuery.trim()) ||
-                it.nameEnglish.contains(searchQuery.trim(), ignoreCase = true) ||
-                it.id.toString() == searchQuery.trim()
+                QuranData.normalizeArabicForSearch(it.nameArabic).contains(normQ) ||
+                it.nameEnglish.contains(q, ignoreCase = true) ||
+                it.id.toString() == q
             }
         }
+    }
+
+    val matchingAyat = remember(searchQuery, isFullQuranLoaded) {
+        val q = searchQuery.trim()
+        if (q.length < 2 || q.all { it.isDigit() }) emptyList()
+        else QuranData.searchAyat(q, limit = 30)
     }
 
     LazyColumn(
@@ -192,14 +207,14 @@ fun QuranReadingTab(
         item {
             Spacer(modifier = Modifier.height(8.dp))
 
-            // Search TextField
+            // Search TextField (Surahs + full 6,236 Ayat text search)
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = onSearchChange,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("surah_search_input"),
-                placeholder = { Text("ابحث عن سورة بالاسم أو الرقم...") },
+                placeholder = { Text("ابحث عن سورة أو كلمة في أي آية...") },
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                 trailingIcon = {
                     if (searchQuery.isNotEmpty()) {
@@ -360,7 +375,94 @@ fun QuranReadingTab(
             }
         }
 
+        if (matchingAyat.isNotEmpty()) {
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "نتائج الآيات المطابقة (${matchingAyat.size})",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp,
+                        color = IslamicGreenPrimary
+                    )
+                    Text(
+                        text = "اضغط لفتح الصفحة",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            items(
+                items = matchingAyat,
+                key = { "ayah_res_${it.surah.id}_${it.ayah.number}" }
+            ) { res ->
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onOpenPage(res.pageNumber) }
+                        .testTag("quran_ayah_search_result_${res.surah.id}_${res.ayah.number}"),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = IslamicGreenLight
+                            ) {
+                                Text(
+                                    text = "سورة ${res.surah.nameArabic} • آية ${res.ayah.number}",
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = IslamicGreenPrimary,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                            Text(
+                                text = "صفحة ${res.pageNumber}",
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = IslamicGoldDark
+                            )
+                        }
+                        Text(
+                            text = res.ayah.text,
+                            fontFamily = AmiriFontFamily,
+                            fontSize = 18.sp,
+                            lineHeight = 30.sp,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+
         if (indexMode == 0) {
+            if (matchingAyat.isNotEmpty() && filteredSurahs.isNotEmpty()) {
+                item {
+                    Text(
+                        text = "السور المطابقة (${filteredSurahs.size})",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.5.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
+                }
+            }
             // Surah Items List
             items(filteredSurahs) { surah ->
                 SurahListItem(

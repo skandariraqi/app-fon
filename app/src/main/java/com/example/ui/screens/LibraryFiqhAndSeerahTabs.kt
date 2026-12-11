@@ -835,9 +835,18 @@ fun FiqhTab(
 ) {
     val context = LocalContext.current
     var selectedBook by remember { mutableStateOf<String?>(null) }
+    var showWuduPrayerGuide by remember { mutableStateOf(false) }
+    var wuduGuideInitialTab by remember { mutableIntStateOf(0) }
 
     val topics = remember(selectedBook) {
         if (selectedBook == null) FiqhData.topics else FiqhData.topics.filter { it.book == selectedBook }
+    }
+
+    if (showWuduPrayerGuide) {
+        WuduPrayerStepGuideDialog(
+            initialTab = wuduGuideInitialTab,
+            onDismiss = { showWuduPrayerGuide = false }
+        )
     }
 
     LazyColumn(
@@ -879,6 +888,78 @@ fun FiqhTab(
                             lineHeight = 18.sp,
                             color = Color(0xFFD1FAE5)
                         )
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            // Step-by-step Wudu & Prayer Visual/Audio Guide Banner
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("fiqh_wudu_prayer_guide_card"),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = IslamicGoldLight),
+                border = BorderStroke(1.dp, IslamicGoldPrimary.copy(alpha = 0.6f))
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(13.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(Icons.Filled.MenuBook, contentDescription = null, tint = IslamicGoldDark, modifier = Modifier.size(20.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "دليل تعليم الوضوء والصلاة خطوة بخطوة",
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 14.sp,
+                                color = IslamicGoldDark
+                            )
+                            Text(
+                                text = "خطوات مرقّمة بالأدعية المأثورة والتنبيهات الصوتية للناشئة والكبار",
+                                fontSize = 11.5.sp,
+                                color = Color(0xFF78350F)
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = {
+                                wuduGuideInitialTab = 0
+                                showWuduPrayerGuide = true
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = IslamicGreenPrimary),
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 44.dp)
+                                .testTag("fiqh_open_wudu_guide_btn")
+                        ) {
+                            Text("تعلّم الوضوء", fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                wuduGuideInitialTab = 1
+                                showWuduPrayerGuide = true
+                            },
+                            border = BorderStroke(1.2.dp, IslamicGreenPrimary),
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 44.dp)
+                                .testTag("fiqh_open_prayer_guide_btn")
+                        ) {
+                            Text("صفة الصلاة ﷺ", fontWeight = FontWeight.Bold, fontSize = 12.5.sp, color = IslamicGreenPrimary)
+                        }
                     }
                 }
             }

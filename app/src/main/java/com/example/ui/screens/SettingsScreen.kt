@@ -757,6 +757,76 @@ fun SettingsScreen(
                             checked = settings.khatmahReminder,
                             onCheckedChange = { userPrefs.setKhatmahReminder(it) }
                         )
+
+                        Spacer(modifier = Modifier.height(12.dp))
+                        HorizontalDivider()
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        SettingToggleRow(
+                            title = "تذكير صيام التطوع (الأيام البيض والاثنين والخميس)",
+                            subtitle = "إشعار عشية الصيام الساعة ٨ مساءً لتذكيرك بالنية والسحور",
+                            checked = settings.fastingSunnahReminder,
+                            onCheckedChange = { enabled ->
+                                userPrefs.setFastingSunnahReminder(enabled)
+                                com.example.service.PrayerReminderScheduler.scheduleDailySpiritualReminders(context)
+                            }
+                        )
+
+                        Spacer(modifier = Modifier.height(12.dp))
+                        HorizontalDivider()
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        val adjustedHijri = remember(settings.hijriDayOffset) {
+                            com.example.service.HijriSeasonsCalendar.convertGregorianToHijri(
+                                java.time.LocalDate.now(),
+                                settings.hijriDayOffset
+                            )
+                        }
+                        Text(
+                            text = "معايرة رؤية الهلال للتقويم الهجري",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "التاريخ المعتمد حالياً: ${adjustedHijri.day} ${adjustedHijri.monthNameArabic} ${adjustedHijri.year} هـ",
+                            fontSize = 12.sp,
+                            color = IslamicGreenPrimary,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            listOf(-2, -1, 0, 1, 2).forEach { off ->
+                                val selected = settings.hijriDayOffset == off
+                                val label = when {
+                                    off > 0 -> "+$off"
+                                    off == 0 -> "تلقائي"
+                                    else -> "$off"
+                                }
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = {
+                                        userPrefs.setHijriDayOffset(off)
+                                        com.example.service.PrayerReminderScheduler.scheduleDailySpiritualReminders(context)
+                                        com.example.widget.SadafPrayerWidgetProvider.updateAllWidgets(context)
+                                    },
+                                    label = {
+                                        Text(
+                                            text = label,
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1
+                                        )
+                                    },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("settings_hijri_offset_$off")
+                                )
+                            }
+                        }
                     }
                 }
             }

@@ -83,6 +83,17 @@ service cloud.firestore {
         data.quizBestStreak is int && data.quizBestStreak >= 0 && data.quizBestStreak <= 10000 &&
         data.quizGamesPlayed is int && data.quizGamesPlayed >= 0 && data.quizGamesPlayed <= 1000000 &&
         data.tasbihLifetimeCount is int && data.tasbihLifetimeCount >= 0 && data.tasbihLifetimeCount <= 100000000 &&
+        (!('personalDuas' in data) || isBoundedStringList(data.personalDuas, 100)) &&
+        (!('qadaFastingTotal' in data) || (data.qadaFastingTotal is int && data.qadaFastingTotal >= 0 && data.qadaFastingTotal <= 365)) &&
+        (!('qadaFastingCompleted' in data) || (data.qadaFastingCompleted is int && data.qadaFastingCompleted >= 0 && data.qadaFastingCompleted <= 365)) &&
+        (!('qadaFajr' in data) || (data.qadaFajr is int && data.qadaFajr >= 0 && data.qadaFajr <= 10000)) &&
+        (!('qadaDhuhr' in data) || (data.qadaDhuhr is int && data.qadaDhuhr >= 0 && data.qadaDhuhr <= 10000)) &&
+        (!('qadaAsr' in data) || (data.qadaAsr is int && data.qadaAsr >= 0 && data.qadaAsr <= 10000)) &&
+        (!('qadaMaghrib' in data) || (data.qadaMaghrib is int && data.qadaMaghrib >= 0 && data.qadaMaghrib <= 10000)) &&
+        (!('qadaIsha' in data) || (data.qadaIsha is int && data.qadaIsha >= 0 && data.qadaIsha <= 10000)) &&
+        (!('hijriDayOffset' in data) || (data.hijriDayOffset is int && data.hijriDayOffset >= -2 && data.hijriDayOffset <= 2)) &&
+        (!('maherSessionsCompleted' in data) || (data.maherSessionsCompleted is int && data.maherSessionsCompleted >= 0 && data.maherSessionsCompleted <= 100000)) &&
+        (!('maherBestAccuracy' in data) || (data.maherBestAccuracy is int && data.maherBestAccuracy >= 0 && data.maherBestAccuracy <= 100)) &&
         data.createdAt is timestamp && data.createdAt <= request.time &&
         data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
@@ -309,7 +320,11 @@ service cloud.firestore {
           'userId', 'displayName', 'khatmahDays', 'khatmahPagesRead',
           'mushafReadPages', 'mushafBookmarks', 'savedLibraryIds',
           'quizXp', 'quizHighScore', 'quizBestStreak', 'quizGamesPlayed',
-          'tasbihLifetimeCount', 'createdAt', 'updatedAt'
+          'tasbihLifetimeCount', 'personalDuas',
+          'qadaFastingTotal', 'qadaFastingCompleted',
+          'qadaFajr', 'qadaDhuhr', 'qadaAsr', 'qadaMaghrib', 'qadaIsha',
+          'hijriDayOffset', 'maherSessionsCompleted', 'maherBestAccuracy',
+          'createdAt', 'updatedAt'
         ]) &&
         isValidUserSyncProfile(incoming(), userId);
 
@@ -322,7 +337,11 @@ service cloud.firestore {
           'displayName', 'khatmahDays', 'khatmahPagesRead',
           'mushafReadPages', 'mushafBookmarks', 'savedLibraryIds',
           'quizXp', 'quizHighScore', 'quizBestStreak', 'quizGamesPlayed',
-          'tasbihLifetimeCount', 'updatedAt'
+          'tasbihLifetimeCount', 'personalDuas',
+          'qadaFastingTotal', 'qadaFastingCompleted',
+          'qadaFajr', 'qadaDhuhr', 'qadaAsr', 'qadaMaghrib', 'qadaIsha',
+          'hijriDayOffset', 'maherSessionsCompleted', 'maherBestAccuracy',
+          'updatedAt'
         ]);
 
       allow delete: if isOwner(userId) && isValidId(userId);

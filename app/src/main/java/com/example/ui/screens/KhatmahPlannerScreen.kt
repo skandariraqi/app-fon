@@ -51,6 +51,7 @@ fun KhatmahPlannerScreen(
     }
     var strategyMode by rememberSaveable { mutableStateOf("prayers") } // "prayers" or "single"
     var showResetDialog by remember { mutableStateOf(false) }
+    var showKhatmahDuaDialog by remember { mutableStateOf(false) }
 
     // Persisted completed prayers today across navigation & restarts
     val prayersChecked = settings.khatmahDailyPrayersDone
@@ -93,6 +94,16 @@ fun KhatmahPlannerScreen(
                     }
                 },
                 actions = {
+                    IconButton(
+                        onClick = { showKhatmahDuaDialog = true },
+                        modifier = Modifier.testTag("khatmah_top_dua_btn")
+                    ) {
+                        Icon(
+                            Icons.Filled.AutoAwesome,
+                            contentDescription = "دعاء ختم القرآن الكريم",
+                            tint = IslamicGoldPrimary
+                        )
+                    }
                     IconButton(
                         onClick = { showResetDialog = true },
                         modifier = Modifier.testTag("reset_khatmah_btn")
@@ -503,12 +514,39 @@ fun KhatmahPlannerScreen(
                         fontSize = 14.sp
                     )
                 }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                FilledTonalButton(
+                    onClick = { showKhatmahDuaDialog = true },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                        .testTag("khatmah_planner_dua_btn"),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = IslamicGoldLight,
+                        contentColor = Color(0xFF78350F)
+                    )
+                ) {
+                    Icon(Icons.Filled.AutoAwesome, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "قراءة دعاء ختم القرآن الكريم",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp
+                    )
+                }
             }
 
             item {
                 Spacer(modifier = Modifier.height(16.dp))
             }
         }
+    }
+
+    if (showKhatmahDuaDialog) {
+        KhatmahDuaDialog(onDismiss = { showKhatmahDuaDialog = false })
     }
 
     // Reset Confirmation Dialog

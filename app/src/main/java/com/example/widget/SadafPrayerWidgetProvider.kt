@@ -83,8 +83,18 @@ class SadafPrayerWidgetProvider : AppWidgetProvider() {
             val wirdLine = "الختمة $khatmahPct% • ورد اليوم $wirdDone/6 • تسبيح اليوم ${settings.tasbihDailyCount}"
 
             val dayOfYear = Calendar.getInstance().get(Calendar.DAY_OF_YEAR)
+            val hijriToday = try {
+                val h = com.example.service.HijriSeasonsCalendar.convertGregorianToHijri(
+                    java.time.LocalDate.now(),
+                    settings.hijriDayOffset
+                )
+                "${h.day} ${h.monthNameArabic} ${h.year} هـ"
+            } catch (_: Exception) {
+                ""
+            }
+            val cityHeader = if (hijriToday.isNotBlank()) "${city.nameArabic} • $hijriToday" else city.nameArabic
             return SadafWidgetSnapshot(
-                cityName = city.nameArabic,
+                cityName = cityHeader,
                 nextPrayerName = schedule.nextPrayerName,
                 nextPrayerTime = nextPrayer.timeFormatted,
                 countdownText = "المتبقي ${schedule.timeRemainingFormatted}",

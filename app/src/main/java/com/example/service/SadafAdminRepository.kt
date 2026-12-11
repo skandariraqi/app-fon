@@ -45,7 +45,7 @@ data class SadafAppConfig(
     val enableCardStudio: Boolean = true,
     val enableMosqueFinder: Boolean = true,
     val enableSupportPage: Boolean = true,
-    val minRecommendedVersion: String = "1.2.0",
+    val minRecommendedVersion: String = "1.3.0",
     val updatedBy: String = "",
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
@@ -311,7 +311,7 @@ object SadafRemoteConfigStore {
             enableCardStudio = prefs.getBoolean("enableCardStudio", true),
             enableMosqueFinder = prefs.getBoolean("enableMosqueFinder", true),
             enableSupportPage = prefs.getBoolean("enableSupportPage", true),
-            minRecommendedVersion = prefs.getString("minRecommendedVersion", "1.2.0").orEmpty()
+            minRecommendedVersion = prefs.getString("minRecommendedVersion", "1.3.0").orEmpty()
         )
     }
 

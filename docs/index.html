@@ -1,726 +1,1165 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl">
+<html lang="ar" dir="rtl" data-theme="light">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>تطبيق سَدْف — رفيقك الإسلامي اليومي للقرآن والذكر ومواقيت الصلاة</title>
-  
-  <!-- Open Graph / Meta tags for rich social media cards (WhatsApp, Telegram, Facebook, X) -->
-  <meta name="description" content="تطبيق سَدْف: مصحف المدينة كاملاً بالرسم العثماني والتفسير الميسر دون إنترنت، 80 قارئاً، استوديو التحفيظ، مواقيت الصلاة والأذان، الأذكار والمكتبة الشرعية — مجاني بالكامل ودون إعلانات." />
+  <title>سَدْف — رفيق المسلم الشامل للقرآن والتجويد والتقويم الهجري والأذكار</title>
+  <meta name="description" content="تطبيق سَدْف الإسلامي المجاني للأندرويد: مصحف 604 صفحة، المعلم التفاعلي للتجويد، التسميع الصوتي الذكي، التقويم الهجري وإمساكية رمضان، مواقيت الصلاة والقبلة، حصن المسلم، ومكتبة إسلامية شاملة بدون إعلانات." />
+  <meta property="og:title" content="سَدْف — رفيق المسلم الشامل للأندرويد" />
+  <meta property="og:description" content="مصحف كامل، معلم تجويد تفاعلي، تسميع صوتي ذكي، تقويم هجري وإمساكية رمضان، مواقيت الصلاة والقبلة، وحصن المسلم مجاناً وبدون إعلانات." />
+  <meta property="og:image" content="./assets/hero-bg.jpg" />
   <meta property="og:type" content="website" />
-  <meta property="og:title" content="تطبيق سَدْف — نورٌ في سَدْف الليل" />
-  <meta property="og:description" content="مصحف المدينة والتفسير الميسر، 80 قارئاً، استوديو التحفيظ، مواقيت الصلاة والأذان، الأذكار والمكتبة الشرعية — مجاني بالكامل ودون إعلانات." />
-  <meta property="og:image" content="https://skandariraqi.github.io/app-fon/assets/app-icon.jpg" />
-  <meta property="og:url" content="https://skandariraqi.github.io/app-fon/" />
-  <meta name="twitter:card" content="summary_large_image" />
-  <meta name="theme-color" content="#063A25" />
-  <link rel="icon" type="image/png" href="assets/logo.png" />
-
-  <!-- Google Fonts: Amiri & Tajawal -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&family=Tajawal:wght@400;500;700;800;900&display=swap" rel="stylesheet">
+  <link rel="icon" type="image/jpeg" href="./assets/app-icon.jpg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
 
   <style>
     :root {
-      --primary: #0B5D3B;
-      --primary-dark: #063A25;
-      --primary-deep: #032014;
-      --gold: #D97706;
-      --gold-light: #FDE68A;
-      --gold-soft: #FEF3C7;
-      --bg-page: #F7FAF6;
+      --bg: #FAF7F0;
+      --bg-alt: #F1ECE0;
       --surface: #FFFFFF;
-      --text-main: #111827;
-      --text-muted: #4B5563;
-      --border: #E5E7EB;
-      --shadow: 0 10px 30px -5px rgba(6, 58, 37, 0.1);
-      --shadow-lg: 0 20px 40px -10px rgba(6, 58, 37, 0.18);
+      --surface-soft: #F5F8F6;
+      --text: #14221C;
+      --text-muted: #52635B;
+      --border: rgba(13, 92, 62, 0.14);
+      --green: #0D5C3E;
+      --green-dark: #073825;
+      --green-soft: #E6F4EE;
+      --gold: #C9A227;
+      --gold-light: #FDF6DF;
+      --gold-text: #8A6508;
+      --shadow: 0 14px 36px rgba(9, 44, 30, 0.08);
+      --shadow-sm: 0 6px 18px rgba(9, 44, 30, 0.05);
+      --nav-bg: rgba(250, 247, 240, 0.88);
+    }
+
+    [data-theme="dark"] {
+      --bg: #081310;
+      --bg-alt: #0E1D18;
+      --surface: #11241E;
+      --surface-soft: #152C25;
+      --text: #F2EFE7;
+      --text-muted: #A3B8AF;
+      --border: rgba(201, 162, 39, 0.18);
+      --green: #1B875B;
+      --green-dark: #072B1E;
+      --green-soft: rgba(27, 135, 91, 0.18);
+      --gold: #E4BD4F;
+      --gold-light: rgba(228, 189, 79, 0.14);
+      --gold-text: #F6D87B;
+      --shadow: 0 18px 42px rgba(0, 0, 0, 0.42);
+      --shadow-sm: 0 8px 22px rgba(0, 0, 0, 0.3);
+      --nav-bg: rgba(8, 19, 16, 0.88);
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html { scroll-behavior: smooth; }
     body {
-      font-family: 'Tajawal', system-ui, -apple-system, sans-serif;
-      background-color: var(--bg-page);
-      color: var(--text-main);
+      font-family: 'Cairo', system-ui, -apple-system, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
       line-height: 1.75;
       overflow-x: hidden;
+      transition: background-color 0.25s ease, color 0.25s ease;
     }
 
-    /* Top Navigation */
-    .navbar {
+    a { color: inherit; text-decoration: none; }
+    .amiri { font-family: 'Amiri', serif; }
+    .container { width: 100%; max-width: 1180px; margin: 0 auto; padding: 0 20px; }
+
+    /* ==================== Sticky Glass Header ==================== */
+    header {
       position: sticky;
       top: 0;
       z-index: 100;
-      background: rgba(6, 58, 37, 0.94);
-      backdrop-filter: blur(12px);
-      border-bottom: 1px solid rgba(253, 230, 138, 0.15);
-      padding: 14px 24px;
+      background: var(--nav-bg);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--border);
+    }
+    .nav-bar {
       display: flex;
+      align-items: center;
       justify-content: space-between;
-      align-items: center;
-      transition: all 0.3s ease;
+      gap: 12px;
+      height: 70px;
     }
-    .nav-brand {
+    .brand {
       display: flex;
       align-items: center;
-      gap: 12px;
-      text-decoration: none;
-      color: #fff;
+      gap: 10px;
+      flex-shrink: 0;
     }
-    .nav-brand img {
-      width: 42px;
-      height: 42px;
-      border-radius: 50%;
-      border: 1.5px solid var(--gold-light);
-      background: var(--primary-deep);
+    .brand img {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
       object-fit: cover;
+      border: 1.5px solid var(--gold);
+      box-shadow: var(--shadow-sm);
     }
-    .nav-brand-title {
+    .brand-title {
       font-family: 'Amiri', serif;
-      font-size: 1.8rem;
+      font-size: 1.6rem;
       font-weight: 700;
-      color: var(--gold-light);
-      letter-spacing: 0.5px;
+      color: var(--green);
+      line-height: 1.05;
     }
+    [data-theme="dark"] .brand-title { color: var(--gold); }
+    .brand-sub {
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+
     .nav-links {
       display: flex;
       align-items: center;
-      gap: 16px;
+      gap: 20px;
+      font-size: 0.92rem;
+      font-weight: 700;
     }
     .nav-links a {
-      color: #fff;
-      text-decoration: none;
-      font-size: 0.95rem;
-      font-weight: 500;
-      padding: 6px 12px;
-      border-radius: 8px;
-      transition: all 0.2s;
+      color: var(--text-muted);
+      transition: color 0.2s;
     }
-    .nav-links a:hover {
-      background: rgba(255, 255, 255, 0.12);
-      color: var(--gold-light);
+    .nav-links a:hover { color: var(--green); }
+    [data-theme="dark"] .nav-links a:hover { color: var(--gold); }
+
+    .nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
     }
-    .nav-btn {
-      background: linear-gradient(135deg, var(--gold), #B45309);
-      color: #fff !important;
-      font-weight: 700 !important;
-      box-shadow: 0 4px 12px rgba(217, 119, 6, 0.35);
+    .icon-btn {
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      font-size: 1.1rem;
+      transition: transform 0.15s, border-color 0.2s;
     }
-    .nav-btn:hover {
-      transform: translateY(-1px);
-      box-shadow: 0 6px 16px rgba(217, 119, 6, 0.45);
+    .icon-btn:hover { border-color: var(--gold); transform: translateY(-1px); }
+
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      background: linear-gradient(135deg, #0D5C3E, #09422C);
+      color: #FFFFFF;
+      font-weight: 800;
+      font-size: 0.9rem;
+      padding: 10px 18px;
+      border-radius: 13px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow: 0 8px 20px rgba(13, 92, 62, 0.25);
+      cursor: pointer;
+      transition: transform 0.18s ease, box-shadow 0.18s ease;
+    }
+    .btn-primary:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 12px 26px rgba(13, 92, 62, 0.34);
     }
 
-    /* Hero Section */
+    .btn-gold {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      background: linear-gradient(135deg, #E2B83B, #B88B14);
+      color: #1A1205;
+      font-weight: 900;
+      font-size: 0.98rem;
+      padding: 13px 24px;
+      border-radius: 14px;
+      border: none;
+      box-shadow: 0 10px 26px rgba(201, 162, 39, 0.34);
+      cursor: pointer;
+      transition: transform 0.18s ease;
+    }
+    .btn-gold:hover { transform: translateY(-2px); }
+
+    .btn-outline {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      background: rgba(255, 255, 255, 0.1);
+      color: #FFFFFF;
+      font-weight: 700;
+      font-size: 0.94rem;
+      padding: 13px 22px;
+      border-radius: 14px;
+      border: 1.5px solid rgba(255, 255, 255, 0.32);
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    .btn-outline:hover { background: rgba(255, 255, 255, 0.2); }
+
+    .mobile-menu-btn { display: none; }
+    .mobile-drawer {
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+      padding: 14px 20px 20px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+    }
+    .mobile-drawer.open { display: flex; }
+    .mobile-drawer a {
+      padding: 10px 12px;
+      border-radius: 10px;
+      font-weight: 700;
+      color: var(--text);
+      background: var(--surface-soft);
+    }
+
+    /* ==================== Hero Section ==================== */
     .hero {
       position: relative;
-      background: linear-gradient(145deg, var(--primary-deep) 0%, var(--primary-dark) 55%, var(--primary) 100%);
-      color: #fff;
-      padding: 72px 20px 84px;
-      text-align: center;
+      padding: 58px 0 64px;
+      background:
+        linear-gradient(155deg, rgba(6, 42, 29, 0.94) 0%, rgba(11, 74, 50, 0.88) 55%, rgba(8, 35, 26, 0.95) 100%),
+        url('./assets/hero-bg.jpg') center/cover no-repeat;
+      color: #FFFFFF;
       overflow: hidden;
     }
-    .hero::before {
+    .hero::after {
       content: "";
       position: absolute;
       inset: 0;
-      background-image: url('assets/hero-bg.jpg');
-      background-size: cover;
-      background-position: center;
-      opacity: 0.18;
-      mix-blend-mode: overlay;
+      background: radial-gradient(circle at 20% 20%, rgba(228, 189, 79, 0.16), transparent 45%);
+      pointer-events: none;
     }
-    .hero-container {
+    .hero-grid {
       position: relative;
-      max-width: 900px;
-      margin: 0 auto;
+      z-index: 2;
+      display: grid;
+      grid-template-columns: 1.25fr 0.85fr;
+      gap: 36px;
+      align-items: center;
     }
-    .hero-badge {
+    .version-pill {
       display: inline-flex;
       align-items: center;
       gap: 8px;
-      background: rgba(253, 230, 138, 0.15);
-      border: 1px solid rgba(253, 230, 138, 0.35);
-      padding: 6px 16px;
-      border-radius: 999px;
-      font-size: 0.9rem;
-      font-weight: 700;
-      color: var(--gold-light);
-      margin-bottom: 24px;
-    }
-    .hero-logo {
-      width: 108px;
-      height: 108px;
-      border-radius: 28px;
-      box-shadow: 0 16px 36px rgba(0, 0, 0, 0.35);
-      border: 2.5px solid var(--gold-light);
-      margin-bottom: 18px;
-      object-fit: cover;
-      animation: float 4s ease-in-out infinite;
-    }
-    @keyframes float {
-      0%, 100% { transform: translateY(0); }
-      50% { transform: translateY(-8px); }
-    }
-    .hero-title {
-      font-family: 'Amiri', serif;
-      font-size: 3.8rem;
-      font-weight: 700;
-      color: var(--gold-light);
-      line-height: 1.1;
-      margin-bottom: 12px;
-      text-shadow: 0 2px 10px rgba(0, 0, 0, 0.4);
-    }
-    .hero-sub {
-      font-size: 1.35rem;
-      font-weight: 600;
-      opacity: 0.95;
-      margin-bottom: 18px;
-      color: #E6F4EA;
-    }
-    .hero-desc {
-      font-size: 1.1rem;
-      line-height: 1.85;
-      max-width: 760px;
-      margin: 0 auto 36px;
-      color: rgba(255, 255, 255, 0.88);
-    }
-    .hero-actions {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 14px;
-      justify-content: center;
-      margin-bottom: 40px;
-    }
-    .btn-action {
-      display: inline-flex;
-      align-items: center;
-      gap: 10px;
-      padding: 14px 28px;
-      border-radius: 14px;
-      font-size: 1.05rem;
-      font-weight: 700;
-      text-decoration: none;
-      transition: all 0.25s ease;
-      cursor: pointer;
-    }
-    .btn-action-primary {
-      background: linear-gradient(135deg, #10B981, #059669);
-      color: #fff;
-      box-shadow: 0 8px 24px rgba(16, 185, 129, 0.4);
-      border: 1px solid rgba(255, 255, 255, 0.25);
-    }
-    .btn-action-primary:hover {
-      transform: translateY(-2px);
-      box-shadow: 0 12px 30px rgba(16, 185, 129, 0.55);
-      background: linear-gradient(135deg, #34D399, #059669);
-    }
-    .btn-action-gold {
-      background: linear-gradient(135deg, var(--gold), #B45309);
-      color: #fff;
-      box-shadow: 0 8px 24px rgba(217, 119, 6, 0.35);
-      border: 1px solid rgba(253, 230, 138, 0.3);
-    }
-    .btn-action-gold:hover {
-      transform: translateY(-2px);
-      box-shadow: 0 12px 30px rgba(217, 119, 6, 0.5);
-    }
-    .btn-action-outline {
-      background: rgba(255, 255, 255, 0.1);
-      color: #fff;
-      border: 1.5px solid rgba(255, 255, 255, 0.3);
-      backdrop-filter: blur(8px);
-    }
-    .btn-action-outline:hover {
-      background: rgba(255, 255, 255, 0.2);
-      border-color: #fff;
-    }
-
-    /* Trust Pill Bar */
-    .trust-bar {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: center;
-      gap: 14px;
-      padding-top: 14px;
-      border-top: 1px solid rgba(255, 255, 255, 0.12);
-    }
-    .trust-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      font-size: 0.9rem;
-      font-weight: 600;
-      color: var(--gold-light);
-      background: rgba(0, 0, 0, 0.22);
+      background: rgba(228, 189, 79, 0.18);
+      border: 1px solid rgba(228, 189, 79, 0.5);
+      color: #FBE192;
+      font-size: 0.83rem;
+      font-weight: 800;
       padding: 6px 14px;
       border-radius: 999px;
+      margin-bottom: 16px;
     }
-
-    /* Container */
-    .container {
-      max-width: 1100px;
-      margin: 0 auto;
-      padding: 0 20px;
-    }
-
-    /* Section Styles */
-    section { padding: 72px 0; }
-    .section-header {
-      text-align: center;
-      margin-bottom: 48px;
-    }
-    .section-tag {
-      display: inline-block;
-      font-size: 0.85rem;
-      font-weight: 800;
-      color: var(--primary);
-      background: var(--gold-soft);
-      padding: 4px 14px;
-      border-radius: 999px;
-      margin-bottom: 10px;
-      letter-spacing: 0.5px;
-    }
-    .section-title {
+    .hero h1 {
       font-family: 'Amiri', serif;
-      font-size: 2.4rem;
-      font-weight: 700;
-      color: var(--primary-dark);
-      margin-bottom: 12px;
-    }
-    .section-desc {
-      font-size: 1.05rem;
-      color: var(--text-muted);
-      max-width: 650px;
-      margin: 0 auto;
-    }
-
-    /* Features Grid */
-    .grid-features {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-      gap: 24px;
-    }
-    .feature-card {
-      background: var(--surface);
-      border-radius: 20px;
-      padding: 28px 24px;
-      border: 1px solid var(--border);
-      box-shadow: var(--shadow);
-      transition: all 0.3s ease;
-      display: flex;
-      flex-direction: column;
-    }
-    .feature-card:hover {
-      transform: translateY(-4px);
-      box-shadow: var(--shadow-lg);
-      border-color: rgba(11, 93, 59, 0.3);
-    }
-    .feature-icon-box {
-      width: 54px;
-      height: 54px;
-      border-radius: 16px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 1.6rem;
-      margin-bottom: 18px;
-    }
-    .icon-green { background: #ECFDF5; color: #059669; }
-    .icon-gold { background: #FFFBEB; color: #D97706; }
-    .icon-blue { background: #EFF6FF; color: #2563EB; }
-    .icon-purple { background: #FAF5FF; color: #9333EA; }
-    .icon-rose { background: #FFF1F2; color: #E11D48; }
-    .icon-teal { background: #F0FDFA; color: #0D9488; }
-    
-    .feature-title {
-      font-size: 1.25rem;
-      font-weight: 800;
-      color: var(--primary-dark);
-      margin-bottom: 10px;
-    }
-    .feature-text {
-      color: var(--text-muted);
-      font-size: 0.98rem;
-      line-height: 1.7;
-      flex-grow: 1;
-    }
-
-    /* Quran & Audio Showcase Box */
-    .showcase-banner {
-      background: linear-gradient(135deg, var(--primary-deep), var(--primary-dark));
-      color: #fff;
-      border-radius: 24px;
-      padding: 44px 36px;
-      box-shadow: var(--shadow-lg);
-      border: 1px solid rgba(253, 230, 138, 0.25);
-      position: relative;
-      overflow: hidden;
-      margin-bottom: 24px;
-    }
-    .showcase-banner h3 {
-      font-family: 'Amiri', serif;
-      font-size: 2.1rem;
-      color: var(--gold-light);
+      font-size: clamp(2.1rem, 4.4vw, 3.35rem);
+      line-height: 1.3;
       margin-bottom: 14px;
+      color: #FFFFFF;
     }
-    .showcase-banner p {
-      font-size: 1.05rem;
-      line-height: 1.8;
-      max-width: 720px;
-      color: rgba(255, 255, 255, 0.92);
+    .hero h1 span { color: #F5D576; }
+    .hero-desc {
+      font-size: 1.03rem;
+      color: rgba(240, 250, 245, 0.9);
+      max-width: 600px;
       margin-bottom: 24px;
     }
-    .stats-row {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 24px;
-      padding-top: 20px;
-      border-top: 1px solid rgba(255, 255, 255, 0.15);
-    }
-    .stat-item {
-      display: flex;
-      flex-direction: column;
-    }
-    .stat-number {
-      font-family: 'Amiri', serif;
-      font-size: 2rem;
-      font-weight: 700;
-      color: var(--gold-light);
-      line-height: 1;
-    }
-    .stat-label {
-      font-size: 0.88rem;
-      color: rgba(255, 255, 255, 0.8);
-      margin-top: 4px;
-    }
-
-    /* Social Channels Card */
-    .channels-card {
-      background: #FFFFFF;
-      border-radius: 24px;
-      padding: 36px;
-      border: 1.5px solid rgba(217, 119, 6, 0.3);
-      box-shadow: var(--shadow-lg);
-      text-align: center;
-    }
-    .channel-buttons {
+    .hero-cta-row {
       display: flex;
       flex-wrap: wrap;
       gap: 12px;
-      justify-content: center;
-      margin-top: 24px;
+      margin-bottom: 24px;
     }
-    .channel-pill {
+    .hero-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      font-size: 0.85rem;
+      color: #C9ECDD;
+      font-weight: 600;
+    }
+    .hero-badges span {
       display: inline-flex;
       align-items: center;
-      gap: 8px;
-      padding: 12px 22px;
-      border-radius: 14px;
-      color: #fff;
-      text-decoration: none;
-      font-weight: 700;
-      font-size: 0.98rem;
-      transition: all 0.25s ease;
+      gap: 6px;
     }
-    .channel-pill:hover {
-      transform: translateY(-2px);
-      box-shadow: 0 8px 18px rgba(0, 0, 0, 0.15);
-    }
-    .pill-tg { background: linear-gradient(135deg, #0088CC, #006699); }
-    .pill-wa { background: linear-gradient(135deg, #25D366, #128C7E); }
-    .pill-fb { background: linear-gradient(135deg, #1877F2, #0D5AC0); }
-    .pill-ig { background: linear-gradient(135deg, #F58529, #DD2A7B, #8134AF); }
-    .pill-yt { background: linear-gradient(135deg, #FF0000, #C00000); }
 
-    /* Download Callout */
-    .download-section {
-      background: linear-gradient(135deg, #F0FDF4, #ECFDF5);
-      border-top: 1px solid #D1FAE5;
-      border-bottom: 1px solid #D1FAE5;
+    /* Hero App Showcase Card */
+    .hero-card {
+      background: rgba(255, 255, 255, 0.09);
+      border: 1px solid rgba(245, 213, 118, 0.34);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border-radius: 26px;
+      padding: 24px;
       text-align: center;
-      padding: 64px 20px;
+      box-shadow: 0 24px 50px rgba(0, 0, 0, 0.32);
     }
-    .download-box {
-      max-width: 740px;
-      margin: 0 auto;
-      background: #fff;
-      border-radius: 24px;
-      padding: 40px 28px;
-      box-shadow: var(--shadow-lg);
-      border: 1px solid rgba(16, 185, 129, 0.25);
+    .hero-card-icon {
+      width: 88px;
+      height: 88px;
+      border-radius: 22px;
+      border: 2.5px solid #F5D576;
+      object-fit: cover;
+      margin-bottom: 12px;
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.3);
     }
-    .download-box h3 {
+    .hero-stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-top: 16px;
+    }
+    .stat-box {
+      background: rgba(0, 0, 0, 0.24);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 14px;
+      padding: 10px 6px;
+    }
+    .stat-num {
+      font-size: 1.25rem;
+      font-weight: 900;
+      color: #F5D576;
+      line-height: 1.2;
+    }
+    .stat-lbl {
+      font-size: 0.74rem;
+      color: #D1F2E4;
+    }
+    .release-note-box {
+      margin-top: 16px;
+      background: rgba(0, 0, 0, 0.28);
+      border-right: 3px solid #F5D576;
+      border-radius: 12px;
+      padding: 11px 13px;
+      text-align: right;
+      font-size: 0.81rem;
+      color: #E7F7F0;
+      line-height: 1.65;
+    }
+
+    /* ==================== Live Islamic Tools Strip ==================== */
+    .tools-section {
+      margin-top: -28px;
+      position: relative;
+      z-index: 10;
+      padding-bottom: 36px;
+    }
+    .tools-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+    }
+    .tool-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 20px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .tool-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--green-soft);
+      color: var(--green);
+      font-size: 0.78rem;
+      font-weight: 800;
+      padding: 4px 11px;
+      border-radius: 999px;
+      width: fit-content;
+    }
+    [data-theme="dark"] .tool-tag { color: var(--gold); }
+    .hijri-today-big {
       font-family: 'Amiri', serif;
-      font-size: 2.2rem;
-      color: var(--primary-dark);
+      font-size: 1.55rem;
+      font-weight: 700;
+      color: var(--green);
+      line-height: 1.35;
+    }
+    [data-theme="dark"] .hijri-today-big { color: var(--gold); }
+    .ayah-quote {
+      font-family: 'Amiri', serif;
+      font-size: 1.25rem;
+      font-weight: 700;
+      line-height: 1.85;
+      color: var(--text);
+    }
+    .mini-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .chip-btn {
+      border: 1px solid var(--border);
+      background: var(--surface-soft);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 0.78rem;
+      font-weight: 700;
+      padding: 6px 12px;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .chip-btn:hover { border-color: var(--gold); background: var(--gold-light); }
+
+    .converter-input {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 11px;
+      border: 1px solid var(--border);
+      background: var(--surface-soft);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 0.9rem;
+      font-weight: 700;
+    }
+    .converter-result {
+      background: var(--gold-light);
+      color: var(--gold-text);
+      border: 1px solid rgba(201, 162, 39, 0.35);
+      border-radius: 12px;
+      padding: 10px 12px;
+      font-family: 'Amiri', serif;
+      font-size: 1.12rem;
+      font-weight: 700;
+      text-align: center;
+    }
+
+    /* ==================== Sections & Feature Grid ==================== */
+    section.block { padding: 54px 0; }
+    section.block-alt { background: var(--bg-alt); }
+    .section-head {
+      text-align: center;
+      max-width: 720px;
+      margin: 0 auto 36px;
+    }
+    .section-eyebrow {
+      display: inline-block;
+      color: var(--gold-text);
+      background: var(--gold-light);
+      font-size: 0.82rem;
+      font-weight: 800;
+      padding: 5px 14px;
+      border-radius: 999px;
+      margin-bottom: 10px;
+    }
+    .section-head h2 {
+      font-family: 'Amiri', serif;
+      font-size: clamp(1.8rem, 3.2vw, 2.45rem);
+      color: var(--text);
+      margin-bottom: 8px;
+    }
+    .section-head p {
+      color: var(--text-muted);
+      font-size: 0.98rem;
+    }
+
+    .features-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 18px;
+    }
+    .feature-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 22px;
+      box-shadow: var(--shadow-sm);
+      transition: transform 0.2s ease, border-color 0.2s ease;
+    }
+    .feature-card:hover {
+      transform: translateY(-4px);
+      border-color: var(--gold);
+    }
+    .feature-icon {
+      width: 48px;
+      height: 48px;
+      border-radius: 14px;
+      background: var(--green-soft);
+      color: var(--green);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.45rem;
+      margin-bottom: 14px;
+    }
+    [data-theme="dark"] .feature-icon { color: var(--gold); }
+    .feature-card h3 {
+      font-size: 1.08rem;
+      font-weight: 800;
+      margin-bottom: 8px;
+      color: var(--text);
+    }
+    .feature-card p {
+      font-size: 0.89rem;
+      color: var(--text-muted);
+      line-height: 1.7;
+    }
+    .badge-new {
+      display: inline-block;
+      margin-right: 6px;
+      font-size: 0.68rem;
+      font-weight: 900;
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: var(--gold-light);
+      color: var(--gold-text);
+      vertical-align: middle;
+    }
+
+    /* ==================== Install Guide ==================== */
+    .steps-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 18px;
+    }
+    .step-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 24px 20px;
+      position: relative;
+      box-shadow: var(--shadow-sm);
+    }
+    .step-num {
+      width: 38px;
+      height: 38px;
+      border-radius: 12px;
+      background: var(--green);
+      color: #FFFFFF;
+      font-weight: 900;
+      font-size: 1.05rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
       margin-bottom: 12px;
     }
-    .download-box p {
+    .step-card h3 {
       font-size: 1.05rem;
+      font-weight: 800;
+      margin-bottom: 6px;
+    }
+    .step-card p {
+      font-size: 0.88rem;
       color: var(--text-muted);
-      margin-bottom: 26px;
     }
 
-    /* Footer */
-    footer {
-      background: var(--primary-deep);
-      color: #9CA3AF;
-      padding: 48px 20px 32px;
-      font-size: 0.92rem;
+    /* ==================== FAQ Accordion ==================== */
+    .faq-list {
+      max-width: 820px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    details.faq-item {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 16px 20px;
+      box-shadow: var(--shadow-sm);
+    }
+    details.faq-item summary {
+      font-weight: 800;
+      font-size: 0.98rem;
+      cursor: pointer;
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    details.faq-item summary::-webkit-details-marker { display: none; }
+    details.faq-item summary::after {
+      content: "+";
+      font-size: 1.3rem;
+      font-weight: 900;
+      color: var(--green);
+      flex-shrink: 0;
+    }
+    [data-theme="dark"] details.faq-item summary::after { color: var(--gold); }
+    details.faq-item[open] summary::after { content: "−"; }
+    details.faq-item p {
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+      color: var(--text-muted);
+      font-size: 0.9rem;
+    }
+
+    /* ==================== Download CTA Banner ==================== */
+    .cta-banner {
+      background: linear-gradient(135deg, #073825, #0D5C3E 60%, #146B49);
+      color: #FFFFFF;
+      border-radius: 26px;
+      padding: 40px 28px;
       text-align: center;
-      border-top: 1px solid rgba(253, 230, 138, 0.15);
+      box-shadow: var(--shadow);
+      border: 1px solid rgba(245, 213, 118, 0.3);
+    }
+    .cta-banner h2 {
+      font-family: 'Amiri', serif;
+      font-size: clamp(1.7rem, 3vw, 2.35rem);
+      margin-bottom: 10px;
+    }
+    .cta-banner p {
+      color: #D5F3E6;
+      max-width: 620px;
+      margin: 0 auto 22px;
+      font-size: 0.98rem;
+    }
+
+    /* ==================== Footer ==================== */
+    footer {
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      padding: 36px 0 28px;
+      margin-top: 30px;
+    }
+    .footer-grid {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+      padding-bottom: 20px;
+      border-bottom: 1px solid var(--border);
     }
     .footer-links {
       display: flex;
       flex-wrap: wrap;
-      justify-content: center;
       gap: 18px;
-      margin-bottom: 20px;
+      font-size: 0.88rem;
+      font-weight: 700;
+      color: var(--text-muted);
     }
-    .footer-links a {
-      color: var(--gold-light);
-      text-decoration: none;
-      font-weight: 600;
-      transition: color 0.2s;
-    }
-    .footer-links a:hover {
-      color: #fff;
-      text-decoration: underline;
-    }
+    .footer-links a:hover { color: var(--green); }
+    [data-theme="dark"] .footer-links a:hover { color: var(--gold); }
     .footer-copy {
-      font-size: 0.85rem;
-      color: #6B7280;
+      text-align: center;
+      padding-top: 18px;
+      font-size: 0.82rem;
+      color: var(--text-muted);
     }
 
-    @media (max-width: 768px) {
-      .hero-title { font-size: 2.9rem; }
-      .hero-sub { font-size: 1.15rem; }
-      .navbar { padding: 12px 16px; }
+    /* Toast */
+    .toast {
+      position: fixed;
+      bottom: 22px;
+      left: 50%;
+      transform: translateX(-50%) translateY(90px);
+      background: #0D5C3E;
+      color: #FFFFFF;
+      padding: 10px 20px;
+      border-radius: 999px;
+      font-size: 0.86rem;
+      font-weight: 700;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.25);
+      transition: transform 0.25s ease;
+      z-index: 300;
+    }
+    .toast.show { transform: translateX(-50%) translateY(0); }
+
+    /* ==================== Responsive ==================== */
+    @media (max-width: 960px) {
+      .hero-grid { grid-template-columns: 1fr; }
+      .tools-grid { grid-template-columns: 1fr; }
+      .features-grid { grid-template-columns: repeat(2, 1fr); }
+      .steps-grid { grid-template-columns: 1fr; }
       .nav-links { display: none; }
-      .section-title { font-size: 1.9rem; }
-      .showcase-banner { padding: 28px 20px; }
-      .btn-action { width: 100%; justify-content: center; }
+      .mobile-menu-btn { display: inline-flex; }
+    }
+    @media (max-width: 600px) {
+      .features-grid { grid-template-columns: 1fr; }
+      .nav-bar { height: 64px; }
+      .btn-primary.nav-dl { padding: 8px 12px; font-size: 0.8rem; }
+      .hero { padding: 38px 0 54px; }
+      .hero-cta-row { flex-direction: column; }
+      .btn-gold, .btn-outline { width: 100%; }
     }
   </style>
 </head>
 <body>
 
-  <!-- Navigation Bar -->
-  <nav class="navbar">
-    <a href="#" class="nav-brand">
-      <img src="assets/logo.png" alt="شعار سَدْف" />
-      <span class="nav-brand-title">سَـدْف</span>
-    </a>
-    <div class="nav-links">
-      <a href="#features">المزايا</a>
-      <a href="#quran">القرآن والتلاوات</a>
-      <a href="#channels">قنواتنا</a>
-      <a href="privacy-policy.html">الخصوصية</a>
-      <a href="delete-account.html">حذف الحساب</a>
-      <a href="https://github.com/skandariraqi/app-fon/releases/download/latest-debug/app-debug.apk" class="nav-btn">تحميل APK</a>
+  <!-- Sticky Navigation -->
+  <header>
+    <div class="container nav-bar">
+      <a href="#top" class="brand">
+        <img src="./assets/app-icon.jpg" alt="شعار تطبيق سَدْف" />
+        <div>
+          <div class="brand-title">سَدْف</div>
+          <div class="brand-sub">رفيق المسلم الشامل</div>
+        </div>
+      </a>
+
+      <nav class="nav-links" aria-label="التنقل الرئيسي">
+        <a href="#tools">أدوات اليوم</a>
+        <a href="#features">المميزات</a>
+        <a href="#install">طريقة التثبيت</a>
+        <a href="#faq">الأسئلة الشائعة</a>
+        <a href="./privacy-policy.html">الخصوصية</a>
+      </nav>
+
+      <div class="nav-actions">
+        <button id="themeToggleBtn" class="icon-btn" type="button" aria-label="تبديل الوضع الليلي والنهاري" title="تبديل المظهر">🌙</button>
+        <a id="navDownloadBtn" class="btn-primary nav-dl" href="https://github.com/skandariraqi/app-fon/releases/download/latest-debug/app-debug.apk">
+          <span>⬇️</span><span>تحميل APK</span>
+        </a>
+        <button id="mobileMenuBtn" class="icon-btn mobile-menu-btn" type="button" aria-label="القائمة">☰</button>
+      </div>
     </div>
-  </nav>
 
-  <!-- Hero Section -->
-  <header class="hero">
-    <div class="hero-container">
-      <div class="hero-badge">
-        <span>✨ صدقة جارية لكل مسلم • مجاني وخالٍ من الإعلانات</span>
-      </div>
-      <div>
-        <img src="assets/app-icon.jpg" alt="أيقونة سَدْف" class="hero-logo" />
-      </div>
-      <h1 class="hero-title">سَـدْف</h1>
-      <p class="hero-sub">نورٌ في سَدْف الليل • رفيقك الإسلامي اليومي الشامل</p>
-      <p class="hero-desc">
-        يجمع تطبيق «سَدْف» بين أصالة صفحات مصحف المدينة النبوية برسم مجمع الملك فهد، والتلاوات الخاشعة لـ 80 قارئاً مع التظليل الفوري، واستوديو التحفيظ الذكي، ودقة مواقيت الصلاة والأذان، وأذكار اليوم والليلة، والمكتبة الشرعية المسندة — يعمل معك في كل مكان دون إنترنت.
-      </p>
-
-      <div class="hero-actions">
-        <a href="https://github.com/skandariraqi/app-fon/releases/download/latest-debug/app-debug.apk" class="btn-action btn-action-primary">
-          <span>📥 تحميل مباشر لأندرويد (APK)</span>
-        </a>
-        <a href="https://github.com/skandariraqi/app-fon/releases" class="btn-action btn-action-gold">
-          <span>🏷️ إصدارات GitHub Releases</span>
-        </a>
-        <a href="#features" class="btn-action btn-action-outline">
-          <span>استكشف المزايا ↓</span>
-        </a>
-      </div>
-
-      <div class="trust-bar">
-        <span class="trust-pill">✓ مصحف 604 صفحة كامل</span>
-        <span class="trust-pill">✓ التفسير الميسر دون إنترنت</span>
-        <span class="trust-pill">✓ تلاوات 80 قارئاً</span>
-        <span class="trust-pill">✓ مواقيت الصلاة والقبلة</span>
-        <span class="trust-pill">✓ صفر إعلانات وصفر تتبع</span>
-      </div>
+    <div id="mobileDrawer" class="mobile-drawer" aria-label="قائمة الهاتف">
+      <a href="#tools" onclick="closeMobileMenu()">🌙 التقويم الهجري وآية اليوم</a>
+      <a href="#features" onclick="closeMobileMenu()">✨ مميزات سَدْف الشاملة</a>
+      <a href="#install" onclick="closeMobileMenu()">📲 خطوات التثبيت على أندرويد</a>
+      <a href="#faq" onclick="closeMobileMenu()">❓ الأسئلة الشائعة</a>
+      <a href="./privacy-policy.html">🔒 سياسة الخصوصية</a>
+      <a href="mailto:skandar.iraqi@gmail.com">✉️ تواصل مع المطور</a>
     </div>
   </header>
 
-  <!-- Quran & Audio Showcase Section -->
-  <section id="quran">
-    <div class="container">
-      <div class="showcase-banner">
-        <h3>مصحف المدينة المنورة والتلاوات الخاشعة</h3>
-        <p>
-          اقرأ القرآن الكريم كاملاً بالرسم العثماني المعتمد مع إمكانية التبديل بين وضع صفحات المصحف المصوّرة ووضع الآيات مع التفسير الميسر المضمن أوفلاين. استمع لتلاوات 80 قارئاً مع التظليل التلقائي للآية المتلوة والتحميل المسبق للاستماع في السفر ودون اتصال.
+  <!-- Hero Section -->
+  <section id="top" class="hero">
+    <div class="container hero-grid">
+      <div>
+        <div class="version-pill">
+          <span>✨</span>
+          <span id="heroVersionBadge">الإصدار 1.3.0 — متاح الآن مجاناً وبدون إعلانات</span>
+        </div>
+        <h1>تطبيق <span>«سَدْف»</span> — رفيقك المتكامل للقرآن والتجويد والتقويم والعبادة</h1>
+        <p class="hero-desc">
+          مصحف المدينة المنورة الكامل (604 صفحة)، المعلم التفاعلي للتجويد بالذكاء الاصطناعي، التسميع الصوتي الذكي، التقويم الهجري وإمساكية رمضان، مواقيت الصلاة والأذان، حصن المسلم، وموسوعة إسلامية موثقة في تطبيق واحد يعمل دون إنترنت.
         </p>
 
-        <div class="stats-row">
-          <div class="stat-item">
-            <span class="stat-number">6,236</span>
-            <span class="stat-label">آية عثمانية وتفسير ميسر</span>
+        <div class="hero-cta-row">
+          <a id="heroDownloadBtn" class="btn-gold" href="https://github.com/skandariraqi/app-fon/releases/download/latest-debug/app-debug.apk">
+            <span>⬇️</span><span>تحميل تطبيق سَدْف للأندرويد (APK)</span>
+          </a>
+          <a class="btn-outline" href="https://github.com/skandariraqi/app-fon/releases" target="_blank" rel="noopener">
+            <span>📦</span><span>صفحة الإصدارات على GitHub</span>
+          </a>
+        </div>
+
+        <div class="hero-badges">
+          <span>✅ مجاني 100% وخالٍ من الإعلانات</span>
+          <span>✅ يعمل بدون إنترنت</span>
+          <span>✅ متوافق مع أندرويد 8 فأحدث</span>
+        </div>
+      </div>
+
+      <div class="hero-card">
+        <img class="hero-card-icon" src="./assets/app-icon.jpg" alt="أيقونة تطبيق سَدْف" />
+        <div class="amiri" style="font-size:1.7rem; font-weight:700; color:#F5D576;">سَدْف — Sadaf</div>
+        <div style="font-size:0.86rem; color:#D1F2E4;">قرآن • تجويد • تقويم هجري • أذكار • مكتبة</div>
+
+        <div class="hero-stats">
+          <div class="stat-box">
+            <div class="stat-num">604</div>
+            <div class="stat-lbl">صفحة مصحف</div>
           </div>
-          <div class="stat-item">
-            <span class="stat-number">604</span>
-            <span class="stat-label">صفحة كاملة مطابقة لمصحف المدينة</span>
+          <div class="stat-box">
+            <div class="stat-num">12</div>
+            <div class="stat-lbl">حكم تجويد AI</div>
           </div>
-          <div class="stat-item">
-            <span class="stat-number">80+</span>
-            <span class="stat-label">قارئاً من خيرة قراء العالم الإسلامي</span>
+          <div class="stat-box">
+            <div class="stat-num">12</div>
+            <div class="stat-lbl">قسماً علمياً</div>
           </div>
-          <div class="stat-item">
-            <span class="stat-number">4</span>
-            <span class="stat-label">ألوان هادئة لخلفيات ورق المصحف</span>
-          </div>
+        </div>
+
+        <div class="release-note-box">
+          <strong style="color:#F5D576;">🆕 جديد التحديث:</strong>
+          <span id="releaseNotesText">التقويم الهجري الكامل وإمساكية رمضان القابلة للمشاركة، تثبيت الآية الدائم في المعلم التفاعلي للتجويد، البحث الكامل في 6,236 آية، خريطة العبادات الشهرية ومتعقب القضاء، ومؤقت النوم الصوتي للأذكار.</span>
         </div>
       </div>
     </div>
   </section>
 
-  <!-- Comprehensive Features Section -->
-  <section id="features">
+  <!-- Live Islamic Tools Strip -->
+  <section id="tools" class="tools-section">
     <div class="container">
-      <div class="section-header">
-        <span class="section-tag">أركان التطبيق</span>
-        <h2 class="section-title">كل ما يحتاجه المسلم في تطبيقٍ واحد</h2>
-        <p class="section-desc">صُمم «سَدْف» بعناية فائقة ليكون رفيقك في صلاتك وتلاوتك وحفظك وذكرك، مع الحفاظ على بطارية هاتفك وسكينة عباداتك.</p>
-      </div>
-
-      <div class="grid-features">
-        <!-- Feature 1 -->
-        <div class="feature-card">
-          <div class="feature-icon-box icon-green">📖</div>
-          <h3 class="feature-title">المصحف والتفسير الميسر</h3>
-          <p class="feature-text">
-            نصوص القرآن كاملاً مع التفسير الميسر المدمج بدون اتصال، فواصل القراءة المتعددة (ختمة، حفظ، تدبر)، وتدوين الخواطر في دفتر التدبر الشخصي.
-          </p>
+      <div class="tools-grid">
+        <!-- 1. Today Hijri & Gregorian -->
+        <div class="tool-card">
+          <div>
+            <span class="tool-tag">📅 تاريخ اليوم الهجري والميلادي</span>
+            <div id="todayHijriDisplay" class="hijri-today-big" style="margin-top:10px;">جاري الحساب...</div>
+            <div id="todayGregDisplay" style="font-size:0.88rem; color:var(--text-muted); margin-top:4px;"></div>
+          </div>
+          <div style="font-size:0.82rem; color:var(--text-muted); background:var(--surface-soft); padding:10px 12px; border-radius:12px;">
+            💡 داخل تطبيق <strong>سَدْف</strong> يمكنك معايرة رؤية الهلال (±2 يوم) ومشاركة إمساكية رمضان لمدينتك بضغطة واحدة.
+          </div>
         </div>
 
-        <!-- Feature 2 -->
-        <div class="feature-card">
-          <div class="feature-icon-box icon-gold">🎙️</div>
-          <h3 class="feature-title">استوديو التحفيظ والمراجعة</h3>
-          <p class="feature-text">
-            نظام تكرار ذكي للآيات مع خاصية التسميع باختبار الكلمات المخفية، تحديد مواضع اللبس والخطأ، وجدولة مراجعة الحفظ وفق منحنى النسيان.
-          </p>
+        <!-- 2. Rotating Daily Ayah -->
+        <div class="tool-card">
+          <div>
+            <span class="tool-tag">📖 آية اليوم للتدبر</span>
+            <div id="dailyAyahText" class="ayah-quote" style="margin-top:10px;"></div>
+            <div id="dailyAyahSource" style="font-size:0.82rem; font-weight:700; color:var(--gold-text); margin-top:4px;"></div>
+          </div>
+          <div class="mini-actions">
+            <button type="button" class="chip-btn" onclick="copyDailyAyah()">📋 نسخ الآية</button>
+            <button type="button" class="chip-btn" onclick="shareDailyAyahWhatsApp()">📤 مشاركة واتساب</button>
+            <button type="button" class="chip-btn" onclick="nextDailyAyah()">🔄 آية أخرى</button>
+          </div>
         </div>
 
-        <!-- Feature 3 -->
-        <div class="feature-card">
-          <div class="feature-icon-box icon-blue">🕌</div>
-          <h3 class="feature-title">مواقيت الصلاة والأذان</h3>
-          <p class="feature-text">
-            حساب فلكي دقيق بالـ GPS لجميع مدن العالم، تنبيهات الأذان بصوت مؤذني الحرمين ومصر، تنبيه مسبق قبل الصلاة بـ 10 دقائق، وبوصلة القبلة ورادار المساجد.
-          </p>
-        </div>
-
-        <!-- Feature 4 -->
-        <div class="feature-card">
-          <div class="feature-icon-box icon-purple">📿</div>
-          <h3 class="feature-title">الأذكار والمسبحة التفاعلية</h3>
-          <p class="feature-text">
-            أذكار الصباح والمساء والنوم والصلاة بحصن المسلم، مسبحة إلكترونية تفاعلية باهتزاز حقيقي وأصوات هادئة مع سجل إحصائي أسبوعي لعدد التسبيحات.
-          </p>
-        </div>
-
-        <!-- Feature 5 -->
-        <div class="feature-card">
-          <div class="feature-icon-box icon-rose">📚</div>
-          <h3 class="feature-title">المكتبة والمسارات الشرعية</h3>
-          <p class="feature-text">
-            محتوى علمي وفقهي مسند، مسارات تعليمية منهجية تنتهي بشهادات إتمام، بنك أسئلة وتحديات إسلامية، وحاسبة المواريث والزكاة ومناسك الحج.
-          </p>
-        </div>
-
-        <!-- Feature 6 -->
-        <div class="feature-card">
-          <div class="feature-icon-box icon-teal">🎨</div>
-          <h3 class="feature-title">مصمم البطاقات والنشر السريع</h3>
-          <p class="feature-text">
-            صمم بطاقات دعوية وآيات وأحاديث بخطوط عربية فاخرة وصدّرها كصور PNG عالية الدقة مع نشر بضغطة واحدة إلى تلجرام وواتساب وفيسبوك وإنستغرام.
-          </p>
+        <!-- 3. Quick Hijri Converter -->
+        <div class="tool-card">
+          <div>
+            <span class="tool-tag">🔄 محوّل التاريخ السريع</span>
+            <label for="gregDateInput" style="display:block; font-size:0.83rem; color:var(--text-muted); margin:10px 0 6px;">اختر أي تاريخ ميلادي لمعرفة مقابله الهجري (أم القرى):</label>
+            <input id="gregDateInput" type="date" class="converter-input" />
+          </div>
+          <div id="convertedHijriOutput" class="converter-result">اختر تاريخاً للتحويل الفوري</div>
         </div>
       </div>
     </div>
   </section>
 
-  <!-- Community & Social Channels Section -->
-  <section id="channels">
+  <!-- Features Showcase -->
+  <section id="features" class="block">
     <div class="container">
-      <div class="channels-card">
-        <span class="section-tag">تواصل معنا</span>
-        <h2 class="section-title">قنوات وحسابات سَدْف الرسمية</h2>
-        <p class="section-desc">
-          تابع يوميات القرآن الكريم، التفسير الميسر، السنن النبوية المهجورة، والفوائد العلمية عبر قنواتنا الرسمية:
-        </p>
+      <div class="section-head">
+        <span class="section-eyebrow">منظومة إيمانية متكاملة في تطبيق واحد</span>
+        <h2>لماذا يختار المسلمون تطبيق «سَدْف» يومياً؟</h2>
+        <p>صُمّم سَدْف ليكون خفيفاً، أنيقاً، موثقاً، ومستقلاً عن الإعلانات، مع عناية دقيقة بتفاصيل القراءة والتجويد والحفظ والتقويم.</p>
+      </div>
 
-        <div class="channel-buttons">
-          <a href="https://t.me/" class="channel-pill pill-tg" target="_blank" rel="noopener">
-            <span>✈️ قناة تلجرام</span>
-          </a>
-          <a href="https://whatsapp.com/channel/" class="channel-pill pill-wa" target="_blank" rel="noopener">
-            <span>💬 قناة واتساب</span>
-          </a>
-          <a href="https://facebook.com/" class="channel-pill pill-fb" target="_blank" rel="noopener">
-            <span>🌐 صفحة فيسبوك</span>
-          </a>
-          <a href="https://instagram.com/" class="channel-pill pill-ig" target="_blank" rel="noopener">
-            <span>📸 حساب إنستغرام</span>
-          </a>
-        </div>
+      <div class="features-grid">
+        <article class="feature-card">
+          <div class="feature-icon">📖</div>
+          <h3>المصحف الشريف والبحث الكامل <span class="badge-new">محسّن</span></h3>
+          <p>604 صفحة بالرسم العثماني الواضح، تلوين أحكام التجويد، التفسير الميسر لكل آية، بحث فوري شامل في جميع آيات القرآن (6,236 آية) بدون تشكيل، وفواصل متعددة مع التلاوة المتزامنة.</p>
+        </article>
+
+        <article class="feature-card">
+          <div class="feature-icon">🎙️</div>
+          <h3>المعلم التفاعلي للتجويد (AI) <span class="badge-new">مُطوّر</span></h3>
+          <p>منهج من 12 حكماً تجويدياً + وضع التدريب الحر على أي آية، مع تثبيت نص الآية الملون دائماً أمام عينيك أثناء الاستماع للشيخ والتسجيل، وتصحيح فوري لمخارج الحروف والمدود والغنة.</p>
+        </article>
+
+        <article class="feature-card">
+          <div class="feature-icon">🧠</div>
+          <h3>التسميع الصوتي الذكي (أسلوب ماهر)</h3>
+          <p>سمّع حفظك بصوتك فتظهر الكلمات الصحيحة تلقائياً بالأخضر وتُبرز الأخطاء بالأحمر مع التصحيح الصوتي الفوري، زر تلميح كلمة أو كشف الآية، وإحصائيات دقة وإتقان محفوظة.</p>
+        </article>
+
+        <article class="feature-card">
+          <div class="feature-icon">🌙</div>
+          <h3>التقويم الهجري وإمساكية رمضان <span class="badge-new">جديد</span></h3>
+          <p>تقويم شهري متكامل يميّز الأيام البيض والاثنين والخميس والمواسم المباركة، إمساكية شهرية ورمضانية قابلة للمشاركة نصاً وبطاقة، محوّل هجري ↔ ميلادي، ومعايرة رؤية الهلال (±2 يوم).</p>
+        </article>
+
+        <article class="feature-card">
+          <div class="feature-icon">🕌</div>
+          <h3>مواقيت الصلاة والأذان والقبلة</h3>
+          <p>حساب فلكي دقيق يدعم جميع الهيئات والمذاهب مع GPS تلقائي، أذان بأصوات أشهر المؤذنين، بوصلة قبلة تفاعلية، خريطة أقرب المساجد، وويدجت للشاشة الرئيسية يعرض التاريخ الهجري والعد التنازلي.</p>
+        </article>
+
+        <article class="feature-card">
+          <div class="feature-icon">🤲</div>
+          <h3>حصن المسلم وأدعيتي الخاصة <span class="badge-new">جديد</span></h3>
+          <p>جميع أذكار الصباح والمساء والنوم والرقية الشرعية بعدادات ذكية، قسم «أدعيتي الخاصة» لكتابة أدعيتك، استماع صوتي متواصل للقسم بالكامل مع مؤقت نوم تلقائي (5–30 دقيقة).</p>
+        </article>
+
+        <article class="feature-card">
+          <div class="feature-icon">📊</div>
+          <h3>خريطة العبادات ومتعقب القضاء <span class="badge-new">جديد</span></h3>
+          <p>خريطة التزام حرارية لآخر 30 يوماً لصلواتك وأورادك، مع متعقب مستقل لقضاء صيام رمضان والصلوات الفائتة وحساب النسبة المئوية للإنجاز، وتنبيهات صيام التطوع.</p>
+        </article>
+
+        <article class="feature-card">
+          <div class="feature-icon">📚</div>
+          <h3>المكتبة الشاملة ودليل الوضوء والصلاة</h3>
+          <p>12 قسماً علمياً (العقيدة، الحديث، الفقه، السيرة، التجويد، التزكية، أسماء الله الحسنى، المسابقة الإسلامية) بالإضافة لدليل تعليم الوضوء والصلاة خطوة بخطوة بالصوت وحاسبة الزكاة والمواريث.</p>
+        </article>
+
+        <article class="feature-card">
+          <div class="feature-icon">☁️</div>
+          <h3>الختمة الجماعية والنسخ الاحتياطي</h3>
+          <p>أنشئ حلقة ختمة عائلية ووزّع الأجزاء برمز دعوة، صمّم بطاقات دعوية فاخرة، واحفظ ختمتك وفواصلك وأدعيتك وسجل القضاء عبر النسخ الاحتياطي المحلي (JSON) أو المزامنة السحابية الآمنة.</p>
+        </article>
       </div>
     </div>
   </section>
 
-  <!-- Download Call to Action -->
-  <section class="download-section">
+  <!-- Step-by-Step APK Install Guide -->
+  <section id="install" class="block block-alt">
     <div class="container">
-      <div class="download-box">
-        <h3>حمّل تطبيق سَدْف الآن مجاناً</h3>
-        <p>ابدأ يومك بنور القرآن والذكر وصلاة الجماعة. التطبيق متاح بصيغة APK مباشرة أو من خلال تحديثات GitHub Releases المستمرة.</p>
-        <div class="hero-actions" style="margin-bottom: 0;">
-          <a href="https://github.com/skandariraqi/app-fon/releases/download/latest-debug/app-debug.apk" class="btn-action btn-action-primary">
-            <span>📥 تنزيل ملف التثبيت المباشر (APK)</span>
-          </a>
-          <a href="https://github.com/skandariraqi/app-fon/releases" class="btn-action btn-action-gold">
-            <span>📦 كافة الإصدارات والتحديثات</span>
-          </a>
+      <div class="section-head">
+        <span class="section-eyebrow">تثبيت سهل وآمن في أقل من دقيقة</span>
+        <h2>طريقة تحميل وتثبيت «سَدْف» على هاتفك الأندرويد</h2>
+        <p>الملف يُبنى رسمياً من مستودع سَدْف المفتوح، ويخضع للفحص الكامل وخالٍ تماماً من أي برمجيات إعلانية.</p>
+      </div>
+
+      <div class="steps-grid">
+        <div class="step-card">
+          <div class="step-num">١</div>
+          <h3>حمّل ملف التطبيق (APK)</h3>
+          <p>اضغط على زر «تحميل تطبيق سَدْف للأندرويد» في الأعلى أو الأسفل لتنزيل آخر إصدار مباشرة إلى مجلد التنزيلات في هاتفك.</p>
+        </div>
+        <div class="step-card">
+          <div class="step-num">٢</div>
+          <h3>اسمح بالتثبيت من المتصفح</h3>
+          <p>افتح الملف بعد اكتمال التنزيل؛ وإذا ظهرت رسالة أمان أندرويد ففعّل خيار «السماح من هذا المصدر» لمرة واحدة فقط ثم اضغط تثبيت.</p>
+        </div>
+        <div class="step-card">
+          <div class="step-num">٣</div>
+          <h3>ابدأ رحلتك الإيمانية</h3>
+          <p>افتح «سَدْف»، حدّد مدينتك أو فعّل الموقع التلقائي لمواقيت الصلاة والإمساكية، واستمتع بالمصحف والأذكار والمعلم التفاعلي.</p>
         </div>
       </div>
     </div>
   </section>
 
-  <!-- Footer -->
+  <!-- FAQ Accordion -->
+  <section id="faq" class="block">
+    <div class="container">
+      <div class="section-head">
+        <span class="section-eyebrow">إجابات واضحة ومباشرة</span>
+        <h2>الأسئلة الشائعة حول تطبيق سَدْف</h2>
+      </div>
+
+      <div class="faq-list">
+        <details class="faq-item" open>
+          <summary>هل تطبيق سَدْف مجاني بالكامل وهل يحتوي على إعلانات؟</summary>
+          <p>نعم، سَدْف مجاني 100% وخالٍ تماماً من الإعلانات المزعجة أو الاشتراكات الإجبارية؛ صُمم ليكون وقفاً نافعاً ورفيقاً هادئاً للعبادة والخشوع.</p>
+        </details>
+
+        <details class="faq-item">
+          <summary>هل يعمل التطبيق بدون اتصال بالإنترنت؟</summary>
+          <p>نعم؛ المصحف الكامل (604 صفحة) مع البحث والتفسير الميسر، حصن المسلم، التقويم الهجري والإمساكية، مواقيت الصلاة، بوصلة القبلة، والمكتبة الإسلامية ودليل الوضوء والصلاة كلها تعمل بدون إنترنت. يُحتاج الإنترنت فقط عند تحميل تلاوات صوتية جديدة أو استخدام التحليل الصوتي بالذكاء الاصطناعي أو المزامنة السحابية.</p>
+        </details>
+
+        <details class="faq-item">
+          <summary>كيف أضبط التاريخ الهجري إذا اختلف يوماً حسب رؤية الهلال في بلدي؟</summary>
+          <p>من داخل «التقويم الهجري» أو من «الإعدادات ← التنبيهات والأوراد اليومية»، يمكنك اختيار معايرة رؤية الهلال (-2، -1، تلقائي، +1، +2)، وسيُحدَّث التاريخ فوراً في الشاشة الرئيسية ومواقيت الصلاة والإمساكية وويدجت الهاتف.</p>
+        </details>
+
+        <details class="faq-item">
+          <summary>كيف أحتفظ بختمتي وفواصلي وأدعيتي الخاصة عند تغيير الهاتف؟</summary>
+          <p>يوفر سَدْف طريقتين آمنتين: تصدير ملف نسخة احتياطية محلي (JSON) على جهازك واستعادته في أي وقت بدون حساب، أو تسجيل الدخول بحساب Google لمزامنة تقدمك وأدعيتك وسجل القضاء سحابياً عبر Firebase.</p>
+        </details>
+
+        <details class="faq-item">
+          <summary>هل بيانات صوتي آمنة عند استخدام المعلم التفاعلي للتجويد والتسميع؟</summary>
+          <p>نعم؛ لا يطلب التطبيق إذن الميكروفون إلا لحظة ضغطك على زر التسجيل، ولا يتم تخزين مقاطعك الصوتية على أي خوادم دائمة؛ بل تُستخدم فقط لتقديم التقييم التجويدي الفوري ثم تُمسح تلقائياً.</p>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <!-- Final Download CTA -->
+  <section class="block" style="padding-top:10px;">
+    <div class="container">
+      <div class="cta-banner">
+        <h2>اجعل «سَدْف» رفيقك اليومي في القرآن والذكر والطاعة</h2>
+        <p>حمّل أحدث إصدار الآن وشاركه مع أهلك وأحبتك ليكون لك ولهم صدقة جارية وأجراً ممتداً.</p>
+        <div class="hero-cta-row" style="justify-content:center; margin-bottom:0;">
+          <a id="bottomDownloadBtn" class="btn-gold" href="https://github.com/skandariraqi/app-fon/releases/download/latest-debug/app-debug.apk">
+            <span>⬇️</span><span>تحميل سَدْف APK الآن</span>
+          </a>
+          <button type="button" class="btn-outline" onclick="shareWebsite()">
+            <span>🤝</span><span>مشاركة رابط التطبيق</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Clean Official Footer (Zero Dead Links) -->
   <footer>
     <div class="container">
-      <div class="footer-links">
-        <a href="#quran">القرآن والتلاوات</a>
-        <a href="#features">المزايا</a>
-        <a href="#channels">القنوات الرسمية</a>
-        <a href="privacy-policy.html">سياسة الخصوصية وحماية البيانات</a>
-        <a href="delete-account.html">حذف الحساب والبيانات</a>
-        <a href="mailto:skandar.iraqi@gmail.com">تواصل معنا عبر البريد</a>
+      <div class="footer-grid">
+        <div class="brand">
+          <img src="./assets/app-icon.jpg" alt="سَدْف" />
+          <div>
+            <div class="brand-title">سَدْف — Sadaf</div>
+            <div class="brand-sub">تطبيق إسلامي شامل ومجاني للأندرويد</div>
+          </div>
+        </div>
+
+        <div class="footer-links">
+          <a href="https://github.com/skandariraqi/app-fon/releases" target="_blank" rel="noopener">الإصدارات (GitHub)</a>
+          <a href="mailto:skandar.iraqi@gmail.com">تواصل معنا</a>
+          <a href="./privacy-policy.html">سياسة الخصوصية</a>
+          <a href="./delete-account.html">حذف الحساب والبيانات</a>
+        </div>
       </div>
-      <p class="footer-copy">
-        تطبيق «سَدْف» — وقف إسلامي وصدقة جارية لكل مسلم. جميع الحقوق محفوظة لوجه الله تعالى © 2026.
-      </p>
+
+      <div class="footer-copy">
+        © <span id="yearNow"></span> تطبيق «سَدْف» — جميع الحقوق محفوظة. نسأل الله أن يتقبله خالصاً لوجهه الكريم.
+      </div>
     </div>
   </footer>
 
+  <div id="toastEl" class="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    // ==================== Theme Toggle ====================
+    const rootEl = document.documentElement;
+    const themeBtn = document.getElementById('themeToggleBtn');
+    const savedTheme = localStorage.getItem('sadaf_web_theme') ||
+      (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+
+    function applyTheme(theme) {
+      rootEl.setAttribute('data-theme', theme);
+      localStorage.setItem('sadaf_web_theme', theme);
+      themeBtn.textContent = theme === 'dark' ? '☀️' : '🌙';
+    }
+    applyTheme(savedTheme);
+    themeBtn.addEventListener('click', () => {
+      applyTheme(rootEl.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+    });
+
+    // ==================== Mobile Menu ====================
+    const mobileMenuBtn = document.getElementById('mobileMenuBtn');
+    const mobileDrawer = document.getElementById('mobileDrawer');
+    function closeMobileMenu() { mobileDrawer.classList.remove('open'); }
+    mobileMenuBtn.addEventListener('click', () => mobileDrawer.classList.toggle('open'));
+
+    // ==================== Toast Helper ====================
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toastEl');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+    }
+
+    // ==================== Live Hijri Date & Converter ====================
+    function formatHijriUmmAlQura(dateObj) {
+      try {
+        return new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura', {
+          weekday: 'long',
+          day: 'numeric',
+          month: 'long',
+          year: 'numeric'
+        }).format(dateObj);
+      } catch (e) {
+        return new Intl.DateTimeFormat('ar-u-ca-islamic', {
+          day: 'numeric',
+          month: 'long',
+          year: 'numeric'
+        }).format(dateObj);
+      }
+    }
+
+    function formatGregorianArabic(dateObj) {
+      return new Intl.DateTimeFormat('ar-IQ', {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric'
+      }).format(dateObj);
+    }
+
+    const nowDate = new Date();
+    document.getElementById('yearNow').textContent = nowDate.getFullYear();
+    document.getElementById('todayHijriDisplay').textContent = formatHijriUmmAlQura(nowDate);
+    document.getElementById('todayGregDisplay').textContent = 'الموافق: ' + formatGregorianArabic(nowDate);
+
+    const gregInput = document.getElementById('gregDateInput');
+    const convertedOut = document.getElementById('convertedHijriOutput');
+    const isoToday = new Date(nowDate.getTime() - nowDate.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    gregInput.value = isoToday;
+
+    function updateConvertedHijri() {
+      if (!gregInput.value) return;
+      const parts = gregInput.value.split('-').map(Number);
+      const d = new Date(parts[0], parts[1] - 1, parts[2], 12, 0, 0);
+      convertedOut.textContent = formatHijriUmmAlQura(d);
+    }
+    gregInput.addEventListener('change', updateConvertedHijri);
+    updateConvertedHijri();
+
+    // ==================== Daily Rotating Ayah ====================
+    const dailyAyat = [
+      { text: '﴿أَلَا بِذِكْرِ اللَّهِ تَطْمَئِنُّ الْقُلُوبُ﴾', source: 'سورة الرعد • آية ٢٨' },
+      { text: '﴿فَاذْكُرُونِي أَذْكُرْكُمْ وَاشْكُرُوا لِي وَلَا تَكْفُرُونِ﴾', source: 'سورة البقرة • آية ١٥٢' },
+      { text: '﴿وَمَن يَتَّقِ اللَّهَ يَجْعَل لَّهُ مَخْرَجًا ۝ وَيَرْزُقْهُ مِنْ حَيْثُ لَا يَحْتَسِبُ﴾', source: 'سورة الطلاق • آية ٢–٣' },
+      { text: '﴿رَبَّنَا آتِنَا فِي الدُّنْيَا حَسَنَةً وَفِي الْآخِرَةِ حَسَنَةً وَقِنَا عَذَابَ النَّارِ﴾', source: 'سورة البقرة • آية ٢٠١' },
+      { text: '﴿إِنَّ مَعَ الْعُسْرِ يُسْرًا﴾', source: 'سورة الشرح • آية ٦' },
+      { text: '﴿وَإِذَا سَأَلَكَ عِبَادِي عَنِّي فَإِنِّي قَرِيبٌ أُجِيبُ دَعْوَةَ الدَّاعِ إِذَا دَعَانِ﴾', source: 'سورة البقرة • آية ١٨٦' },
+      { text: '﴿وَقُل رَّبِّ زِدْنِي عِلْمًا﴾', source: 'سورة طه • آية ١١٤' },
+      { text: '﴿لَئِن شَكَرْتُمْ لَأَزِيدَنَّكُمْ﴾', source: 'سورة إبراهيم • آية ٧' }
+    ];
+    let ayahIdx = Math.floor(nowDate.getTime() / 86400000) % dailyAyat.length;
+
+    function renderAyah() {
+      const a = dailyAyat[ayahIdx];
+      document.getElementById('dailyAyahText').textContent = a.text;
+      document.getElementById('dailyAyahSource').textContent = a.source;
+    }
+    function nextDailyAyah() {
+      ayahIdx = (ayahIdx + 1) % dailyAyat.length;
+      renderAyah();
+    }
+    function copyDailyAyah() {
+      const a = dailyAyat[ayahIdx];
+      const msg = `${a.text}\n[${a.source}] — تطبيق سَدْف`;
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(msg).then(() => showToast('تم نسخ الآية الكريمة ✓'));
+      } else {
+        showToast('تعذر النسخ التلقائي');
+      }
+    }
+    function shareDailyAyahWhatsApp() {
+      const a = dailyAyat[ayahIdx];
+      const msg = encodeURIComponent(`${a.text}\n[${a.source}]\n\n🕊️ عبر تطبيق سَدْف:\nhttps://skandariraqi.github.io/app-fon/`);
+      window.open(`https://wa.me/?text=${msg}`, '_blank', 'noopener');
+    }
+    function shareWebsite() {
+      const url = 'https://skandariraqi.github.io/app-fon/';
+      const text = 'جرّب تطبيق «سَدْف» الإسلامي المجاني للأندرويد — مصحف كامل، معلم تجويد تفاعلي، تسميع صوتي، تقويم هجري وإمساكية رمضان، وحصن المسلم بدون إعلانات:';
+      if (navigator.share) {
+        navigator.share({ title: 'تطبيق سَدْف', text, url }).catch(() => {});
+      } else if (navigator.clipboard) {
+        navigator.clipboard.writeText(`${text}\n${url}`).then(() => showToast('تم نسخ رابط الموقع للمشاركة ✓'));
+      }
+    }
+    renderAyah();
+
+    // ==================== Dynamic version.json Loader ====================
+    fetch('./version.json', { cache: 'no-store' })
+      .then(r => r.ok ? r.json() : null)
+      .then(data => {
+        if (!data) return;
+        if (data.versionName) {
+          document.getElementById('heroVersionBadge').textContent =
+            `الإصدار ${data.versionName} — متاح الآن مجاناً وبدون إعلانات`;
+        }
+        if (data.releaseNotes) {
+          document.getElementById('releaseNotesText').textContent = data.releaseNotes;
+        }
+        if (data.downloadUrl) {
+          ['navDownloadBtn', 'heroDownloadBtn', 'bottomDownloadBtn'].forEach(id => {
+            const btn = document.getElementById(id);
+            if (btn) btn.href = data.downloadUrl;
+          });
+        }
+      })
+      .catch(() => {});
+  </script>
 </body>
 </html>

@@ -373,6 +373,48 @@ fun MaherVoiceRecitationScreen(
         }
     }
 
+    fun revealCurrentAyahHint() {
+        val currentSlot = wordSlots.getOrNull(cursorIndex) ?: return
+        val targetSurahId = currentSlot.surahId
+        val targetAyahNum = currentSlot.ayahNumber
+        val updated = wordSlots.toMutableList()
+        val newMistakes = mutableListOf<RecitationMistakeRecord>()
+        var revealedAny = false
+        for (idx in cursorIndex until updated.size) {
+            val s = updated[idx]
+            if (s.surahId != targetSurahId || s.ayahNumber != targetAyahNum) break
+            if (s.status == WordRecitationStatus.HIDDEN) {
+                updated[idx] = s.copy(status = WordRecitationStatus.PEEKED_HINT)
+                revealedAny = true
+                if (mistakes.none { it.globalWordIndex == idx }) {
+                    newMistakes.add(
+                        RecitationMistakeRecord(
+                            id = "ha_${s.surahId}_${s.ayahNumber}_${s.wordIndexInAyah}_$idx",
+                            globalWordIndex = idx,
+                            surahId = s.surahId,
+                            surahName = s.surahName,
+                            ayahNumber = s.ayahNumber,
+                            wordIndexInAyah = s.wordIndexInAyah,
+                            expectedWord = s.displayText,
+                            heardText = "طلب كشف الآية كاملة",
+                            mistakeType = RecitationMistakeType.HESITATION_HINT
+                        )
+                    )
+                    userPrefs.setHifzWordMistake(s.surahId, s.ayahNumber, s.wordIndexInAyah, "amber")
+                }
+            }
+        }
+        if (revealedAny) {
+            wordSlots = updated
+            var next = cursorIndex
+            while (next < updated.size && updated[next].status != WordRecitationStatus.HIDDEN) next++
+            cursorIndex = next
+            if (newMistakes.isNotEmpty()) {
+                mistakes = newMistakes.reversed() + mistakes
+            }
+        }
+    }
+
     fun restartCurrentPage() {
         voiceController.stopListening()
         aiAudioRecorder.clearClip()
@@ -393,6 +435,16 @@ fun MaherVoiceRecitationScreen(
     val correctCount = wordSlots.count { it.status == WordRecitationStatus.REVEALED_CORRECT }
     val accuracyPercent = if (recitedCount == 0) 100 else ((correctCount * 100) / recitedCount).coerceIn(0, 100)
     val isPageCompleted = wordSlots.isNotEmpty() && recitedCount == wordSlots.size
+
+    var recordedCompletionPage by remember(currentPage) { mutableStateOf(false) }
+    LaunchedEffect(isPageCompleted, currentPage) {
+        if (isPageCompleted && !recordedCompletionPage) {
+            recordedCompletionPage = true
+            userPrefs.recordMaherPageCompleted(accuracyPercent)
+        } else if (!isPageCompleted) {
+            recordedCompletionPage = false
+        }
+    }
 
     val paperBg = if (isDark) Color(0xFF111417) else Color(0xFFFCFBF8)
     val inkColor = if (isDark) Color(0xFFF3EFE8) else Color(0xFF1E1B24)
@@ -633,31 +685,59 @@ fun MaherVoiceRecitationScreen(
                             modifier = Modifier.weight(1f)
                         )
                         if (cursorIndex < wordSlots.size) {
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = IslamicGreenLight.copy(alpha = if (isDark) 0.2f else 0.7f),
-                                modifier = Modifier
-                                    .clickable { revealHintWord(cursorIndex) }
-                                    .testTag("maher_hint_word_btn")
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = IslamicGreenLight.copy(alpha = if (isDark) 0.2f else 0.7f),
+                                    modifier = Modifier
+                                        .clickable { revealHintWord(cursorIndex) }
+                                        .testTag("maher_hint_word_btn")
                                 ) {
-                                    Icon(
-                                        Icons.Filled.Lightbulb,
-                                        contentDescription = null,
-                                        tint = IslamicGreenPrimary,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text(
-                                        text = "تلميح كلمة",
-                                        fontSize = 11.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = IslamicGreenPrimary
-                                    )
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.Lightbulb,
+                                            contentDescription = null,
+                                            tint = IslamicGreenPrimary,
+                                            modifier = Modifier.size(13.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(3.dp))
+                                        Text(
+                                            text = "تلميح كلمة",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = IslamicGreenPrimary
+                                        )
+                                    }
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = IslamicGoldPrimary.copy(alpha = if (isDark) 0.2f else 0.16f),
+                                    modifier = Modifier
+                                        .clickable { revealCurrentAyahHint() }
+                                        .testTag("maher_hint_ayah_btn")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.Visibility,
+                                            contentDescription = null,
+                                            tint = IslamicGoldPrimary,
+                                            modifier = Modifier.size(13.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(3.dp))
+                                        Text(
+                                            text = "كشف الآية",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = IslamicGoldPrimary
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -1104,10 +1184,19 @@ fun MaherVoiceRecitationScreen(
                             color = IslamicGreenPrimary,
                             textAlign = TextAlign.Center
                         )
+                        val mins = elapsedSeconds / 60
+                        val secs = elapsedSeconds % 60
                         Text(
-                            text = "نسبة الإتقان: ${toArabicDigits(accuracyPercent)}% • عدد الأخطاء: ${toArabicDigits(mistakes.size)}",
+                            text = "نسبة الإتقان: ${toArabicDigits(accuracyPercent)}% • الأخطاء: ${toArabicDigits(mistakes.size)} • المدة: ${toArabicDigits(mins)}:${toArabicDigits(secs).padStart(2, '٠')}",
                             fontSize = 12.5.sp,
-                            color = inkColor.copy(alpha = 0.8f)
+                            color = inkColor.copy(alpha = 0.85f),
+                            textAlign = TextAlign.Center
+                        )
+                        Text(
+                            text = "إجمالي الصفحات المُسمَّعة: ${toArabicDigits(settings.maherSessionsCompleted)} • أعلى دقة: ${toArabicDigits(settings.maherBestAccuracy)}%",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = IslamicGreenPrimary
                         )
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),

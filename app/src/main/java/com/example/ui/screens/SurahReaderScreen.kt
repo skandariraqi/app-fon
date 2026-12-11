@@ -1067,6 +1067,8 @@ fun SurahReaderScreen(
         )
     }
 
+    var showKhatmahDuaDialog by remember { mutableStateOf(false) }
+
     // Wahy + Maher Center Quick Tools Dialog
     if (showQuickToolsDialog) {
         WahyQuickToolsDialog(
@@ -1127,7 +1129,18 @@ fun SurahReaderScreen(
                 showQuickToolsDialog = false
                 showSleepTimerDialog = true
             },
+            onOpenKhatmahDua = {
+                showQuickToolsDialog = false
+                showKhatmahDuaDialog = true
+            },
             onDismiss = { showQuickToolsDialog = false }
+        )
+    }
+
+    if (showKhatmahDuaDialog) {
+        KhatmahDuaDialog(
+            onDismiss = { showKhatmahDuaDialog = false },
+            onShareAsCard = onShareAsCard
         )
     }
 

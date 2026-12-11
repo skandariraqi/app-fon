@@ -82,6 +82,8 @@ fun HomeScreen(
     onOpenMaherVoice: () -> Unit = {},
     onOpenTajweedCoach: () -> Unit = {},
     onOpenIslamicQuiz: () -> Unit = {},
+    onOpenHijriCalendar: (Int) -> Unit = {},
+    onOpenPersonalDuas: () -> Unit = {},
     onOpenSurah: (Int) -> Unit,
     onOpenPage: (Int) -> Unit = { page -> onOpenSurah(com.example.data.QuranData.getSurahForPage(page).id) },
     onOpenAdhkarCategory: (AdhkarCategory) -> Unit
@@ -131,6 +133,8 @@ fun HomeScreen(
         PrayerTimeCalculator.calculateLiveCountdown(schedule, nowMillis)
     }
     var showKhatmahCompletedDialog by remember { mutableStateOf(false) }
+    var showHomeKhatmahDuaDialog by remember { mutableStateOf(false) }
+    var showWuduPrayerGuideDialog by remember { mutableStateOf(false) }
 
     val remoteDawahCards by SadafRemoteConfigStore.remoteDawahCards.collectAsState()
     val dayOfYearIndex = remember { (Calendar.getInstance().get(Calendar.DAY_OF_YEAR) - 1).coerceAtLeast(0) }
@@ -145,9 +149,21 @@ fun HomeScreen(
         NamesOfAllahData.names[dayOfYearIndex % NamesOfAllahData.names.size]
     }
 
-    val formattedDate = remember {
+    val formattedDate = remember(currentDayOfYear) {
         val sdf = SimpleDateFormat("EEEE، d MMMM yyyy", Locale.forLanguageTag("ar"))
         sdf.format(Date())
+    }
+    val todayHijri = remember(currentDayOfYear, settings.hijriDayOffset) {
+        com.example.service.HijriSeasonsCalendar.convertGregorianToHijri(
+            gregorian = java.time.LocalDate.now(),
+            offsetDays = settings.hijriDayOffset
+        )
+    }
+    val activeSeasonBanner = remember(currentDayOfYear, settings.hijriDayOffset) {
+        com.example.service.HijriSeasonsCalendar.resolveActiveSeasonBanner(
+            today = java.time.LocalDate.now(),
+            offsetDays = settings.hijriDayOffset
+        )
     }
 
     LazyColumn(
@@ -159,13 +175,20 @@ fun HomeScreen(
         item {
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Greeting and Date Header
+            // Greeting and Dual Hijri + Gregorian Date Header (tappable -> opens Hijri Calendar)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { onOpenHijriCalendar(0) }
+                        .padding(vertical = 2.dp)
+                        .testTag("home_hijri_date_header")
+                ) {
                     Text(
                         text = "السَّلَامُ عَلَيْكُمْ وَرَحْمَةُ اللَّهِ",
                         fontFamily = AmiriFontFamily,
@@ -175,9 +198,28 @@ fun HomeScreen(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.CalendarMonth,
+                            contentDescription = "فتح التقويم الهجري",
+                            tint = IslamicGoldDark,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Text(
+                            text = todayHijri.formatted,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = IslamicGoldDark,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                     Text(
                         text = formattedDate,
-                        fontSize = 12.sp,
+                        fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -783,6 +825,149 @@ fun HomeScreen(
             }
         }
 
+        // Automatic Seasonal Islamic Banner (Ramadan, Dhul-Hijjah 1-10, Ashura, White Days, Shawwal, Pre-Ramadan)
+        if (activeSeasonBanner != null) {
+            item {
+                val (fajr12, fajrPeriod) = PrayerTimeCalculator.format12HourArabic(schedule.fajr.hour24, schedule.fajr.minute)
+                val (maghrib12, maghribPeriod) = PrayerTimeCalculator.format12HourArabic(schedule.maghrib.hour24, schedule.maghrib.minute)
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onOpenHijriCalendar(if (activeSeasonBanner.isRamadan) 1 else 0) }
+                        .testTag("home_seasonal_banner_card"),
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (activeSeasonBanner.isRamadan || activeSeasonBanner.isDhulHijjahTen) {
+                            Color(0xFF0A3A2A)
+                        } else {
+                            IslamicGoldLight
+                        }
+                    ),
+                    border = BorderStroke(
+                        1.2.dp,
+                        if (activeSeasonBanner.isRamadan || activeSeasonBanner.isDhulHijjahTen) {
+                            IslamicGoldPrimary.copy(alpha = 0.7f)
+                        } else {
+                            IslamicGoldPrimary.copy(alpha = 0.55f)
+                        }
+                    )
+                ) {
+                    val isDarkSeason = activeSeasonBanner.isRamadan || activeSeasonBanner.isDhulHijjahTen
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (isDarkSeason) IslamicGoldPrimary else IslamicGreenPrimary
+                            ) {
+                                Text(
+                                    text = activeSeasonBanner.badge,
+                                    color = if (isDarkSeason) Color(0xFF06251A) else Color.White,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                            Text(
+                                text = activeSeasonBanner.hijriDateLabel,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isDarkSeason) Color(0xFFFDE68A) else IslamicGoldDark
+                            )
+                        }
+                        Text(
+                            text = activeSeasonBanner.title,
+                            fontFamily = AmiriFontFamily,
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isDarkSeason) Color.White else Color(0xFF1F2937),
+                            lineHeight = 24.sp
+                        )
+                        if (activeSeasonBanner.isRamadan) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Surface(
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = Color.White.copy(alpha = 0.12f)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text("أذان الفجر", fontSize = 11.5.sp, color = Color(0xFFD1FAE5))
+                                        Text("$fajr12 $fajrPeriod", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
+                                    }
+                                }
+                                Surface(
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = IslamicGoldPrimary.copy(alpha = 0.25f)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text("الإفطار (المغرب)", fontSize = 11.5.sp, color = Color(0xFFFDE68A))
+                                        Text("$maghrib12 $maghribPeriod", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
+                                    }
+                                }
+                            }
+                        }
+                        activeSeasonBanner.takbeerText?.let { takbeer ->
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = Color.White.copy(alpha = 0.12f),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = takbeer,
+                                    fontFamily = AmiriFontFamily,
+                                    fontSize = 15.sp,
+                                    color = Color(0xFFFDE68A),
+                                    textAlign = TextAlign.Center,
+                                    lineHeight = 23.sp,
+                                    modifier = Modifier.padding(10.dp)
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = activeSeasonBanner.subtitle,
+                                fontSize = 11.5.sp,
+                                color = if (isDarkSeason) Color(0xFFD1FAE5) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 2
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Icon(
+                                imageVector = Icons.Filled.CalendarMonth,
+                                contentDescription = "فتح التقويم والإمساكية",
+                                tint = if (isDarkSeason) Color(0xFFFDE68A) else IslamicGreenPrimary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         // Automatic Friday Sunnah Checklist OR Daily Forgotten Sunnah Card
         item {
             com.example.ui.components.FridayAndSunnahHomeCard(
@@ -1003,11 +1188,24 @@ fun HomeScreen(
                                 }
                             },
                             dismissButton = {
-                                TextButton(onClick = { showKhatmahCompletedDialog = false }) {
-                                    Text("لاحقاً")
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    TextButton(
+                                        onClick = {
+                                            showKhatmahCompletedDialog = false
+                                            showHomeKhatmahDuaDialog = true
+                                        }
+                                    ) {
+                                        Text("دعاء الختم", color = IslamicGoldDark, fontWeight = FontWeight.Bold)
+                                    }
+                                    TextButton(onClick = { showKhatmahCompletedDialog = false }) {
+                                        Text("لاحقاً")
+                                    }
                                 }
                             }
                         )
+                    }
+                    if (showHomeKhatmahDuaDialog) {
+                        KhatmahDuaDialog(onDismiss = { showHomeKhatmahDuaDialog = false })
                     }
                 }
             }
@@ -1154,8 +1352,18 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         QuickActionCard(
-                            title = "متابع العبادات",
-                            subtitle = "الصلوات والصيام",
+                            title = "التقويم الهجري والإمساكية",
+                            subtitle = "${todayHijri.day} ${todayHijri.monthNameArabic} • محوّل ومواسم",
+                            icon = Icons.Filled.CalendarMonth,
+                            color = Color(0xFF047857),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("home_hijri_calendar_card"),
+                            onClick = { onOpenHijriCalendar(0) }
+                        )
+                        QuickActionCard(
+                            title = "متابع العبادات والقضاء",
+                            subtitle = "صلوات • سجل شهري • قضاء",
                             icon = Icons.Filled.FactCheck,
                             color = Color(0xFF0F5132),
                             modifier = Modifier
@@ -1163,6 +1371,12 @@ fun HomeScreen(
                                 .testTag("home_worship_tracker_card"),
                             onClick = onOpenWorshipTracker
                         )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
                         QuickActionCard(
                             title = "الورد اليومي",
                             subtitle = "${settings.dailyWirdChecked.size}/6 اليوم • ${settings.dailyWirdStreakDays} يوم ثبات",
@@ -1173,6 +1387,16 @@ fun HomeScreen(
                                 .testTag("home_spiritual_wird_card"),
                             onClick = onOpenSpiritualWird
                         )
+                        QuickActionCard(
+                            title = "أدعيتي الخاصة",
+                            subtitle = if (settings.personalDuas.isEmpty()) "دوّن أدعيتك ومناجاتك" else "${settings.personalDuas.size} دعاء محفوظ",
+                            icon = Icons.Filled.Favorite,
+                            color = Color(0xFFBE185D),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("home_personal_duas_card"),
+                            onClick = onOpenPersonalDuas
+                        )
                     }
 
                     Row(
@@ -1181,8 +1405,8 @@ fun HomeScreen(
                     ) {
                         if (remoteConfig.enableZakatSeasons) {
                             QuickActionCard(
-                                title = "الزكاة ومواسم الطاعات",
-                                subtitle = "حاسبة وتقويم هجري",
+                                title = "حاسبة الزكاة الشرعية",
+                                subtitle = "نصاب الذهب والفضة",
                                 icon = Icons.Filled.Calculate,
                                 color = Color(0xFF9A5B0B),
                                 modifier = Modifier
@@ -1202,6 +1426,17 @@ fun HomeScreen(
                             onClick = onOpenHajjMiras
                         )
                     }
+
+                    QuickActionCard(
+                        title = "دليل الوضوء والصلاة المصوّر",
+                        subtitle = "تعلّم صفة الوضوء والصلاة خطوة بخطوة مع النطق الصوتي",
+                        icon = Icons.Filled.AutoFixHigh,
+                        color = Color(0xFF0E7490),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("home_wudu_prayer_guide_card"),
+                        onClick = { showWuduPrayerGuideDialog = true }
+                    )
                 }
 
                 Spacer(modifier = Modifier.height(2.dp))
@@ -1505,6 +1740,13 @@ fun HomeScreen(
         item {
             Spacer(modifier = Modifier.height(24.dp))
         }
+    }
+
+    if (showWuduPrayerGuideDialog) {
+        WuduPrayerStepGuideDialog(
+            initialTab = 0,
+            onDismiss = { showWuduPrayerGuideDialog = false }
+        )
     }
 }
 

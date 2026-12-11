@@ -168,6 +168,8 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
     var isTadabburJournalOpen by rememberSaveable { mutableStateOf(false) }
     var isHifzStudioOpen by rememberSaveable { mutableStateOf(false) }
     var isZakatSeasonsOpen by rememberSaveable { mutableStateOf(false) }
+    var isHijriCalendarOpen by rememberSaveable { mutableStateOf(false) }
+    var hijriCalendarInitialTab by rememberSaveable { mutableIntStateOf(0) }
     var isSpiritualWirdOpen by rememberSaveable { mutableStateOf(false) }
     var isAdminConsoleOpen by rememberSaveable { mutableStateOf(false) }
     var adminInitialTab by rememberSaveable { mutableIntStateOf(0) }
@@ -185,6 +187,7 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
     var launchPromptsCompleted by rememberSaveable { mutableStateOf(false) }
     var adhkarCategoryName by rememberSaveable { mutableStateOf(AdhkarCategory.MORNING.name) }
     val adhkarCategory = runCatching { AdhkarCategory.valueOf(adhkarCategoryName) }.getOrDefault(AdhkarCategory.MORNING)
+    var adhkarOpenPersonalDuas by rememberSaveable { mutableStateOf(false) }
     var libraryInitialTab by rememberSaveable { mutableIntStateOf(0) }
 
     fun closeMushafAndRestoreParent() {
@@ -338,6 +341,7 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
         isTadabburJournalOpen ||
         isHifzStudioOpen ||
         isZakatSeasonsOpen ||
+        isHijriCalendarOpen ||
         isSpiritualWirdOpen ||
         isAdminConsoleOpen ||
         isSupportSadafOpen ||
@@ -371,6 +375,7 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
                 tajweedCoachInitialRuleId = null
             }
             isHifzStudioOpen -> isHifzStudioOpen = false
+            isHijriCalendarOpen -> isHijriCalendarOpen = false
             isZakatSeasonsOpen -> isZakatSeasonsOpen = false
             isSpiritualWirdOpen -> isSpiritualWirdOpen = false
             isOfflineDownloadsOpen -> isOfflineDownloadsOpen = false
@@ -399,6 +404,9 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
                             onClick = {
                                 if (destination == MainDestination.LIBRARY && currentDestination != MainDestination.LIBRARY) {
                                     libraryInitialTab = 0
+                                }
+                                if (destination == MainDestination.ADHKAR) {
+                                    adhkarOpenPersonalDuas = false
                                 }
                                 navigateToDestination(destination)
                             },
@@ -516,9 +524,30 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
                     )
                 }
 
+                // Dedicated Interactive Hijri Calendar, Monthly/Ramadan Imsakiya & Converter
+                isHijriCalendarOpen -> {
+                    HijriCalendarScreen(
+                        userPrefs = userPrefs,
+                        initialTab = hijriCalendarInitialTab,
+                        onShareAsCard = { text, source ->
+                            isHijriCalendarOpen = false
+                            cardCreatorPrefillText = text
+                            cardCreatorPrefillSource = source
+                            isCardCreatorOpen = true
+                        },
+                        onBack = { isHijriCalendarOpen = false }
+                    )
+                }
+
                 // Zakat Calculator & Hijri Sacred Seasons Screen
                 isZakatSeasonsOpen -> {
                     ZakatAndSeasonsScreen(
+                        hijriDayOffset = userPrefs.settings.collectAsState().value.hijriDayOffset,
+                        onOpenFullCalendar = {
+                            isZakatSeasonsOpen = false
+                            hijriCalendarInitialTab = 0
+                            isHijriCalendarOpen = true
+                        },
                         onBack = { isZakatSeasonsOpen = false }
                     )
                 }
@@ -574,6 +603,11 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
                             isPrayerTimesOpen = false
                             isNearestMosqueOpen = true
                         },
+                        onOpenHijriCalendar = { tabIdx ->
+                            isPrayerTimesOpen = false
+                            hijriCalendarInitialTab = tabIdx
+                            isHijriCalendarOpen = true
+                        },
                         onBack = { isPrayerTimesOpen = false }
                     )
                 }
@@ -602,10 +636,14 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
                     )
                 }
 
-                // Daily Worship & Voluntary Fasting Tracker
+                // Daily Worship, Monthly Heatmap & Qada Tracker
                 isWorshipTrackerOpen -> {
                     WorshipTrackerScreen(
                         userPrefs = userPrefs,
+                        onOpenDailyWird = {
+                            isWorshipTrackerOpen = false
+                            isSpiritualWirdOpen = true
+                        },
                         onBack = { isWorshipTrackerOpen = false }
                     )
                 }
@@ -706,6 +744,14 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
                                     isTajweedCoachOpen = true
                                 },
                                 onOpenIslamicQuiz = { isIslamicQuizOpen = true },
+                                onOpenHijriCalendar = { tabIdx ->
+                                    hijriCalendarInitialTab = tabIdx
+                                    isHijriCalendarOpen = true
+                                },
+                                onOpenPersonalDuas = {
+                                    adhkarOpenPersonalDuas = true
+                                    navigateToDestination(MainDestination.ADHKAR)
+                                },
                                 onOpenSurah = { surahId ->
                                     returnToScreenAfterMushaf = null
                                     activePageForReading = null
@@ -717,7 +763,10 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
                                     activePageForReading = pageNum
                                     activeSurahForReading = surah.id
                                 },
-                                onOpenAdhkarCategory = { cat -> adhkarCategoryName = cat.name }
+                                onOpenAdhkarCategory = { cat ->
+                                    adhkarOpenPersonalDuas = false
+                                    adhkarCategoryName = cat.name
+                                }
                             )
                         }
                         MainDestination.QURAN -> {
@@ -752,6 +801,7 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
                         MainDestination.ADHKAR -> {
                             AdhkarScreen(
                                 initialCategory = adhkarCategory,
+                                openPersonalDuasInitially = adhkarOpenPersonalDuas,
                                 userPrefs = userPrefs,
                                 onShareAsCard = { dhikrText, sourceLabel ->
                                     cardCreatorPrefillText = dhikrText

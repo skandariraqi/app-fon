@@ -9,7 +9,10 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.view.HapticFeedbackConstants
 import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -17,6 +20,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -46,16 +50,26 @@ import com.example.ui.theme.IslamicGreenPrimary
 @Composable
 fun AdhkarScreen(
     initialCategory: AdhkarCategory = AdhkarCategory.MORNING,
+    openPersonalDuasInitially: Boolean = false,
     userPrefs: com.example.service.UserPreferencesRepository? = null,
     onShareAsCard: (text: String, source: String) -> Unit = { _, _ -> }
 ) {
     val context = LocalContext.current
     val view = LocalView.current
     var selectedCategory by remember { mutableStateOf(initialCategory) }
+    var isPersonalDuasMode by remember(openPersonalDuasInitially) { mutableStateOf(openPersonalDuasInitially) }
+    var showAddPersonalDuaDialog by remember { mutableStateOf(false) }
     LaunchedEffect(initialCategory) {
         selectedCategory = initialCategory
     }
     var searchQuery by remember { mutableStateOf("") }
+
+    val settingsState = userPrefs?.settings?.collectAsState()
+    val personalDuas = settingsState?.value?.personalDuas ?: emptyList()
+
+    val ttsState by com.example.service.LibraryTtsController.state.collectAsState()
+    val isAdhkarTtsActive = ttsState.activeItemId?.startsWith("adhkar_") == true &&
+        (ttsState.isSpeaking || ttsState.isPaused)
 
     // Track completed counts per dhikr id and persist for today so tab switches keep progress
     val countsMap = remember(userPrefs) {
@@ -81,6 +95,22 @@ fun AdhkarScreen(
 
     val vibrator = remember {
         context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+    }
+
+    // Sleep / Ruqyah Audio Auto-Stop Timer (seconds remaining; 0 = off)
+    var sleepTimerSeconds by remember { mutableIntStateOf(0) }
+    LaunchedEffect(sleepTimerSeconds, isAdhkarTtsActive) {
+        if (sleepTimerSeconds > 0 && isAdhkarTtsActive) {
+            kotlinx.coroutines.delay(1000L)
+            val next = sleepTimerSeconds - 1
+            sleepTimerSeconds = next
+            if (next == 0) {
+                com.example.service.LibraryTtsController.stop()
+                Toast.makeText(context, "انتهى مؤقت النوم — تم إيقاف القراءة الصوتية تلقائياً 🌙", Toast.LENGTH_SHORT).show()
+            }
+        } else if (!isAdhkarTtsActive && sleepTimerSeconds > 0) {
+            sleepTimerSeconds = 0
+        }
     }
 
     fun onDhikrTap(dhikr: DhikrItem) {
@@ -142,16 +172,49 @@ fun AdhkarScreen(
             TopAppBar(
                 title = {
                     Text(
-                        text = "حصن المسلم والأذكار",
+                        text = if (isPersonalDuasMode) "أدعيتي الخاصة" else "حصن المسلم والأذكار",
                         fontWeight = FontWeight.Bold,
-                        fontSize = 20.sp
+                        fontSize = 19.sp
                     )
                 },
                 actions = {
-                    if (!isSearching) {
+                    if (isPersonalDuasMode && userPrefs != null) {
+                        IconButton(
+                            onClick = { showAddPersonalDuaDialog = true },
+                            modifier = Modifier.testTag("add_personal_dua_top_btn")
+                        ) {
+                            Icon(Icons.Filled.AddCircle, contentDescription = "إضافة دعاء خاص", tint = IslamicGreenPrimary)
+                        }
+                    } else if (!isSearching) {
+                        // Continuous Audio Playback for entire active Adhkar / Ruqyah category
+                        val sectionItemId = "adhkar_cat_${selectedCategory.name}"
+                        val isPlayingThisSection = ttsState.activeItemId == sectionItemId && ttsState.isSpeaking
                         IconButton(
                             onClick = {
-                                // Reset ONLY current category counts (never across other categories during search)
+                                if (isPlayingThisSection) {
+                                    com.example.service.LibraryTtsController.stop()
+                                } else {
+                                    val fullScript = currentDhikrs.joinToString("\n\n") { d ->
+                                        if (d.count > 1) "${d.text}. يُكرّر ${d.count} مرات." else d.text
+                                    }
+                                    com.example.service.LibraryTtsController.speakRawText(
+                                        context = context,
+                                        itemId = sectionItemId,
+                                        title = selectedCategory.title,
+                                        text = fullScript
+                                    )
+                                }
+                            },
+                            modifier = Modifier.testTag("adhkar_listen_all_btn")
+                        ) {
+                            Icon(
+                                imageVector = if (isPlayingThisSection) Icons.Filled.StopCircle else Icons.AutoMirrored.Filled.VolumeUp,
+                                contentDescription = if (isPlayingThisSection) "إيقاف القراءة الصوتية" else "استماع صوتي للقسم بالكامل",
+                                tint = if (isPlayingThisSection) IslamicGoldPrimary else IslamicGreenPrimary
+                            )
+                        }
+                        IconButton(
+                            onClick = {
                                 val categoryDhikrs = AdhkarData.getByCategory(selectedCategory)
                                 categoryDhikrs.forEach { dhikr -> countsMap[dhikr.id] = dhikr.count }
                                 userPrefs?.resetTodayAdhkarCounts(categoryDhikrs.map { it.id })
@@ -224,16 +287,45 @@ fun AdhkarScreen(
                         }
                     }
                 } else {
-                    // Categories Row
+                    // Categories Row (starts with "أدعيتي الخاصة" Personal Duas chip + all 12 Hisn Al-Muslim categories)
                     LazyRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
+                        if (userPrefs != null) {
+                            item(key = "personal_duas_chip") {
+                                FilterChip(
+                                    selected = isPersonalDuasMode,
+                                    onClick = { isPersonalDuasMode = true },
+                                    leadingIcon = {
+                                        Icon(
+                                            Icons.Filled.BookmarkAdded,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    },
+                                    label = {
+                                        Text(
+                                            text = "أدعيتي الخاصة (${personalDuas.size})",
+                                            fontWeight = if (isPersonalDuasMode) FontWeight.Bold else FontWeight.SemiBold
+                                        )
+                                    },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = IslamicGoldLight,
+                                        selectedLabelColor = IslamicGoldDark
+                                    ),
+                                    modifier = Modifier.testTag("adhkar_category_PERSONAL_DUAS")
+                                )
+                            }
+                        }
                         items(AdhkarCategory.values()) { category ->
-                            val isSelected = selectedCategory == category
+                            val isSelected = !isPersonalDuasMode && selectedCategory == category
                             FilterChip(
                                 selected = isSelected,
-                                onClick = { selectedCategory = category },
+                                onClick = {
+                                    isPersonalDuasMode = false
+                                    selectedCategory = category
+                                },
                                 label = {
                                     Text(
                                         text = category.title,
@@ -250,51 +342,355 @@ fun AdhkarScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
-
-                // Progress Bar Card
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                ) {
-                    Column(
+                // Active Audio Narrator Control Bar (for Adhkar, Ruqyah & Personal Duas)
+                AnimatedVisibility(visible = isAdhkarTtsActive) {
+                    Card(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(14.dp)
+                            .padding(top = 10.dp)
+                            .testTag("adhkar_audio_player_bar"),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = IslamicGreenPrimary)
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = if (isSearching) "التقدم في نتائج البحث" else "التقدم في ${selectedCategory.title}",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp
-                            )
-                            Text(
-                                text = "$completedDhikrs من $totalDhikrs مكتمل",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp,
-                                color = IslamicGreenPrimary
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        LinearProgressIndicator(
-                            progress = { progressFraction },
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(8.dp)
-                                .clip(RoundedCornerShape(4.dp)),
-                            color = IslamicGreenPrimary,
-                            trackColor = MaterialTheme.colorScheme.surfaceVariant
-                        )
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(Icons.Filled.GraphicEq, contentDescription = null, tint = Color(0xFFFDE68A), modifier = Modifier.size(20.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = ttsState.activeTitle.ifBlank { "القراءة الصوتية" },
+                                        color = Color(0xFFFDE68A),
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 12.5.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    if (ttsState.currentChunkText.isNotBlank()) {
+                                        Text(
+                                            text = ttsState.currentChunkText,
+                                            color = Color.White.copy(alpha = 0.88f),
+                                            fontSize = 11.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                                IconButton(
+                                    onClick = { com.example.service.LibraryTtsController.togglePlayPause() },
+                                    modifier = Modifier.size(38.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (ttsState.isSpeaking) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                        contentDescription = if (ttsState.isSpeaking) "إيقاف مؤقت" else "متابعة",
+                                        tint = Color.White
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { com.example.service.LibraryTtsController.stop() },
+                                    modifier = Modifier.size(38.dp)
+                                ) {
+                                    Icon(Icons.Filled.Close, contentDescription = "إغلاق المشغل", tint = Color.White.copy(alpha = 0.85f))
+                                }
+                            }
+                            LinearProgressIndicator(
+                                progress = { ttsState.progressFraction },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(4.dp)
+                                    .clip(RoundedCornerShape(4.dp)),
+                                color = Color(0xFFFDE68A),
+                                trackColor = Color.White.copy(alpha = 0.22f)
+                            )
+                            // Sleep / Ruqyah Auto-Stop Timer Strip
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    Icons.Filled.Bedtime,
+                                    contentDescription = null,
+                                    tint = Color(0xFFFDE68A),
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text(
+                                    text = if (sleepTimerSeconds > 0) {
+                                        val m = sleepTimerSeconds / 60
+                                        val s = sleepTimerSeconds % 60
+                                        "إيقاف تلقائي: %02d:%02d".format(m, s)
+                                    } else {
+                                        "مؤقت النوم:"
+                                    },
+                                    color = Color(0xFFFDE68A),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                listOf(0 to "إلغاء", 5 to "5د", 10 to "10د", 15 to "15د", 30 to "30د").forEach { (mins, lbl) ->
+                                    val isActive = (mins == 0 && sleepTimerSeconds == 0) ||
+                                        (mins > 0 && sleepTimerSeconds in ((mins - 1) * 60 + 1)..(mins * 60))
+                                    if (mins > 0 || sleepTimerSeconds > 0) {
+                                        Surface(
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = if (isActive && mins > 0) Color(0xFFFDE68A) else Color.White.copy(alpha = 0.16f),
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .clickable { sleepTimerSeconds = mins * 60 }
+                                                .testTag("adhkar_sleep_timer_$mins")
+                                        ) {
+                                            Text(
+                                                text = lbl,
+                                                color = if (isActive && mins > 0) Color(0xFF1A1205) else Color.White,
+                                                fontSize = 10.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                if (!isPersonalDuasMode || isSearching) {
+                    // Progress Bar & Listen-All Strip Card
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = if (isSearching) "التقدم في نتائج البحث" else "التقدم في ${selectedCategory.title}",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 14.sp
+                                )
+                                Text(
+                                    text = "$completedDhikrs من $totalDhikrs مكتمل",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.sp,
+                                    color = IslamicGreenPrimary
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.height(8.dp))
+
+                            LinearProgressIndicator(
+                                progress = { progressFraction },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(8.dp)
+                                    .clip(RoundedCornerShape(4.dp)),
+                                color = IslamicGreenPrimary,
+                                trackColor = MaterialTheme.colorScheme.surfaceVariant
+                            )
+                        }
                     }
                 }
             }
+
+            // Personal Duas Journal Mode ("أدعيتي الخاصة")
+            if (isPersonalDuasMode && !isSearching && userPrefs != null) {
+                item {
+                    Card(
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = IslamicGoldLight.copy(alpha = 0.45f)),
+                        border = BorderStroke(1.dp, IslamicGoldPrimary.copy(alpha = 0.5f))
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = IslamicGoldDark, modifier = Modifier.size(20.dp))
+                                Text(
+                                    text = "دفتر أدعيتي الخاصة",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 15.sp,
+                                    color = IslamicGoldDark
+                                )
+                            }
+                            Text(
+                                text = "اجمع هنا أدعيتك الخاصة لنفسك ولوالديك وأهلك لتدعو بها في ساعة الاستجابة يوم الجمعة، وفي الثلث الأخير من الليل، وعند الإفطار.",
+                                fontSize = 12.sp,
+                                lineHeight = 19.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(
+                                    onClick = { showAddPersonalDuaDialog = true },
+                                    colors = ButtonDefaults.buttonColors(containerColor = IslamicGreenPrimary),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("add_personal_dua_btn")
+                                ) {
+                                    Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("إضافة دعاء جديد", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                }
+                                if (personalDuas.isNotEmpty()) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            val allScript = personalDuas.joinToString("\n\n") { "${it.title}. ${it.text}" }
+                                            com.example.service.LibraryTtsController.speakRawText(
+                                                context = context,
+                                                itemId = "adhkar_personal_all",
+                                                title = "أدعيتي الخاصة",
+                                                text = allScript
+                                            )
+                                        },
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier.heightIn(min = 48.dp).testTag("listen_personal_duas_btn")
+                                    ) {
+                                        Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text("استماع", fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (personalDuas.isEmpty()) {
+                    item {
+                        Card(
+                            shape = RoundedCornerShape(18.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(24.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(Icons.Filled.VolunteerActivism, contentDescription = null, tint = IslamicGreenPrimary.copy(alpha = 0.6f), modifier = Modifier.size(44.dp))
+                                Text("لم تضف أي دعاء خاص بعد", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                Text(
+                                    "اضغط على «إضافة دعاء جديد» لحفظ أدعيتك القريبة من قلبك والرجوع إليها كل يوم.",
+                                    fontSize = 12.5.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    items(personalDuas, key = { it.id }) { dua ->
+                        Card(
+                            shape = RoundedCornerShape(18.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = if (dua.isFavorite) BorderStroke(1.2.dp, IslamicGoldPrimary) else null,
+                            modifier = Modifier.fillMaxWidth().testTag("personal_dua_card_${dua.id}")
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Row(
+                                        modifier = Modifier.weight(1f),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Surface(color = IslamicGreenLight, shape = RoundedCornerShape(8.dp)) {
+                                            Text(
+                                                text = dua.category,
+                                                fontSize = 10.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = IslamicGreenPrimary,
+                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                        Text(
+                                            text = dua.title,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 14.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Row {
+                                        IconButton(
+                                            onClick = { userPrefs.togglePersonalDuaFavorite(dua.id) },
+                                            modifier = Modifier.size(40.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = if (dua.isFavorite) Icons.Filled.Star else Icons.Filled.StarBorder,
+                                                contentDescription = "تثبيت في المفضلة",
+                                                tint = if (dua.isFavorite) IslamicGoldPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = {
+                                                com.example.service.LibraryTtsController.speakRawText(
+                                                    context = context,
+                                                    itemId = "adhkar_pdua_${dua.id}",
+                                                    title = dua.title,
+                                                    text = dua.text
+                                                )
+                                            },
+                                            modifier = Modifier.size(40.dp)
+                                        ) {
+                                            Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = "استماع", tint = IslamicGreenPrimary)
+                                        }
+                                        IconButton(
+                                            onClick = { onShareAsCard(dua.text, dua.title) },
+                                            modifier = Modifier.size(40.dp)
+                                        ) {
+                                            Icon(Icons.Filled.Image, contentDescription = "تصميم بطاقة", tint = IslamicGoldDark)
+                                        }
+                                        IconButton(
+                                            onClick = {
+                                                userPrefs.deletePersonalDua(dua.id)
+                                                Toast.makeText(context, "تم حذف الدعاء", Toast.LENGTH_SHORT).show()
+                                            },
+                                            modifier = Modifier.size(40.dp)
+                                        ) {
+                                            Icon(Icons.Filled.DeleteOutline, contentDescription = "حذف", tint = MaterialTheme.colorScheme.error)
+                                        }
+                                    }
+                                }
+                                Text(
+                                    text = dua.text,
+                                    fontFamily = AmiriFontFamily,
+                                    fontSize = 19.sp,
+                                    lineHeight = 30.sp,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                    }
+                }
+            } else {
 
             // Dhikr Items
             items(currentDhikrs) { dhikr ->
@@ -361,15 +757,40 @@ fun AdhkarScreen(
                             Spacer(modifier = Modifier.width(6.dp))
 
                             Row {
+                                val dhikrTtsId = "adhkar_item_${dhikr.id}"
+                                val isThisSpeaking = ttsState.activeItemId == dhikrTtsId && ttsState.isSpeaking
+                                IconButton(
+                                    onClick = {
+                                        if (isThisSpeaking) {
+                                            com.example.service.LibraryTtsController.stop()
+                                        } else {
+                                            com.example.service.LibraryTtsController.speakRawText(
+                                                context = context,
+                                                itemId = dhikrTtsId,
+                                                title = dhikr.category.title,
+                                                text = dhikr.text
+                                            )
+                                        }
+                                    },
+                                    modifier = Modifier.size(44.dp).testTag("dhikr_speak_btn_${dhikr.id}")
+                                ) {
+                                    Icon(
+                                        imageVector = if (isThisSpeaking) Icons.Filled.StopCircle else Icons.AutoMirrored.Filled.VolumeUp,
+                                        contentDescription = if (isThisSpeaking) "إيقاف القراءة" else "استماع صوتي للذكر",
+                                        tint = if (isThisSpeaking) IslamicGoldPrimary else IslamicGreenPrimary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+
                                 IconButton(
                                     onClick = { copyToClipboard(dhikr.text) },
-                                    modifier = Modifier.size(48.dp)
+                                    modifier = Modifier.size(44.dp)
                                 ) {
                                     Icon(
                                         Icons.Filled.ContentCopy,
                                         contentDescription = "نسخ",
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(19.dp)
+                                        modifier = Modifier.size(18.dp)
                                     )
                                 }
 
@@ -377,25 +798,25 @@ fun AdhkarScreen(
                                     onClick = {
                                         onShareAsCard(dhikr.text, "${dhikr.category.title} • ${dhikr.reference}")
                                     },
-                                    modifier = Modifier.size(48.dp)
+                                    modifier = Modifier.size(44.dp)
                                 ) {
                                     Icon(
                                         Icons.Filled.Image,
                                         contentDescription = "تصميم بطاقة",
                                         tint = IslamicGoldDark,
-                                        modifier = Modifier.size(19.dp)
+                                        modifier = Modifier.size(18.dp)
                                     )
                                 }
 
                                 IconButton(
                                     onClick = { shareDhikr(dhikr) },
-                                    modifier = Modifier.size(48.dp)
+                                    modifier = Modifier.size(44.dp)
                                 ) {
                                     Icon(
                                         Icons.Filled.Share,
                                         contentDescription = "مشاركة",
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(19.dp)
+                                        modifier = Modifier.size(18.dp)
                                     )
                                 }
                             }
@@ -476,9 +897,74 @@ fun AdhkarScreen(
                 }
             }
 
+            }
+
             item {
                 Spacer(modifier = Modifier.height(24.dp))
             }
         }
+    }
+
+    if (showAddPersonalDuaDialog && userPrefs != null) {
+        var duaTitle by remember { mutableStateOf("") }
+        var duaText by remember { mutableStateOf("") }
+        var duaCategory by remember { mutableStateOf("لنفسي") }
+        val categories = listOf("لنفسي", "لوالديّ", "لأهلي وأبنائي", "للرزق والبركة", "للشفاء والعافية", "للمسلمين")
+
+        AlertDialog(
+            onDismissRequest = { showAddPersonalDuaDialog = false },
+            title = { Text("إضافة دعاء خاص", fontWeight = FontWeight.Bold, color = IslamicGreenPrimary) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = duaTitle,
+                        onValueChange = { duaTitle = it },
+                        label = { Text("عنوان الدعاء (مثلاً: دعاء التوفيق)", fontSize = 12.sp) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth().testTag("personal_dua_title_input")
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(categories) { cat ->
+                            FilterChip(
+                                selected = duaCategory == cat,
+                                onClick = { duaCategory = cat },
+                                label = { Text(cat, fontSize = 11.5.sp) }
+                            )
+                        }
+                    }
+                    OutlinedTextField(
+                        value = duaText,
+                        onValueChange = { duaText = it },
+                        label = { Text("نص الدعاء...", fontSize = 12.sp) },
+                        minLines = 3,
+                        maxLines = 6,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth().testTag("personal_dua_text_input")
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (duaText.isNotBlank()) {
+                            userPrefs.addPersonalDua(duaTitle, duaText, duaCategory)
+                            Toast.makeText(context, "تم حفظ دعائك الخاص بنجاح ✨", Toast.LENGTH_SHORT).show()
+                            showAddPersonalDuaDialog = false
+                        }
+                    },
+                    enabled = duaText.isNotBlank(),
+                    colors = ButtonDefaults.buttonColors(containerColor = IslamicGreenPrimary),
+                    modifier = Modifier.testTag("save_personal_dua_btn")
+                ) {
+                    Text("حفظ الدعاء", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAddPersonalDuaDialog = false }) {
+                    Text("إلغاء")
+                }
+            }
+        )
     }
 }

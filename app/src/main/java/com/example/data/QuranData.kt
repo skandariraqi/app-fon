@@ -668,7 +668,54 @@ object QuranData {
         val ratio = (clampedAyah - 1).toDouble() / (surah.ayahCount - 1).toDouble()
         return (startPage + (ratio * spanPages).toInt()).coerceIn(startPage, nextStartPage)
     }
+
+    private val arabicDiacriticsRegex = Regex("[\\u0610-\\u061A\\u064B-\\u065F\\u0670\\u06D6-\\u06ED\\u0640]")
+
+    fun normalizeArabicForSearch(text: String): String {
+        return arabicDiacriticsRegex.replace(text, "")
+            .replace('أ', 'ا')
+            .replace('إ', 'ا')
+            .replace('آ', 'ا')
+            .replace('ٱ', 'ا')
+            .replace('ى', 'ي')
+            .replace('ة', 'ه')
+            .replace('ؤ', 'و')
+            .replace('ئ', 'ي')
+            .replace(Regex("\\s+"), " ")
+            .trim()
+    }
+
+    /**
+     * Full-text diacritic-insensitive search across all 6,236 Quranic Ayat.
+     */
+    fun searchAyat(query: String, limit: Int = 35): List<QuranAyahSearchResult> {
+        val normQuery = normalizeArabicForSearch(query)
+        if (normQuery.length < 2) return emptyList()
+        val results = ArrayList<QuranAyahSearchResult>(limit.coerceAtMost(40))
+        for (surah in surahs) {
+            val ayat = getAyatForSurah(surah.id)
+            for (ayah in ayat) {
+                if (normalizeArabicForSearch(ayah.text).contains(normQuery)) {
+                    results.add(
+                        QuranAyahSearchResult(
+                            surah = surah,
+                            ayah = ayah,
+                            pageNumber = getApproxPageForAyah(surah.id, ayah.number)
+                        )
+                    )
+                    if (results.size >= limit) return results
+                }
+            }
+        }
+        return results
+    }
 }
+
+data class QuranAyahSearchResult(
+    val surah: Surah,
+    val ayah: Ayah,
+    val pageNumber: Int
+)
 
 data class MushafPageData(
     val pageNumber: Int,
