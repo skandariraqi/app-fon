@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -863,7 +864,7 @@ private fun AdminOverviewTab(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 AdminStatTile(
-                    icon = Icons.Filled.MenuBook,
+                    icon = Icons.AutoMirrored.Filled.MenuBook,
                     value = "$publishedUpdates منشور",
                     label = "تحديثات المكتبة ($draftUpdates مسودة)",
                     onClick = { onJumpTab(SadafAdminTab.LIBRARY) },

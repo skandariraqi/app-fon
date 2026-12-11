@@ -63,7 +63,28 @@ fun SadafGoogleSignInCard(
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
     var isLoading by remember { mutableStateOf(false) }
+    var isBrowserLoading by remember { mutableStateOf(false) }
     var authError by remember { mutableStateOf<String?>(null) }
+
+    // Complete any pending Firebase browser OAuth redirect if Activity recreated mid-flow
+    LaunchedEffect(Unit) {
+        val pending = safeFirebaseAuthOrNull(context)?.pendingAuthResult
+        if (pending != null) {
+            isBrowserLoading = true
+            com.example.service.onGoogleBrowserSignInClicked(
+                context = context,
+                onAuthSuccess = {
+                    isBrowserLoading = false
+                    Toast.makeText(context, "مرحباً بك في سحابة سَدْف ☁️", Toast.LENGTH_SHORT).show()
+                },
+                onAuthError = { err ->
+                    isBrowserLoading = false
+                    authError = err
+                },
+                scope = scope
+            )
+        }
+    }
 
     Card(
         modifier = modifier.fillMaxWidth(),
@@ -177,7 +198,7 @@ fun SadafGoogleSignInCard(
                         scope = scope
                     )
                 },
-                enabled = !isLoading,
+                enabled = !isLoading && !isBrowserLoading,
                 colors = ButtonDefaults.buttonColors(containerColor = IslamicGreenPrimary),
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
@@ -197,6 +218,55 @@ fun SadafGoogleSignInCard(
                     Icon(Icons.Filled.AccountCircle, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("المتابعة بحساب Google للمزامنة السحابية", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                }
+            }
+
+            OutlinedButton(
+                onClick = {
+                    isBrowserLoading = true
+                    authError = null
+                    com.example.service.onGoogleBrowserSignInClicked(
+                        context = context,
+                        onAuthSuccess = {
+                            isBrowserLoading = false
+                            Toast.makeText(context, "تم الربط بحساب Google بنجاح ☁️", Toast.LENGTH_SHORT).show()
+                        },
+                        onAuthError = { err ->
+                            isBrowserLoading = false
+                            authError = err
+                            Toast.makeText(context, err, Toast.LENGTH_LONG).show()
+                        },
+                        scope = scope
+                    )
+                },
+                enabled = !isLoading && !isBrowserLoading,
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(
+                    width = if (authError != null) 1.5.dp else 1.dp,
+                    color = if (authError != null) IslamicGreenPrimary else MaterialTheme.colorScheme.outline
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag("google_browser_sign_in_button")
+            ) {
+                if (isBrowserLoading) {
+                    CircularProgressIndicator(
+                        color = IslamicGreenPrimary,
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("جاري فتح تسجيل الدخول الآمن...", fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                } else {
+                    Icon(Icons.Filled.Language, contentDescription = null, modifier = Modifier.size(18.dp), tint = IslamicGreenPrimary)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "الدخول بحساب Google عبر المتصفح الآمن",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.5.sp,
+                        color = IslamicGreenPrimary
+                    )
                 }
             }
         }

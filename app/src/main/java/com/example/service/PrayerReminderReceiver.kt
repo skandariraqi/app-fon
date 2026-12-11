@@ -137,13 +137,19 @@ class PrayerReminderReceiver : BroadcastReceiver() {
             return
         }
 
-        val prayerName = intent.getStringExtra(EXTRA_PRAYER_NAME) ?: "الصلاة"
-        val prayerTime = intent.getStringExtra(EXTRA_PRAYER_TIME) ?: ""
-        val cityName = intent.getStringExtra(EXTRA_CITY_NAME) ?: ""
+        val activeSettings = UserPreferencesRepository(context.applicationContext).settings.value
+        if (!activeSettings.prayerNotifications) {
+            return
+        }
+
+        val prayerName = (intent.getStringExtra(EXTRA_PRAYER_NAME) ?: "الصلاة").trim().take(40).ifBlank { "الصلاة" }
+        val prayerTime = (intent.getStringExtra(EXTRA_PRAYER_TIME) ?: "").trim().take(20)
+        val cityName = (intent.getStringExtra(EXTRA_CITY_NAME) ?: "").trim().take(60)
         val isPrePrayer = intent.getBooleanExtra(EXTRA_IS_PRE_PRAYER, false)
-        val leadMinutes = intent.getIntExtra(EXTRA_LEAD_MINUTES, 10)
-        val alertMode = intent.getStringExtra(EXTRA_ALERT_MODE) ?: "athan"
-        val muadhinId = intent.getStringExtra(EXTRA_MUADHIN_ID) ?: "makkah"
+        val leadMinutes = intent.getIntExtra(EXTRA_LEAD_MINUTES, 10).coerceIn(1, 60)
+        val rawAlertMode = intent.getStringExtra(EXTRA_ALERT_MODE)?.trim() ?: activeSettings.prayerAlertMode
+        val alertMode = if (rawAlertMode in setOf("athan", "notification", "silent")) rawAlertMode else "notification"
+        val muadhinId = (intent.getStringExtra(EXTRA_MUADHIN_ID) ?: activeSettings.selectedMuadhinId).trim().take(32)
 
         if (!isPrePrayer && alertMode == "athan") {
             // Launch reliable Foreground Service with Stop-Athan lockscreen control & offline fallback

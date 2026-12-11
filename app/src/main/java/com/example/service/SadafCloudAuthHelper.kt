@@ -24,6 +24,7 @@ import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
+import com.google.firebase.auth.OAuthProvider
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -36,6 +37,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import java.security.MessageDigest
+
+private const val REGISTERED_DEBUG_SHA1 = "EE:DE:E3:F2:0F:C0:CF:25:F4:25:62:06:1A:65:EA:20:E8:BE:27:08"
 
 /**
  * Runtime diagnostics snapshot to surface clear, actionable reasons if Google Cloud Sync fails to link.
@@ -77,7 +80,6 @@ private fun resolveWebClientIdOrNull(context: Context): String? {
 
 /**
  * Computes the installed APK's active signing certificate SHA-1 fingerprint (colon-separated uppercase hex).
- * Useful to immediately detect unregistered CI/Release keystores if Google Sign-In rejects the build.
  */
 @Suppress("DEPRECATION")
 fun getInstalledApkSha1Fingerprint(context: Context): String? {
@@ -198,8 +200,8 @@ fun attemptAutoSignIn(
 
 /**
  * Interactive Google Sign-In using GetSignInWithGoogleOption (strictly one credential option per request).
- * Handles CancellationException cleanly, logs diagnostics on GetCredentialCancellationException,
- * and surfaces actionable SHA-1/config errors when Play Services immediately aborts the sign-in flow.
+ * If Play Services immediately rejects GetSignInWithGoogleOption (e.g. GMS cooldown or OEM Credential Manager bug),
+ * attempts a separate 1-option GetGoogleIdOption request before surfacing the exact GMS error + browser fallback option.
  */
 fun onGoogleSignInClicked(
     context: Context,
@@ -223,19 +225,53 @@ fun onGoogleSignInClicked(
     val clientId = resolveWebClientIdOrNull(context)
     if (clientId == null) {
         Log.e("Auth", "R.string.default_web_client_id is missing.")
-        onAuthError("معرّف ربط Google (default_web_client_id) غير متوفر في هذه النسخة؛ تأكد من وجود google-services.json عند بناء التطبيق.")
+        onAuthError("معرّف ربط Google (default_web_client_id) غير متوفر في هذه النسخة.")
         return
     }
 
     val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
-    val request = GetCredentialRequest.Builder()
+    val primaryRequest = GetCredentialRequest.Builder()
         .addCredentialOption(signInOption)
         .build()
 
     scope.launch {
         val startedAt = SystemClock.elapsedRealtime()
         try {
-            val cred = credentialManager.getCredential(activity, request).credential
+            val cred = try {
+                credentialManager.getCredential(activity, primaryRequest).credential
+            } catch (cancelEx: GetCredentialCancellationException) {
+                val elapsedPrimary = SystemClock.elapsedRealtime() - startedAt
+                val primaryRaw = cancelEx.errorMessage?.toString() ?: cancelEx.message.orEmpty()
+                Log.w("Auth", "Primary GetSignInWithGoogleOption cancelled after ${elapsedPrimary}ms: $primaryRaw", cancelEx)
+                // If Play Services aborted almost instantaneously (< 1200ms), try separate 1-option GetGoogleIdOption
+                if (elapsedPrimary < 1200L) {
+                    val fallbackOption = GetGoogleIdOption.Builder()
+                        .setFilterByAuthorizedAccounts(false)
+                        .setServerClientId(clientId)
+                        .setAutoSelectEnabled(false)
+                        .build()
+                    val fallbackRequest = GetCredentialRequest.Builder()
+                        .addCredentialOption(fallbackOption)
+                        .build()
+                    credentialManager.getCredential(activity, fallbackRequest).credential
+                } else {
+                    throw cancelEx
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (primaryErr: GetCredentialException) {
+                Log.w("Auth", "Primary GetSignInWithGoogleOption failed (${primaryErr.type}): ${primaryErr.errorMessage}", primaryErr)
+                val fallbackOption = GetGoogleIdOption.Builder()
+                    .setFilterByAuthorizedAccounts(false)
+                    .setServerClientId(clientId)
+                    .setAutoSelectEnabled(false)
+                    .build()
+                val fallbackRequest = GetCredentialRequest.Builder()
+                    .addCredentialOption(fallbackOption)
+                    .build()
+                credentialManager.getCredential(activity, fallbackRequest).credential
+            }
+
             if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
                 auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
@@ -245,33 +281,39 @@ fun onGoogleSignInClicked(
             }
         } catch (e: GetCredentialCancellationException) {
             val elapsedMs = SystemClock.elapsedRealtime() - startedAt
-            val rawMsg = e.errorMessage?.toString() ?: e.message.orEmpty()
+            val rawMsg = e.errorMessage?.toString()?.takeIf { it.isNotBlank() } ?: e.message.orEmpty()
             Log.w("Auth", "Google Sign-In flow cancelled or dismissed after ${elapsedMs}ms: $rawMsg", e)
-            val rapidOrSystemReject = elapsedMs < 1200L ||
+            val rapidOrSystemReject = elapsedMs < 1500L ||
                 rawMsg.contains("blocked", ignoreCase = true) ||
                 rawMsg.contains("reauth", ignoreCase = true) ||
                 rawMsg.contains("developer", ignoreCase = true) ||
                 rawMsg.contains("10")
             val cancelHint = if (rapidOrSystemReject) {
                 val sha1 = getInstalledApkSha1Fingerprint(context)
-                if (!sha1.isNullOrBlank()) {
-                    "تعذر إكمال الربط مع خدمات Google (رفض فوري للجلسة). غالباً بصمة توقيع هذه النسخة (SHA-1) غير مضافة في Firebase Console:\n$sha1"
+                val isRegisteredSha = sha1 != null && sha1.equals(REGISTERED_DEBUG_SHA1, ignoreCase = true)
+                val detailSuffix = if (rawMsg.isNotBlank()) "\nالسبب التقني: $rawMsg" else ""
+                if (isRegisteredSha) {
+                    "أوقفت خدمات Google Play نافذة الدخول السريع على هذا الجهاز (غالباً بسبب تقييد مؤقت بعد محاولات سابقة أو إعدادات مدير كلمات المرور في الهاتف). اضغط زر «الدخول عبر المتصفح الآمن» بالأسفل لإتمام الربط فوراً.$detailSuffix"
+                } else if (!sha1.isNullOrBlank()) {
+                    "بصمة التوقيع (SHA-1) لهذه النسخة مختلفة عن المسجلة في Firebase:\n$sha1\nيمكنك استخدام «الدخول عبر المتصفح الآمن» بالأسفل لإتمام الربط مباشرة.$detailSuffix"
                 } else {
-                    "تعذر فتح نافذة اختيار حساب Google؛ تأكد من تسجيل حساب Google في الهاتف وتطابق بصمة التوقيع (SHA-1) في Firebase Console."
+                    "تعذر فتح نافذة الدخول السريع؛ جرّب زر «الدخول عبر المتصفح الآمن» بالأسفل.$detailSuffix"
                 }
             } else {
-                "تم إلغاء نافذة اختيار حساب Google. اضغط الزر مرة أخرى لإتمام الربط."
+                "تم إلغاء نافذة اختيار حساب Google. اضغط الزر مرة أخرى أو استخدم «الدخول عبر المتصفح الآمن» بالأسفل."
             }
             onAuthCancelled(cancelHint)
         } catch (e: CancellationException) {
             // Rethrow so LeftCompositionCancellationException on unmount never logs as failure
             throw e
         } catch (e: NoCredentialException) {
-            Log.w("Auth", "No Google credentials available: ${e.message}", e)
-            onAuthError("لم يتم العثور على حساب Google مسجّل على هاتفك. أضف حساب Google من إعدادات الهاتف ثم أعد المحاولة.")
+            val rawMsg = e.errorMessage?.toString()?.takeIf { it.isNotBlank() } ?: e.message.orEmpty()
+            Log.w("Auth", "No Google credentials available: $rawMsg", e)
+            val detailSuffix = if (rawMsg.isNotBlank()) "\nالسبب التقني: $rawMsg" else ""
+            onAuthError("لم تظهر حسابات Google في النافذة السريعة لهذا الجهاز. اضغط «الدخول عبر المتصفح الآمن» بالأسفل لإتمام الربط مباشرة.$detailSuffix")
         } catch (e: GetCredentialException) {
             Log.e("Auth", "Google CredentialManager error (${e.type}): ${e.errorMessage}", e)
-            val rawMsg = e.errorMessage?.toString() ?: e.localizedMessage ?: e.type
+            val rawMsg = e.errorMessage?.toString()?.takeIf { it.isNotBlank() } ?: e.localizedMessage ?: e.type
             onAuthError(mapFriendlyGoogleAuthError(context, rawMsg))
         } catch (e: Exception) {
             Log.e("Auth", "Google Sign-In failed", e)
@@ -281,23 +323,72 @@ fun onGoogleSignInClicked(
     }
 }
 
+/**
+ * Official Firebase Google Sign-In via Chrome Custom Tab (OAuthProvider "google.com").
+ * Uses the exact same Google Sign-In provider in Firebase Auth, bypassing GMS Credential Manager cooldowns
+ * or OEM (e.g. Honor/Huawei) bottom-sheet restrictions.
+ */
+fun onGoogleBrowserSignInClicked(
+    context: Context,
+    onAuthSuccess: () -> Unit,
+    onAuthError: (String) -> Unit,
+    scope: CoroutineScope
+) {
+    val auth = safeFirebaseAuthOrNull(context)
+    if (auth == null) {
+        onAuthError("ملف إعدادات Firebase غير مدمج في هذه النسخة.")
+        return
+    }
+    val activity = context.findActivity()
+    if (activity == null) {
+        onAuthError("تعذر فتح المتصفح الآمن لتسجيل الدخول.")
+        return
+    }
+    scope.launch {
+        try {
+            val pending = auth.pendingAuthResult
+            val result = if (pending != null) {
+                pending.await()
+            } else {
+                val provider = OAuthProvider.newBuilder("google.com")
+                    .setScopes(listOf("email", "profile"))
+                    .addCustomParameter("prompt", "select_account")
+                    .build()
+                auth.startActivityForSignInWithProvider(activity, provider).await()
+            }
+            if (result.user != null) {
+                onAuthSuccess()
+            } else {
+                onAuthError("لم يكتمل تسجيل الدخول عبر المتصفح الآمن؛ أعد المحاولة.")
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e("Auth", "Google browser OAuth sign-in failed", e)
+            val raw = e.localizedMessage ?: e.message ?: e.javaClass.simpleName
+            onAuthError("تعذر إتمام الربط عبر المتصفح الآمن: $raw")
+        }
+    }
+}
+
 private fun mapFriendlyGoogleAuthError(context: Context, rawMsg: String): String {
+    val sha1 = getInstalledApkSha1Fingerprint(context)
+    val isRegisteredSha = sha1 != null && sha1.equals(REGISTERED_DEBUG_SHA1, ignoreCase = true)
     return when {
         rawMsg.contains("10") || rawMsg.contains("DEVELOPER_ERROR", ignoreCase = true) || rawMsg.contains("28444") -> {
-            val sha1 = getInstalledApkSha1Fingerprint(context)
-            val shaSuffix = if (!sha1.isNullOrBlank()) "\nبصمة هذه النسخة (SHA-1):\n$sha1" else ""
-            "بصمة التوقيع (SHA-1) لهذه النسخة غير مسجلة في Firebase Console.$shaSuffix"
+            val shaSuffix = if (!isRegisteredSha && !sha1.isNullOrBlank()) "\nبصمة هذه النسخة (SHA-1):\n$sha1" else ""
+            "تعذر التحقق من جلسة الدخول السريع ($rawMsg).$shaSuffix\nجرّب زر «الدخول عبر المتصفح الآمن» بالأسفل."
         }
         rawMsg.contains("16") || rawMsg.contains("CANCELED", ignoreCase = true) ->
-            "تم إيقاف نافذة تسجيل الدخول من خدمات Google Play. جرّب إعادة المحاولة أو تحقق من بصمة التوقيع (SHA-1)."
+            "أوقفت خدمات Google Play نافذة الدخول السريع ($rawMsg). اضغط زر «الدخول عبر المتصفح الآمن» بالأسفل لإتمام الربط."
         rawMsg.contains("network", ignoreCase = true) || rawMsg.contains("7:") ->
             "تعذر الاتصال بخوادم Google؛ يرجى التحقق من اتصال الإنترنت والمحاولة مجدداً."
         rawMsg.contains("No credential", ignoreCase = true) || rawMsg.contains("28433") ->
-            "لم يتم العثور على حساب Google متاح في هاتفك أو تم رفض الإذن من خدمات Google Play."
+            "لم تتوفر بيانات حساب Google في النافذة السريعة ($rawMsg). اضغط زر «الدخول عبر المتصفح الآمن» بالأسفل."
         rawMsg.contains("configuration", ignoreCase = true) || rawMsg.contains("disabled", ignoreCase = true) ->
             "مزود تسجيل الدخول بحساب Google غير مفعّل في Firebase Console (Authentication ← Sign-in method ← Google)."
         else ->
-            "تعذر تسجيل الدخول بحساب Google: $rawMsg"
+            "تعذر تسجيل الدخول السريع: $rawMsg\nيمكنك استخدام «الدخول عبر المتصفح الآمن» بالأسفل."
     }
 }
 
