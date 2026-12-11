@@ -93,18 +93,11 @@ fun configureAppCheck(context: Context, intent: Intent?) {
 }
 
 private fun installRecaptchaProviderIfConfigured(context: Context): Boolean {
-    val resId = context.resources.getIdentifier(
-        RECAPTCHA_SITE_KEY_RES,
-        "string",
-        context.packageName
-    )
-    if (resId == 0) {
-        Log.e(APP_CHECK_TAG, "recaptcha_site_key string resource not found in package.")
-        return false
-    }
-    val siteKey = context.getString(resId)
+    val siteKey = runCatching {
+        context.getString(com.example.R.string.recaptcha_site_key).trim()
+    }.getOrNull().orEmpty()
     if (siteKey.isBlank()) {
-        Log.e(APP_CHECK_TAG, "recaptcha_site_key resource string is blank.")
+        Log.e(APP_CHECK_TAG, "recaptcha_site_key resource string is blank or missing.")
         return false
     }
     val appCheck = FirebaseAppCheck.getInstance()

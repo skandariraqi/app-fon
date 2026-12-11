@@ -114,11 +114,42 @@ fun SadafGoogleSignInCard(
             )
 
             if (authError != null) {
-                Text(
-                    text = authError!!,
-                    color = Color(0xFFDC2626),
-                    fontSize = 12.sp
-                )
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = Color(0xFFFEF2F2),
+                    border = BorderStroke(1.dp, Color(0xFFFECACA)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = authError!!,
+                            color = Color(0xFFB91C1C),
+                            fontSize = 12.sp,
+                            lineHeight = 18.sp
+                        )
+                        val diagSha1 = remember(context) {
+                            com.example.service.getInstalledApkSha1Fingerprint(context)
+                        }
+                        if (authError!!.contains("SHA-1") && !diagSha1.isNullOrBlank()) {
+                            TextButton(
+                                onClick = {
+                                    val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                                    cm?.setPrimaryClip(android.content.ClipData.newPlainText("Sadaf SHA-1", diagSha1))
+                                    Toast.makeText(context, "تم نسخ بصمة SHA-1", Toast.LENGTH_SHORT).show()
+                                },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                modifier = Modifier.testTag("copy_apk_sha1_button")
+                            ) {
+                                Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(15.dp), tint = Color(0xFFB91C1C))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("نسخ بصمة SHA-1 للنسخة الحالية", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFFB91C1C))
+                            }
+                        }
+                    }
+                }
             }
 
             Button(
@@ -137,8 +168,11 @@ fun SadafGoogleSignInCard(
                             authError = err
                             Toast.makeText(context, err, Toast.LENGTH_LONG).show()
                         },
-                        onAuthCancelled = {
+                        onAuthCancelled = { cancelHint ->
                             isLoading = false
+                            if (!cancelHint.isNullOrBlank()) {
+                                authError = cancelHint
+                            }
                         },
                         scope = scope
                     )

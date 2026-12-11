@@ -530,7 +530,19 @@ class SadafCloudViewModel(
             _syncMessage.value = if (res.isSuccess) {
                 "تم رفع ومزامنة ختمتك وفواصلك وإنجازاتك إلى السحابة بنجاح"
             } else {
-                "تعذر رفع النسخة السحابية حالياً، تأكد من الاتصال بالإنترنت"
+                val ex = res.exceptionOrNull()
+                val fsEx = generateSequence(ex) { it.cause }
+                    .filterIsInstance<FirebaseFirestoreException>()
+                    .firstOrNull()
+                when (fsEx?.code) {
+                    FirebaseFirestoreException.Code.PERMISSION_DENIED ->
+                        "تم رفض صلاحية الكتابة السحابية؛ جرّب تسجيل الخروج ثم إعادة الدخول بحساب Google."
+                    FirebaseFirestoreException.Code.UNAVAILABLE,
+                    FirebaseFirestoreException.Code.DEADLINE_EXCEEDED ->
+                        "تعذر الاتصال بخادم المزامنة السحابية حالياً؛ تأكد من اتصال الإنترنت."
+                    else ->
+                        "تعذر رفع النسخة السحابية حالياً: ${fsEx?.message ?: ex?.localizedMessage ?: "تأكد من الاتصال بالإنترنت"}"
+                }
             }
         }
     }

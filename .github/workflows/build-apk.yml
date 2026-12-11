@@ -38,19 +38,27 @@ jobs:
         run: |
           mkdir -p app
 
-          # 1. Signing key setup (strictly from GitHub Secrets — zero embedded signing keys in workflow YAML)
+          # 1. Signing key setup (strictly from GitHub Secrets or tracked debug.keystore.base64)
           if [ -n "$RELEASE_KEYSTORE_BASE64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
             echo "$RELEASE_KEYSTORE_BASE64" | tr -d '\n\r ' | base64 -d > my-upload-key.jks
             echo "BUILD_VARIANT=release" >> "$GITHUB_ENV"
+            ACTIVE_KEYSTORE="my-upload-key.jks"
+            ACTIVE_ALIAS="upload"
+            ACTIVE_STOREPASS="$STORE_PASSWORD"
             echo "Release signing keystore loaded securely from GitHub Secrets."
           else
             echo "BUILD_VARIANT=debug" >> "$GITHUB_ENV"
+            ACTIVE_KEYSTORE="debug.keystore"
+            ACTIVE_ALIAS="androiddebugkey"
+            ACTIVE_STOREPASS="android"
             if [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
               echo "$DEBUG_KEYSTORE_BASE64" | tr -d '\n\r ' | base64 -d > debug.keystore
+              echo "Debug keystore loaded from DEBUG_KEYSTORE_BASE64 secret."
             elif [ -f "debug.keystore.base64" ]; then
               tr -d '\n\r ' < debug.keystore.base64 | base64 -d > debug.keystore
+              echo "Debug keystore decoded from tracked debug.keystore.base64."
             else
-              echo "Generating ephemeral CI debug keystore (add RELEASE_KEYSTORE_BASE64 secret for signed Release builds)."
+              echo "::warning::Neither DEBUG_KEYSTORE_BASE64 secret nor debug.keystore.base64 was found! Ephemeral keystores break Google Sign-In/Cloud Sync because their SHA-1 is not registered in Firebase Console."
               keytool -genkey -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
             fi
           fi
@@ -68,7 +76,19 @@ jobs:
           elif [ -f "app/google-services.json" ]; then
             echo "Using workspace app/google-services.json"
           else
-            echo "::warning::app/google-services.json not found. Set GOOGLE_SERVICES_JSON_BASE64 in GitHub Secrets."
+            echo "::error::app/google-services.json is missing! Add GOOGLE_SERVICES_JSON_BASE64 in GitHub Secrets or commit app/google-services.json so Google Sign-In & Cloud Sync work."
+            exit 1
+          fi
+
+          # 3. Verify signing keystore SHA-1 against app/google-services.json so Google Sign-In never silently breaks
+          ACTIVE_SHA1=$(keytool -list -v -keystore "$ACTIVE_KEYSTORE" -alias "$ACTIVE_ALIAS" -storepass "$ACTIVE_STOREPASS" 2>/dev/null | grep -m1 'SHA1:' | awk '{print $2}')
+          ACTIVE_SHA1_LOWER=$(echo "$ACTIVE_SHA1" | tr -d ':' | tr '[:upper:]' '[:lower:]')
+          echo "ACTIVE_SIGNING_SHA1=${ACTIVE_SHA1}" >> "$GITHUB_ENV"
+          echo "Active APK signing SHA-1: ${ACTIVE_SHA1}"
+          if [ -n "$ACTIVE_SHA1_LOWER" ] && grep -qi "$ACTIVE_SHA1_LOWER" app/google-services.json; then
+            echo "SHA-1 verified against app/google-services.json — Google Sign-In & Cloud Sync ready."
+          else
+            echo "::warning::Active APK signing SHA-1 (${ACTIVE_SHA1}) is NOT registered in app/google-services.json! Add this SHA-1 in Firebase Console -> Project Settings -> Android App, then update google-services.json so Google Sign-In works."
           fi
 
           if [ -f ".env.example" ]; then
