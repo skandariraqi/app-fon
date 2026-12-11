@@ -835,4 +835,115 @@ test("Feedback Tickets, Admin Broadcasts & Release Notes: strict user/admin boun
   await assertSucceeds(aliceDb.collection("app_config").doc("release_notes").get());
 });
 
+test("AppTelemetry (/app_telemetry/{userId}) and expanded app_config feature flags rules", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const ownerAdminDb = testEnv
+    .authenticatedContext(ADMIN_UID, {
+      email: "skandar.iraqi@gmail.com",
+      email_verified: true,
+    })
+    .firestore();
+
+  const firstTs = new Date(Date.now() - 10000);
+  const laterTs = new Date(Date.now() - 1000);
+
+  const aliceTelemetry = {
+    userId: ALICE_UID,
+    appVersion: "1.3.0",
+    versionCode: 4,
+    androidSdk: 35,
+    deviceModel: "Samsung SM-S918B",
+    countryCode: "IQ",
+    sessionsCount: 1,
+    lastActiveDateKey: "2026-12-11",
+    firstSeenAt: firstTs,
+    lastSeenAt: firstTs,
+  };
+
+  // Unauthenticated access denied
+  await assertFails(unauthDb.collection("app_telemetry").doc(ALICE_UID).set(aliceTelemetry));
+  await assertFails(unauthDb.collection("app_telemetry").get());
+
+  // Cross-user creation or fake initial session count denied
+  await assertFails(bobDb.collection("app_telemetry").doc(ALICE_UID).set(aliceTelemetry));
+  await assertFails(
+    aliceDb.collection("app_telemetry").doc(ALICE_UID).set({
+      ...aliceTelemetry,
+      sessionsCount: 99,
+    })
+  );
+
+  // Valid first heartbeat create by owner succeeds
+  await assertSucceeds(aliceDb.collection("app_telemetry").doc(ALICE_UID).set(aliceTelemetry));
+  await assertSucceeds(aliceDb.collection("app_telemetry").doc(ALICE_UID).get());
+
+  // Valid partial session update succeeds
+  await assertSucceeds(
+    aliceDb.collection("app_telemetry").doc(ALICE_UID).update({
+      appVersion: "1.3.0",
+      versionCode: 4,
+      androidSdk: 35,
+      deviceModel: "Samsung SM-S918B",
+      countryCode: "IQ",
+      sessionsCount: 2,
+      lastActiveDateKey: "2026-12-11",
+      lastSeenAt: laterTs,
+    })
+  );
+
+  // Tampering with immutable firstSeenAt or inflating sessionsCount fails
+  await assertFails(
+    aliceDb.collection("app_telemetry").doc(ALICE_UID).update({
+      firstSeenAt: laterTs,
+      lastSeenAt: laterTs,
+    })
+  );
+  await assertFails(
+    aliceDb.collection("app_telemetry").doc(ALICE_UID).update({
+      sessionsCount: 500,
+      lastSeenAt: laterTs,
+    })
+  );
+
+  // Regular users cannot read other users' telemetry or list the collection
+  await assertFails(bobDb.collection("app_telemetry").doc(ALICE_UID).get());
+  await assertFails(aliceDb.collection("app_telemetry").get());
+  await assertFails(bobDb.collection("app_telemetry").get());
+
+  // Verified admin can list and read all telemetry records
+  await assertSucceeds(ownerAdminDb.collection("app_telemetry").get());
+  await assertSucceeds(ownerAdminDb.collection("app_telemetry").doc(ALICE_UID).get());
+
+  // Expanded app_config/global with all 12 feature flags succeeds for admin
+  await assertSucceeds(
+    ownerAdminDb.collection("app_config").doc("global").set({
+      announcementActive: true,
+      announcementTitle: "تحديث سَدْف الجديد",
+      announcementBody: "أضفنا الشرح المنهجي للتجويد ولوحة إحصائيات الإدارة.",
+      announcementBadge: "تحديث",
+      announcementLinkUrl: "https://skandariraqi.github.io/app-fon/",
+      maintenanceNotice: "",
+      dailyWisdomMessage: "خيركم من تعلم القرآن وعلمه",
+      enableQuizGame: true,
+      enableHifzStudio: true,
+      enableZakatSeasons: true,
+      enableCardStudio: true,
+      enableMosqueFinder: true,
+      enableSupportPage: true,
+      enableTajweedCoach: true,
+      enableMaherVoice: true,
+      enableHijriCalendar: true,
+      enableKhatmahCircles: true,
+      enableLearningPaths: true,
+      enableWorshipTracker: true,
+      minRecommendedVersion: "1.3.0",
+      updatedBy: "skandar.iraqi@gmail.com",
+      updatedAt: laterTs,
+    })
+  );
+});
+
+
 

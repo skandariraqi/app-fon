@@ -430,8 +430,9 @@ class SadafCloudRepository(
                 }
             }
 
-            // 2. Delete root user sync profile document
+            // 2. Delete root user sync profile document & active-session telemetry record
             runCatching { userDoc.delete().await() }
+            runCatching { db.collection("app_telemetry").document(uid).delete().await() }
 
             // 3. Delete Firebase Auth account
             val currentUser = auth.currentUser

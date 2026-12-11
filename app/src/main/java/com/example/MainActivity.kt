@@ -253,6 +253,14 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
                     }
                 }
             }
+            launch {
+                runCatching {
+                    val s = userPrefs.settings.value
+                    val hint = s.autoLocationCountry.ifBlank { s.autoLocationCountryCode }
+                    com.example.service.SadafAdminAnalyticsRepository(context.applicationContext)
+                        .recordSessionHeartbeat(countryHint = hint)
+                }
+            }
             val communityRepo = runCatching { com.example.service.SadafCommunityRepository(context.applicationContext) }.getOrNull()
             if (communityRepo != null) {
                 launch {
@@ -287,6 +295,27 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
         contract = ActivityResultContracts.RequestPermission()
     ) { /* result handled gracefully */ }
 
+    val coroutineScope = rememberCoroutineScope()
+    val onboardingLocationLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { result ->
+        val granted = result[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            result[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        if (granted) {
+            coroutineScope.launch {
+                val resolved = LocationHelper.detectAndResolveLocation(context)
+                if (resolved != null) {
+                    userPrefs.saveAutoDetectedLocation(resolved)
+                    SadafPrayerWidgetProvider.updateAllWidgets(context)
+                    PrayerReminderScheduler.scheduleNext(context)
+                }
+            }
+        }
+    }
+
+    val userSettingsState by userPrefs.settings.collectAsState()
+    val needsOnboarding = !userSettingsState.onboardingCompleted
+
     LaunchedEffect(Unit) {
         if (showDawnSplash) {
             kotlinx.coroutines.delay(1500L)
@@ -307,9 +336,9 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
         }
     }
 
-    // Defer interactive system prompts (notification permission + Google One-Tap) until after Dawn Splash fades
-    LaunchedEffect(showDawnSplash) {
-        if (!showDawnSplash && !launchPromptsCompleted) {
+    // Defer interactive system prompts (notification permission + Google One-Tap) until after Dawn Splash & onboarding finish
+    LaunchedEffect(showDawnSplash, needsOnboarding) {
+        if (!showDawnSplash && !needsOnboarding && !launchPromptsCompleted) {
             launchPromptsCompleted = true
             kotlinx.coroutines.delay(300L)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -387,19 +416,24 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        bottomBar = {
-            // Only show bottom navigation when not in full-screen sub-pages or settings
-            if (!isAnySubScreenOpen && currentDestination != MainDestination.SETTINGS) {
-                NavigationBar(
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val isWideScreen = maxWidth >= 600.dp
+        val showPrimaryNav = !isAnySubScreenOpen && currentDestination != MainDestination.SETTINGS
+
+        Row(modifier = Modifier.fillMaxSize()) {
+            // Adaptive NavigationRail for Tablets / Foldables (>= 600.dp)
+            if (isWideScreen && showPrimaryNav) {
+                NavigationRail(
                     containerColor = MaterialTheme.colorScheme.surface,
-                    modifier = Modifier.testTag("main_bottom_nav")
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start))
+                        .testTag("main_nav_rail")
                 ) {
+                    Spacer(Modifier.height(12.dp))
                     MainDestination.bottomNavItems.forEach { destination ->
                         val isSelected = currentDestination == destination
-                        NavigationBarItem(
+                        NavigationRailItem(
                             selected = isSelected,
                             onClick = {
                                 if (destination == MainDestination.LIBRARY && currentDestination != MainDestination.LIBRARY) {
@@ -420,44 +454,94 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
                                 Text(
                                     text = destination.title,
                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                    fontSize = 10.sp,
+                                    fontSize = 11.sp,
                                     maxLines = 1,
                                     softWrap = false,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             },
-                            colors = NavigationBarItemDefaults.colors(
+                            colors = NavigationRailItemDefaults.colors(
                                 selectedIconColor = IslamicGreenPrimary,
                                 selectedTextColor = IslamicGreenPrimary,
                                 indicatorColor = MaterialTheme.colorScheme.primaryContainer
                             ),
-                            modifier = Modifier.testTag("nav_item_${destination.name.lowercase()}")
+                            modifier = Modifier.testTag("nav_rail_item_${destination.name.lowercase()}")
                         )
                     }
                 }
+                VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
-        }
-    ) { innerPadding ->
-        Surface(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
-            color = MaterialTheme.colorScheme.background
-        ) {
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.TopCenter
-            ) {
-                Box(
-                    modifier = if (activeSurahForReading != null) {
-                        Modifier.fillMaxSize()
-                    } else {
-                        Modifier
-                            .fillMaxHeight()
-                            .widthIn(max = 760.dp)
-                            .fillMaxWidth()
+
+            Scaffold(
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+                bottomBar = {
+                    // Compact phone bottom navigation
+                    if (!isWideScreen && showPrimaryNav) {
+                        NavigationBar(
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            modifier = Modifier.testTag("main_bottom_nav")
+                        ) {
+                            MainDestination.bottomNavItems.forEach { destination ->
+                                val isSelected = currentDestination == destination
+                                NavigationBarItem(
+                                    selected = isSelected,
+                                    onClick = {
+                                        if (destination == MainDestination.LIBRARY && currentDestination != MainDestination.LIBRARY) {
+                                            libraryInitialTab = 0
+                                        }
+                                        if (destination == MainDestination.ADHKAR) {
+                                            adhkarOpenPersonalDuas = false
+                                        }
+                                        navigateToDestination(destination)
+                                    },
+                                    icon = {
+                                        Icon(
+                                            imageVector = if (isSelected) destination.selectedIcon else destination.unselectedIcon,
+                                            contentDescription = destination.title
+                                        )
+                                    },
+                                    label = {
+                                        Text(
+                                            text = destination.title,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                            fontSize = 10.sp,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    },
+                                    colors = NavigationBarItemDefaults.colors(
+                                        selectedIconColor = IslamicGreenPrimary,
+                                        selectedTextColor = IslamicGreenPrimary,
+                                        indicatorColor = MaterialTheme.colorScheme.primaryContainer
+                                    ),
+                                    modifier = Modifier.testTag("nav_item_${destination.name.lowercase()}")
+                                )
+                            }
+                        }
                     }
+                }
+            ) { innerPadding ->
+                Surface(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding),
+                    color = MaterialTheme.colorScheme.background
                 ) {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.TopCenter
+                    ) {
+                        Box(
+                            modifier = if (activeSurahForReading != null) {
+                                Modifier.fillMaxSize()
+                            } else {
+                                Modifier
+                                    .fillMaxHeight()
+                                    .widthIn(max = if (isWideScreen) 840.dp else 760.dp)
+                                    .fillMaxWidth()
+                            }
+                        ) {
             when {
                 // Custom Dawah & Visual Tadabbur Card Studio Screen (overlays Mushaf/Tadabbur cleanly)
                 isCardCreatorOpen -> {
@@ -629,7 +713,7 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
                         },
                         onOpenAdminSupportManager = {
                             isSupportSadafOpen = false
-                            adminInitialTab = 5
+                            adminInitialTab = SadafAdminTab.SUPPORT
                             isAdminConsoleOpen = true
                         },
                         onBack = { isSupportSadafOpen = false }
@@ -831,11 +915,11 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
                                 onOpenOfflineDownloads = { isOfflineDownloadsOpen = true },
                                 onOpenSupportSadaf = { isSupportSadafOpen = true },
                                 onOpenAdminConsole = {
-                                    adminInitialTab = 0
+                                    adminInitialTab = SadafAdminTab.OVERVIEW
                                     isAdminConsoleOpen = true
                                 },
                                 onOpenAdminSocialChannels = {
-                                    adminInitialTab = 9
+                                    adminInitialTab = SadafAdminTab.SOCIAL
                                     isAdminConsoleOpen = true
                                 },
                                 onBack = { navigateToDestination(MainDestination.HOME) }
@@ -847,6 +931,23 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
                 }
             }
         }
+        }
+    }
+
+    // First-run 3-step Onboarding Overlay for brand-new installs
+    if (needsOnboarding && !showDawnSplash) {
+        SadafOnboardingScreen(
+            userPrefs = userPrefs,
+            onRequestGpsLocation = {
+                onboardingLocationLauncher.launch(
+                    arrayOf(
+                        Manifest.permission.ACCESS_FINE_LOCATION,
+                        Manifest.permission.ACCESS_COARSE_LOCATION
+                    )
+                )
+            },
+            onCompleted = { /* onboardingCompleted StateFlow updates automatically */ }
+        )
     }
 
     // Serene Dawn Splash Overlay for «سَدْف»

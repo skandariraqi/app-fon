@@ -71,14 +71,19 @@ class ExampleRobolectricTest {
       {
         "elements": [
           {"type": "node", "id": 1, "lat": 33.3180, "lon": 44.3700, "tags": {"name:ar": "جامع الإمام الأعظم", "addr:suburb": "الأعظمية"}},
-          {"type": "way", "id": 2, "center": {"lat": 33.3155, "lon": 44.3665}, "tags": {"name": "مسجد النور", "addr:street": "شارع فلسطين"}}
+          {"type": "way", "id": 2, "center": {"lat": 33.3155, "lon": 44.3665}, "tags": {"name": "مسجد النور", "addr:street": "شارع فلسطين"}},
+          {"type": "node", "id": 3, "lat": 33.3165, "lon": 44.3672, "tags": {"name": "مصلى الرحمة"}},
+          {"type": "way", "id": 4, "center": {"lat": 33.3160, "lon": 44.3668}, "tags": {"highway": "residential", "name": "شارع الجامع"}},
+          {"type": "node", "id": 5, "lat": 33.3158, "lon": 44.3666, "tags": {"amenity": "place_of_worship", "religion": "christian", "name": "كنيسة السلام"}}
         ]
       }
     """.trimIndent()
     val mosques = com.example.service.LocationHelper.parseOverpassMosquesJson(sampleJson, 33.3152, 44.3661)
-    assertEquals(2, mosques.size)
+    assertEquals(3, mosques.size)
     assertTrue("Mosques should be sorted ascending by distance", mosques[0].distanceMeters <= mosques[1].distanceMeters)
     assertEquals("مسجد النور", mosques[0].name)
+    assertEquals("مصلى الرحمة", mosques[1].name)
+    assertEquals("جامع الإمام الأعظم", mosques[2].name)
   }
 
   @Test
@@ -234,5 +239,112 @@ class ExampleRobolectricTest {
     assertEquals(3, v1Result.restoredPages)
     assertEquals(1, v1Result.restoredSurahs)
   }
+
+  @Test
+  fun `verify github releases apk downloads json parser aggregates accurately`() {
+    val sampleReleases = """
+      [
+        {
+          "tag_name": "v1.3.0",
+          "name": "سَدْف 1.3.0",
+          "draft": false,
+          "published_at": "2026-12-10T14:00:00Z",
+          "assets": [
+            {"name": "sadaf-v1.3.0.apk", "size": 31457280, "download_count": 142},
+            {"name": "checksums.txt", "size": 1024, "download_count": 99}
+          ]
+        },
+        {
+          "tag_name": "v1.2.0",
+          "name": "سَدْف 1.2.0",
+          "draft": false,
+          "published_at": "2026-12-01T09:00:00Z",
+          "assets": [
+            {"name": "sadaf-v1.2.0-arm64.apk", "size": 26214400, "download_count": 85},
+            {"name": "sadaf-v1.2.0-universal.apk", "size": 30408704, "download_count": 23}
+          ]
+        },
+        {
+          "tag_name": "v1.4.0-draft",
+          "name": "Draft Release",
+          "draft": true,
+          "published_at": "2026-12-11T00:00:00Z",
+          "assets": [
+            {"name": "sadaf-draft.apk", "size": 31457280, "download_count": 500}
+          ]
+        }
+      ]
+    """.trimIndent()
+
+    val snap = com.example.service.SadafAdminAnalyticsRepository.parseGithubReleasesDownloadsJson(sampleReleases)
+    assertEquals(null, snap.errorMessage)
+    assertEquals(250, snap.totalApkDownloads)
+    assertEquals("v1.3.0", snap.latestReleaseTag)
+    assertEquals(142, snap.latestReleaseDownloads)
+    assertEquals(2, snap.releasesCount)
+    assertEquals(2, snap.releases.size)
+    assertEquals(30.0, snap.releases[0].apkSizeMb, 0.1)
+    assertEquals(108, snap.releases[1].downloadCount)
+  }
+
+  @Test
+  fun `verify first-run onboarding state and returning-user auto-bypass`() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val prefs = context.getSharedPreferences("zad_al_muslim_prefs", Context.MODE_PRIVATE)
+    prefs.edit().clear().commit()
+
+    // Brand-new install should show onboarding
+    val freshRepo = com.example.service.UserPreferencesRepository(context)
+    assertEquals(false, freshRepo.settings.value.onboardingCompleted)
+
+    // Completing onboarding persists true across repository reloads
+    freshRepo.markOnboardingCompleted()
+    assertEquals(true, freshRepo.settings.value.onboardingCompleted)
+    val reloadedRepo = com.example.service.UserPreferencesRepository(context)
+    assertEquals(true, reloadedRepo.settings.value.onboardingCompleted)
+
+    // Returning user upgrading from an older version (has saved city, no onboarding flag) skips onboarding
+    prefs.edit().clear().putString("selected_city_id", "baghdad").commit()
+    val returningRepo = com.example.service.UserPreferencesRepository(context)
+    assertEquals(true, returningRepo.settings.value.onboardingCompleted)
+  }
+
+  @Test
+  fun `verify customizable home quick shortcuts persistence and max limit`() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    context.getSharedPreferences("zad_al_muslim_prefs", Context.MODE_PRIVATE).edit().clear().commit()
+
+    val repo = com.example.service.UserPreferencesRepository(context)
+    assertEquals(
+      com.example.service.UserSettings.DEFAULT_HOME_SHORTCUT_IDS,
+      repo.settings.value.pinnedHomeShortcutIds
+    )
+
+    repo.setPinnedHomeShortcuts(listOf("mushaf", "hijri", "duas"))
+    assertEquals(listOf("mushaf", "hijri", "duas"), repo.settings.value.pinnedHomeShortcutIds)
+
+    val reloaded = com.example.service.UserPreferencesRepository(context)
+    assertEquals(listOf("mushaf", "hijri", "duas"), reloaded.settings.value.pinnedHomeShortcutIds)
+
+    // Clamping to max 8 distinct shortcuts
+    reloaded.setPinnedHomeShortcuts(
+      listOf("mushaf", "tajweed", "maher", "hijri", "prayer", "adhkar", "duas", "tasbih", "zakat", "names")
+    )
+    assertEquals(8, reloaded.settings.value.pinnedHomeShortcutIds.size)
+  }
+
+  @Test
+  fun `verify update checker targets immutable latest release endpoints`() {
+    assertTrue(
+      com.example.service.SadafUpdateChecker.RELEASE_VERSION_MANIFEST_URL.contains("/releases/latest/")
+    )
+    assertTrue(
+      com.example.service.SadafUpdateChecker.GITHUB_LATEST_RELEASE_API.endsWith("/releases/latest")
+    )
+    assertTrue(
+      com.example.service.SadafUpdateChecker.DEFAULT_APK_DOWNLOAD_URL.endsWith("/releases/latest")
+    )
+  }
 }
+
 

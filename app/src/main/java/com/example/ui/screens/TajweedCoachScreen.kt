@@ -40,15 +40,18 @@ import com.example.service.TajweedAudioRecorder
 import com.example.service.TajweedCoachViewModel
 import com.example.service.TajweedEvalUiState
 import com.example.service.UserPreferencesRepository
+import com.example.ui.theme.AmiriFontFamily
+import com.example.ui.theme.IslamicGoldLight
 import com.example.ui.theme.IslamicGoldPrimary
 import com.example.ui.theme.IslamicGreenLight
 import com.example.ui.theme.IslamicGreenPrimary
+import kotlinx.coroutines.launch
 
 /**
  * Interactive Tajweed Coach («المُعلِّم التفاعلي للتجويد»):
  * - Always-Visible Pinned Ayah Stage Card at top + Docked Audio/Mic Bar at bottom so the learner
  *   ALWAYS sees the Quranic verse while listening to the Sheikh and reciting aloud.
- * - Mode 0: 12-Lesson Structured Tajweed Curriculum.
+ * - Mode 0: 22-Lesson Methodical Tajweed Curriculum across all 7 canonical branches.
  * - Mode 1: Free-Ayah Practice (Pick ANY Surah & Ayah from the Quran).
  * - Mode 2: Mastery Badges & Smart Review Queue.
  */
@@ -87,7 +90,7 @@ fun TajweedCoachScreen(
     var selectedReciter by remember { mutableStateOf(reciters.first()) }
     var selectedSpeed by remember { mutableFloatStateOf(1.0f) }
     var ayahFontSizeSp by remember { mutableFloatStateOf(23.5f) }
-    var showRuleDetails by remember { mutableStateOf(false) }
+    var showRuleDetails by remember { mutableStateOf(true) }
     var autoReplayOnMistake by remember { mutableStateOf(true) }
     var hasListenedToSheikh by remember(lessonIndex, drillIndex) { mutableStateOf(false) }
     var hasReviewedRule by remember(lessonIndex) { mutableStateOf(false) }
@@ -308,10 +311,19 @@ fun TajweedCoachScreen(
     }
 
     val middleScrollState = rememberScrollState()
+    val uiScope = rememberCoroutineScope()
+    LaunchedEffect(recorderState.isRecording) {
+        if (recorderState.isRecording) {
+            middleScrollState.animateScrollTo(0)
+        }
+    }
     LaunchedEffect(evalState) {
         if (evalState is TajweedEvalUiState.Result || evalState is TajweedEvalUiState.Error) {
             middleScrollState.animateScrollTo(0)
         }
+    }
+    val showStickyMiniAyahBar by remember(coachModeTab) {
+        derivedStateOf { (coachModeTab == 0 || coachModeTab == 1) && middleScrollState.value > 220 }
     }
 
     Scaffold(
@@ -435,56 +447,90 @@ fun TajweedCoachScreen(
                 }
             }
 
-            // Always-Visible Pinned Ayah Stage Card for Modes 0 & 1
-            if (coachModeTab == 0) {
-                TajweedPinnedAyahStageCard(
-                    surahLabel = currentDrill.surahName,
-                    ayahNumber = currentDrill.ayahNumber,
-                    ayahText = currentDrill.ayahText,
-                    fontSizeSp = ayahFontSizeSp,
-                    isRecording = recorderState.isRecording,
-                    isMastered = isDrillMastered,
-                    targetPhrase = currentDrill.targetPhrase,
-                    ruleFocusNote = currentDrill.ruleFocusNote,
-                    onDecreaseFont = { ayahFontSizeSp = (ayahFontSizeSp - 2f).coerceAtLeast(18f) },
-                    onIncreaseFont = { ayahFontSizeSp = (ayahFontSizeSp + 2f).coerceAtMost(34f) }
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-            } else if (coachModeTab == 1) {
-                TajweedPinnedAyahStageCard(
-                    surahLabel = freeSurah.nameArabic,
-                    ayahNumber = freeAyahNumber,
-                    ayahText = freeAyahText,
-                    fontSizeSp = ayahFontSizeSp,
-                    isRecording = recorderState.isRecording,
-                    onDecreaseFont = { ayahFontSizeSp = (ayahFontSizeSp - 2f).coerceAtLeast(18f) },
-                    onIncreaseFont = { ayahFontSizeSp = (ayahFontSizeSp + 2f).coerceAtMost(34f) },
-                    headerExtraContent = {
-                        TajweedFreeSurahPickerBar(
-                            selectedSurah = freeSurah,
-                            selectedAyahNumber = freeAyahNumber,
-                            onSelectSurah = { s ->
-                                freeSurah = s
-                                freeAyahNumber = 1
+            // Slim 1-tap sticky bar shown ONLY after user scrolls past the Ayah card
+            AnimatedVisibility(visible = showStickyMiniAyahBar) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = IslamicGreenLight,
+                    border = BorderStroke(0.8.dp, IslamicGreenPrimary.copy(alpha = 0.25f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 6.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable {
+                            uiScope.launch { middleScrollState.animateScrollTo(0) }
+                        }
+                        .testTag("tajweed_sticky_show_ayah_bar")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (coachModeTab == 1) {
+                                "سورة ${freeSurah.nameArabic} • آية ${toArabicDigits(freeAyahNumber)}"
+                            } else {
+                                "سورة ${currentDrill.surahName} • آية ${toArabicDigits(currentDrill.ayahNumber)}"
                             },
-                            onSelectAyahNumber = { freeAyahNumber = it }
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = IslamicGreenPrimary
                         )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Text(
+                                text = "عرض الآية",
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = IslamicGreenPrimary
+                            )
+                            Icon(
+                                Icons.Filled.KeyboardArrowUp,
+                                contentDescription = "العودة إلى الآية",
+                                tint = IslamicGreenPrimary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
                     }
-                )
-                Spacer(modifier = Modifier.height(8.dp))
+                }
             }
 
-            // Scrollable middle pane (Evaluation Result, Rule Explanation, Reciter/Speed, Drills)
+            // Full-height scrollable workspace (Ayah Card -> Evaluation Feedback -> Rule & Controls)
             Column(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
                     .verticalScroll(middleScrollState)
-                    .padding(bottom = 14.dp),
+                    .padding(bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 when (coachModeTab) {
                     1 -> {
+                        TajweedPinnedAyahStageCard(
+                            surahLabel = freeSurah.nameArabic,
+                            ayahNumber = freeAyahNumber,
+                            ayahText = freeAyahText,
+                            fontSizeSp = ayahFontSizeSp,
+                            isRecording = recorderState.isRecording,
+                            onDecreaseFont = { ayahFontSizeSp = (ayahFontSizeSp - 2f).coerceAtLeast(18f) },
+                            onIncreaseFont = { ayahFontSizeSp = (ayahFontSizeSp + 2f).coerceAtMost(34f) },
+                            headerExtraContent = {
+                                TajweedFreeSurahPickerBar(
+                                    selectedSurah = freeSurah,
+                                    selectedAyahNumber = freeAyahNumber,
+                                    onSelectSurah = { s ->
+                                        freeSurah = s
+                                        freeAyahNumber = 1
+                                    },
+                                    onSelectAyahNumber = { freeAyahNumber = it }
+                                )
+                            }
+                        )
                         TajweedFreeAyahPracticeSection(
                             selectedSurah = freeSurah,
                             selectedAyahNumber = freeAyahNumber,
@@ -528,8 +574,21 @@ fun TajweedCoachScreen(
                     }
 
                     else -> {
-                        // ==================== MODE 0: Scrollable Middle Pane ====================
-                        // Show Evaluation Result / Error right at the top so user immediately sees feedback under the Ayah
+                        // ==================== MODE 0: Full Scrollable Curriculum Flow ====================
+                        TajweedPinnedAyahStageCard(
+                            surahLabel = currentDrill.surahName,
+                            ayahNumber = currentDrill.ayahNumber,
+                            ayahText = currentDrill.ayahText,
+                            fontSizeSp = ayahFontSizeSp,
+                            isRecording = recorderState.isRecording,
+                            isMastered = isDrillMastered,
+                            targetPhrase = currentDrill.targetPhrase,
+                            ruleFocusNote = currentDrill.ruleFocusNote,
+                            onDecreaseFont = { ayahFontSizeSp = (ayahFontSizeSp - 2f).coerceAtLeast(18f) },
+                            onIncreaseFont = { ayahFontSizeSp = (ayahFontSizeSp + 2f).coerceAtMost(34f) }
+                        )
+
+                        // Show Evaluation Result / Error directly below the Ayah card
                         when (val currentEval = evalState) {
                             is TajweedEvalUiState.Result -> {
                                 TajweedEvaluationResultCard(
@@ -650,7 +709,7 @@ fun TajweedCoachScreen(
                                     Column(modifier = Modifier.weight(1f)) {
                                         Surface(shape = RoundedCornerShape(6.dp), color = IslamicGreenLight) {
                                             Text(
-                                                text = "شرح الحكم • ${currentLesson.category}",
+                                                text = "الشرح المنهجي • ${currentLesson.category}",
                                                 fontSize = 10.5.sp,
                                                 fontWeight = FontWeight.Bold,
                                                 color = IslamicGreenPrimary,
@@ -665,7 +724,7 @@ fun TajweedCoachScreen(
                                             color = MaterialTheme.colorScheme.onSurface
                                         )
                                         Text(
-                                            text = "الضابط: ${currentLesson.letters}",
+                                            text = "الحروف / الضابط: ${currentLesson.letters}",
                                             fontSize = 12.sp,
                                             fontWeight = FontWeight.SemiBold,
                                             color = IslamicGoldPrimary
@@ -683,12 +742,12 @@ fun TajweedCoachScreen(
                                                         context = context,
                                                         itemId = ruleTtsId,
                                                         title = currentLesson.title,
-                                                        text = "${currentLesson.title}. ${currentLesson.explanation}. طريقة النطق: ${currentLesson.howToPronounce}. تنبيه: ${currentLesson.commonMistake}"
+                                                        text = "${currentLesson.title}. لغة: ${currentLesson.linguisticDef}. اصطلاحاً: ${currentLesson.technicalDef}. ${currentLesson.detailedBreakdown}. طريقة النطق: ${currentLesson.howToPronounce}. تنبيه: ${currentLesson.commonMistake}"
                                                     )
                                                 }
                                             },
                                             modifier = Modifier
-                                                .size(44.dp)
+                                                .size(48.dp)
                                                 .testTag("tajweed_coach_tts_explain_btn")
                                         ) {
                                             Icon(
@@ -706,19 +765,123 @@ fun TajweedCoachScreen(
                                 }
 
                                 AnimatedVisibility(visible = showRuleDetails) {
+                                    val isDarkTheme = MaterialTheme.colorScheme.surface.red < 0.35f
                                     Column(
                                         modifier = Modifier.padding(top = 10.dp),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        verticalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
-                                        Text(
-                                            text = currentLesson.explanation,
-                                            fontSize = 13.sp,
-                                            lineHeight = 20.sp,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
+                                        // 1. التعريف لغةً واصطلاحاً
+                                        if (currentLesson.linguisticDef.isNotBlank() || currentLesson.technicalDef.isNotBlank()) {
+                                            Surface(
+                                                shape = RoundedCornerShape(12.dp),
+                                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .testTag("tajweed_coach_definitions_box")
+                                            ) {
+                                                Column(
+                                                    modifier = Modifier.padding(12.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                                ) {
+                                                    Text(
+                                                        text = "التعريف لغةً واصطلاحاً:",
+                                                        fontWeight = FontWeight.Bold,
+                                                        fontSize = 12.5.sp,
+                                                        color = if (isDarkTheme) Color(0xFF6EE7B7) else IslamicGreenPrimary
+                                                    )
+                                                    if (currentLesson.linguisticDef.isNotBlank()) {
+                                                        Text(
+                                                            text = "• لغةً: ${currentLesson.linguisticDef}",
+                                                            fontSize = 12.5.sp,
+                                                            lineHeight = 20.sp,
+                                                            color = MaterialTheme.colorScheme.onSurface
+                                                        )
+                                                    }
+                                                    if (currentLesson.technicalDef.isNotBlank()) {
+                                                        Text(
+                                                            text = "• اصطلاحاً: ${currentLesson.technicalDef}",
+                                                            fontSize = 12.5.sp,
+                                                            lineHeight = 20.sp,
+                                                            color = MaterialTheme.colorScheme.onSurface
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        // 2. علامته في ضبط المصحف
+                                        if (currentLesson.mushafSign.isNotBlank()) {
+                                            Surface(
+                                                shape = RoundedCornerShape(12.dp),
+                                                color = if (isDarkTheme) Color(0xFF1E293B) else Color(0xFFF0F9FF),
+                                                border = BorderStroke(
+                                                    1.dp,
+                                                    if (isDarkTheme) Color(0xFF38BDF8).copy(alpha = 0.35f) else Color(0xFF0284C7).copy(alpha = 0.25f)
+                                                ),
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.padding(10.dp),
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                    verticalAlignment = Alignment.Top
+                                                ) {
+                                                    Icon(
+                                                        Icons.Filled.AutoStories,
+                                                        contentDescription = null,
+                                                        tint = if (isDarkTheme) Color(0xFF7DD3FC) else Color(0xFF0369A1),
+                                                        modifier = Modifier
+                                                            .size(18.dp)
+                                                            .padding(top = 2.dp)
+                                                    )
+                                                    Column {
+                                                        Text(
+                                                            text = "علامته في ضبط المصحف:",
+                                                            fontWeight = FontWeight.Bold,
+                                                            fontSize = 11.5.sp,
+                                                            color = if (isDarkTheme) Color(0xFF7DD3FC) else Color(0xFF0369A1)
+                                                        )
+                                                        Spacer(modifier = Modifier.height(2.dp))
+                                                        Text(
+                                                            text = currentLesson.mushafSign,
+                                                            fontSize = 12.sp,
+                                                            lineHeight = 19.sp,
+                                                            color = MaterialTheme.colorScheme.onSurface
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        // 3. التفصيل المنهجي والأقسام والمراتب
+                                        if (currentLesson.detailedBreakdown.isNotBlank()) {
+                                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                Text(
+                                                    text = "التفصيل المنهجي والأقسام:",
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 12.5.sp,
+                                                    color = if (isDarkTheme) Color(0xFF6EE7B7) else IslamicGreenPrimary
+                                                )
+                                                Text(
+                                                    text = currentLesson.detailedBreakdown,
+                                                    fontSize = 12.5.sp,
+                                                    lineHeight = 21.sp,
+                                                    color = MaterialTheme.colorScheme.onSurface
+                                                )
+                                            }
+                                        } else {
+                                            Text(
+                                                text = currentLesson.explanation,
+                                                fontSize = 13.sp,
+                                                lineHeight = 20.sp,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                        }
+
+                                        // 4. التطبيق العملي وطريقة النطق
                                         Surface(
                                             shape = RoundedCornerShape(12.dp),
-                                            color = IslamicGreenPrimary.copy(alpha = 0.08f),
+                                            color = IslamicGreenPrimary.copy(alpha = if (isDarkTheme) 0.18f else 0.08f),
                                             modifier = Modifier.fillMaxWidth()
                                         ) {
                                             Column(modifier = Modifier.padding(10.dp)) {
@@ -726,7 +889,7 @@ fun TajweedCoachScreen(
                                                     text = "كيف تنطقها عملياً؟",
                                                     fontWeight = FontWeight.Bold,
                                                     fontSize = 12.sp,
-                                                    color = IslamicGreenPrimary
+                                                    color = if (isDarkTheme) Color(0xFF6EE7B7) else IslamicGreenPrimary
                                                 )
                                                 Spacer(modifier = Modifier.height(2.dp))
                                                 Text(
@@ -737,9 +900,42 @@ fun TajweedCoachScreen(
                                                 )
                                             }
                                         }
+
+                                        // 5. الشاهد من المنظومة (التحفة / الجزرية)
+                                        if (currentLesson.poemVerse.isNotBlank()) {
+                                            Surface(
+                                                shape = RoundedCornerShape(12.dp),
+                                                color = if (isDarkTheme) Color(0xFF2B2212) else IslamicGoldLight,
+                                                border = BorderStroke(
+                                                    1.dp,
+                                                    IslamicGoldPrimary.copy(alpha = if (isDarkTheme) 0.45f else 0.35f)
+                                                ),
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                Column(modifier = Modifier.padding(10.dp)) {
+                                                    Text(
+                                                        text = "الشاهد من المنظومة:",
+                                                        fontSize = 11.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = if (isDarkTheme) Color(0xFFFCD34D) else Color(0xFFB45309)
+                                                    )
+                                                    Spacer(modifier = Modifier.height(3.dp))
+                                                    Text(
+                                                        text = currentLesson.poemVerse,
+                                                        fontFamily = AmiriFontFamily,
+                                                        fontSize = 15.sp,
+                                                        lineHeight = 24.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = if (isDarkTheme) Color(0xFFFEF3C7) else Color(0xFF78350F)
+                                                    )
+                                                }
+                                            }
+                                        }
+
+                                        // 6. تنبيه على خطأ شائع
                                         Surface(
                                             shape = RoundedCornerShape(12.dp),
-                                            color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f),
+                                            color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.75f),
                                             modifier = Modifier.fillMaxWidth()
                                         ) {
                                             Row(
@@ -754,7 +950,7 @@ fun TajweedCoachScreen(
                                                     modifier = Modifier.size(17.dp)
                                                 )
                                                 Text(
-                                                    text = "احذر: ${currentLesson.commonMistake}",
+                                                    text = "احذر (خطأ شائع): ${currentLesson.commonMistake}",
                                                     fontSize = 12.sp,
                                                     lineHeight = 18.sp,
                                                     color = MaterialTheme.colorScheme.onErrorContainer

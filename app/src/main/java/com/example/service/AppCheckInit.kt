@@ -13,14 +13,17 @@ private const val APP_CHECK_TAG = "AppCheckInit"
 private const val DEBUG_TOKEN_EXTRA = "FIREBASE_APPCHECK_DEBUG_TOKEN"
 private const val DEBUG_STORE_PREFIX = "com.google.firebase.appcheck.debug.store."
 private const val DEBUG_SECRET_KEY = "com.google.firebase.appcheck.debug.DEBUG_SECRET"
+private const val META_PREFS_NAME = "sadaf_appcheck_meta"
+private const val INJECTED_DEBUG_TOKEN_KEY = "intent_injected_debug_token"
 private const val RECAPTCHA_SITE_KEY_RES = "recaptcha_site_key"
 
 /**
  * Configures Firebase App Check before Compose UI, ViewModels, or Firebase AI calls execute.
- * - Debug builds with an injected or previously saved debug token: synchronously persists the
- *   token via `.commit()` and installs [DebugAppCheckProviderFactory].
- * - Release builds (and direct-install debug APKs on real devices where no debug token was
- *   injected): safely resolves `recaptcha_site_key` and installs [RecaptchaAppCheckProviderFactory].
+ * - Debug builds with a genuine intent-injected debug token (e.g., AI Studio streaming emulator):
+ *   synchronously persists the token via `.commit()` and installs [DebugAppCheckProviderFactory].
+ * - Release builds AND direct-install debug APKs on real devices where no debug token was ever
+ *   injected via Intent: clears any stale SDK-generated unregistered debug UUID, resolves
+ *   `recaptcha_site_key`, installs [RecaptchaAppCheckProviderFactory], and pre-warms the token.
  */
 fun configureAppCheck(context: Context, intent: Intent?) {
     try {
@@ -29,19 +32,23 @@ fun configureAppCheck(context: Context, intent: Intent?) {
         }
 
         if (BuildConfig.DEBUG) {
-            val debugToken = intent?.getStringExtra(DEBUG_TOKEN_EXTRA)
+            val debugToken = intent?.getStringExtra(DEBUG_TOKEN_EXTRA)?.trim()
             val persistenceKey = FirebaseApp.getInstance().persistenceKey
-            val prefs = context.getSharedPreferences(
+            val debugStorePrefs = context.getSharedPreferences(
                 "$DEBUG_STORE_PREFIX$persistenceKey",
                 Context.MODE_PRIVATE
             )
+            val metaPrefs = context.getSharedPreferences(META_PREFS_NAME, Context.MODE_PRIVATE)
 
             if (!debugToken.isNullOrEmpty()) {
                 // Synchronous commit() avoids a race condition before DebugAppCheckProviderFactory reads it.
-                prefs.edit()
+                debugStorePrefs.edit()
                     .putString(DEBUG_SECRET_KEY, debugToken)
                     .commit()
-                Log.d(APP_CHECK_TAG, "App Check debug secret configured successfully.")
+                metaPrefs.edit()
+                    .putString(INJECTED_DEBUG_TOKEN_KEY, debugToken)
+                    .commit()
+                Log.d(APP_CHECK_TAG, "App Check debug secret configured from launch intent.")
                 FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
                     DebugAppCheckProviderFactory.getInstance()
                 )
@@ -49,19 +56,27 @@ fun configureAppCheck(context: Context, intent: Intent?) {
                 return
             }
 
-            val savedDebugSecret = prefs.getString(DEBUG_SECRET_KEY, null)
-            if (!savedDebugSecret.isNullOrBlank()) {
+            // Only reuse a persisted debug secret if it matches a token previously injected via launch intent.
+            // Otherwise, DebugAppCheckProviderFactory's own auto-generated UUID is unregistered on Firebase
+            // and would cause permanent HTTP 403 App Check rejections on real user devices.
+            val savedInjectedToken = metaPrefs.getString(INJECTED_DEBUG_TOKEN_KEY, null)?.trim()
+            val savedDebugSecret = debugStorePrefs.getString(DEBUG_SECRET_KEY, null)?.trim()
+            if (!savedInjectedToken.isNullOrEmpty() && savedInjectedToken == savedDebugSecret) {
                 FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
                     DebugAppCheckProviderFactory.getInstance()
                 )
-                Log.d(APP_CHECK_TAG, "DebugAppCheckProviderFactory installed from persisted debug secret.")
+                Log.d(APP_CHECK_TAG, "DebugAppCheckProviderFactory installed from verified intent-injected token.")
                 return
             }
 
-            // Direct-install debug APK on a real device (e.g., GitHub Releases) with no debug token:
-            // prefer reCAPTCHA Enterprise attestation if configured so Firebase AI calls succeed.
+            // Clear any poisoned SDK-generated unregistered UUID before installing reCAPTCHA Enterprise.
+            if (!savedDebugSecret.isNullOrEmpty()) {
+                debugStorePrefs.edit().remove(DEBUG_SECRET_KEY).commit()
+                Log.d(APP_CHECK_TAG, "Cleared stale unregistered App Check debug UUID.")
+            }
+
             if (installRecaptchaProviderIfConfigured(context)) {
-                Log.d(APP_CHECK_TAG, "No debug token present; RecaptchaAppCheckProviderFactory installed for real-device debug build.")
+                Log.d(APP_CHECK_TAG, "RecaptchaAppCheckProviderFactory installed for real-device debug build.")
                 return
             }
 
@@ -92,9 +107,16 @@ private fun installRecaptchaProviderIfConfigured(context: Context): Boolean {
         Log.e(APP_CHECK_TAG, "recaptcha_site_key resource string is blank.")
         return false
     }
-    FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
+    val appCheck = FirebaseAppCheck.getInstance()
+    appCheck.installAppCheckProviderFactory(
         RecaptchaAppCheckProviderFactory.getInstance(siteKey)
     )
+    // Pre-warm reCAPTCHA Enterprise attestation asynchronously during app startup so first AI call is instant.
+    runCatching {
+        appCheck.getAppCheckToken(false)
+            .addOnSuccessListener { Log.d(APP_CHECK_TAG, "App Check reCAPTCHA token pre-warmed.") }
+            .addOnFailureListener { err -> Log.w(APP_CHECK_TAG, "App Check token pre-warm deferred: ${err.message}") }
+    }
     Log.d(APP_CHECK_TAG, "RecaptchaAppCheckProviderFactory installed.")
     return true
 }

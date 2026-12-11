@@ -86,6 +86,12 @@
         "enableCardStudio": { "type": "boolean" },
         "enableMosqueFinder": { "type": "boolean" },
         "enableSupportPage": { "type": "boolean" },
+        "enableTajweedCoach": { "type": "boolean" },
+        "enableMaherVoice": { "type": "boolean" },
+        "enableHijriCalendar": { "type": "boolean" },
+        "enableKhatmahCircles": { "type": "boolean" },
+        "enableLearningPaths": { "type": "boolean" },
+        "enableWorshipTracker": { "type": "boolean" },
         "minRecommendedVersion": { "type": "string" },
         "updatedBy": { "type": "string" },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -284,6 +290,27 @@
       "required": [
         "versionName", "title", "highlights", "published", "updatedBy", "updatedAt"
       ]
+    },
+    "AppTelemetryRecord": {
+      "title": "AppTelemetryRecord",
+      "description": "Privacy-safe active user heartbeat and app version telemetry readable by verified admins for live DAU/WAU/MAU analytics.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "appVersion": { "type": "string" },
+        "versionCode": { "type": "integer" },
+        "androidSdk": { "type": "integer" },
+        "deviceModel": { "type": "string" },
+        "countryCode": { "type": "string" },
+        "sessionsCount": { "type": "integer" },
+        "lastActiveDateKey": { "type": "string" },
+        "firstSeenAt": { "type": "string", "format": "date-time" },
+        "lastSeenAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "appVersion", "versionCode", "androidSdk", "deviceModel",
+        "countryCode", "sessionsCount", "lastActiveDateKey", "firstSeenAt", "lastSeenAt"
+      ]
     }
   },
   "firestore": {
@@ -334,6 +361,10 @@
     "/admin_broadcasts/{broadcastId}": {
       "schema": { "$ref": "#/entities/AdminBroadcast" },
       "description": "Published seasonal admin broadcasts readable by signed-in users; full CRUD strictly by admins."
+    },
+    "/app_telemetry/{userId}": {
+      "schema": { "$ref": "#/entities/AppTelemetryRecord" },
+      "description": "Privacy-safe active user telemetry written by self and listed exclusively by verified admins."
     }
   }
 }

@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -1375,14 +1376,56 @@ fun TajweedTab(
                     )
 
                     AnimatedVisibility(visible = isExpanded) {
+                        val isDarkTheme = MaterialTheme.colorScheme.surface.red < 0.35f
                         Column(modifier = Modifier.padding(top = 12.dp)) {
                             Divider()
                             Spacer(modifier = Modifier.height(10.dp))
+
+                            if (rule.linguisticDef.isNotBlank() || rule.technicalDef.isNotBlank()) {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("tajweed_rule_definitions_${rule.id}")
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            text = "التعريف لغةً واصطلاحاً:",
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 13.5.sp,
+                                            color = if (isDarkTheme) Color(0xFF6EE7B7) else IslamicGreenPrimary
+                                        )
+                                        if (rule.linguisticDef.isNotBlank()) {
+                                            Text(
+                                                text = "• لغةً: ${rule.linguisticDef}",
+                                                fontSize = 13.sp,
+                                                lineHeight = 20.sp,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                        }
+                                        if (rule.technicalDef.isNotBlank()) {
+                                            Text(
+                                                text = "• اصطلاحاً: ${rule.technicalDef}",
+                                                fontSize = 13.sp,
+                                                lineHeight = 20.sp,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                        }
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(10.dp))
+                            }
+
                             Text(
                                 text = "التفصيل والقواعد:",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 14.sp,
-                                color = IslamicGreenPrimary
+                                color = if (isDarkTheme) Color(0xFF6EE7B7) else IslamicGreenPrimary
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
@@ -1395,7 +1438,11 @@ fun TajweedTab(
                             LibraryListenButton(
                                 itemId = saveKey,
                                 title = rule.title,
-                                fullText = "${rule.summary}. ${rule.detail}. ${rule.commonMistake}"
+                                fullText = buildString {
+                                    if (rule.linguisticDef.isNotBlank()) append("لغة: ${rule.linguisticDef}. ")
+                                    if (rule.technicalDef.isNotBlank()) append("اصطلاحاً: ${rule.technicalDef}. ")
+                                    append("${rule.summary}. ${rule.detail}. ${rule.commonMistake}")
+                                }
                             )
                             Spacer(modifier = Modifier.height(8.dp))
                             Button(
@@ -1540,10 +1587,20 @@ fun TajweedTab(
                             Spacer(modifier = Modifier.height(8.dp))
                             TextButton(
                                 onClick = {
+                                    val shareBody = buildString {
+                                        if (rule.linguisticDef.isNotBlank()) appendLine("• لغةً: ${rule.linguisticDef}")
+                                        if (rule.technicalDef.isNotBlank()) appendLine("• اصطلاحاً: ${rule.technicalDef}")
+                                        if (rule.linguisticDef.isNotBlank() || rule.technicalDef.isNotBlank()) appendLine()
+                                        appendLine(rule.detail)
+                                        if (rule.poemVerse.isNotBlank()) {
+                                            appendLine()
+                                            append(rule.poemVerse)
+                                        }
+                                    }
                                     shareLibraryText(
                                         context,
                                         "أحكام التجويد — ${rule.title}",
-                                        "${rule.detail}\n\n${rule.poemVerse}"
+                                        shareBody
                                     )
                                 }
                             ) {

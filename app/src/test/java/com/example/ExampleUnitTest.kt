@@ -901,14 +901,26 @@ class ExampleUnitTest {
   @Test
   fun testTajweedCoachCurriculumAndJsonParsing() {
     val lessons = com.example.data.TajweedCoachCurriculum.lessons
-    assertEquals(12, lessons.size)
+    assertEquals(22, lessons.size)
+    assertEquals(7, com.example.data.TajweedCoachCurriculum.categories.size)
     val reciters = com.example.data.TajweedCoachCurriculum.coachReciters
     assertTrue("At least 4 EveryAyah coach reciters should be configured", reciters.size >= 4)
 
+    // Verify all 7 canonical branches are represented
+    com.example.data.TajweedCoachCurriculum.categories.forEach { branch ->
+      assertTrue("Branch $branch must contain at least one lesson", lessons.any { it.category == branch })
+    }
+
     lessons.forEach { lesson ->
       assertTrue("Lesson ${lesson.id} must have drills", lesson.drills.isNotEmpty())
+      assertTrue("Lesson ${lesson.id} must have linguisticDef", lesson.linguisticDef.isNotBlank())
+      assertTrue("Lesson ${lesson.id} must have technicalDef", lesson.technicalDef.isNotBlank())
+      assertTrue("Lesson ${lesson.id} must have mushafSign", lesson.mushafSign.isNotBlank())
+      assertTrue("Lesson ${lesson.id} must have detailedBreakdown", lesson.detailedBreakdown.isNotBlank())
+      assertTrue("Lesson ${lesson.id} must have poemVerse", lesson.poemVerse.isNotBlank())
       assertTrue(lesson.explanation.isNotBlank())
       assertTrue(lesson.howToPronounce.isNotBlank())
+      assertTrue(lesson.commonMistake.isNotBlank())
       lesson.drills.forEach { drill ->
         assertTrue(drill.surahId in 1..114)
         assertTrue(drill.ayahNumber >= 1)
@@ -918,10 +930,14 @@ class ExampleUnitTest {
       }
     }
 
-    assertEquals(
-      7,
-      com.example.data.TajweedCoachCurriculum.findLessonIndexForRuleId("sifat_and_qalqalah")
-    )
+    // Verify all Library Tajweed rules also include linguistic & technical definitions
+    com.example.data.TajweedData.rules.forEach { rule ->
+      assertTrue("Library rule ${rule.id} must have linguisticDef", rule.linguisticDef.isNotBlank())
+      assertTrue("Library rule ${rule.id} must have technicalDef", rule.technicalDef.isNotBlank())
+    }
+
+    val qalqalahIdx = com.example.data.TajweedCoachCurriculum.findLessonIndexForRuleId("sifat_and_qalqalah")
+    assertEquals("coach_qalqalah", lessons[qalqalahIdx].id)
   }
 
   @Test
@@ -964,10 +980,10 @@ class ExampleUnitTest {
     assertNotEquals(cacheA1, cacheB)
     assertTrue(cacheA1.endsWith(".mp3"))
 
-    // 3. TajweedProgressCalculator category mastery badges
+    // 3. TajweedProgressCalculator category mastery badges (7 canonical branches)
     val allLessons = com.example.data.TajweedCoachCurriculum.lessons
     val emptyBadges = com.example.ui.screens.TajweedProgressCalculator.buildCategoryBadges(allLessons, emptySet())
-    assertTrue(emptyBadges.size >= 4)
+    assertEquals(7, emptyBadges.size)
     assertTrue(emptyBadges.all { !it.isEarned && it.masteredDrills == 0 })
 
     // Master all drills in the first category -> only that badge is earned
@@ -1194,6 +1210,96 @@ class ExampleUnitTest {
     assertEquals(dua.id, restored.first().id)
     assertEquals(dua.title, restored.first().title)
     assertTrue(restored.first().text.contains("\n"))
+  }
+
+  @Test
+  fun testAdminAnalyticsSummaryAndExpandedFeatureFlags() {
+    val nowMs = 1_765_440_000_000L // fixed UTC reference
+    val todayKey = com.example.service.SadafAdminAnalyticsRepository.formatUtcDateKey(nowMs)
+    val yesterdayKey = com.example.service.SadafAdminAnalyticsRepository.formatUtcDateKey(nowMs - 24L * 3600_000L)
+
+    fun ts(ms: Long) = com.google.firebase.Timestamp(java.util.Date(ms))
+
+    val records = listOf(
+      com.example.service.AppTelemetryRecord(
+        id = "u1",
+        userId = "u1",
+        appVersion = "1.3.0",
+        versionCode = 4L,
+        androidSdk = 35L,
+        deviceModel = "Samsung S24",
+        countryCode = "IQ",
+        sessionsCount = 12L,
+        lastActiveDateKey = todayKey,
+        firstSeenAt = ts(nowMs - 2L * 24L * 3600_000L), // new in last 7d
+        lastSeenAt = ts(nowMs - 5L * 60_000L) // online now + DAU + WAU + MAU
+      ),
+      com.example.service.AppTelemetryRecord(
+        id = "u2",
+        userId = "u2",
+        appVersion = "1.3.0",
+        versionCode = 4L,
+        androidSdk = 34L,
+        deviceModel = "Pixel 8",
+        countryCode = "SA",
+        sessionsCount = 8L,
+        lastActiveDateKey = yesterdayKey,
+        firstSeenAt = ts(nowMs - 20L * 24L * 3600_000L), // older than 7d
+        lastSeenAt = ts(nowMs - 3L * 24L * 3600_000L) // WAU + MAU
+      ),
+      com.example.service.AppTelemetryRecord(
+        id = "u3",
+        userId = "u3",
+        appVersion = "1.2.0",
+        versionCode = 3L,
+        androidSdk = 33L,
+        deviceModel = "Xiaomi 13",
+        countryCode = "EG",
+        sessionsCount = 4L,
+        lastActiveDateKey = "2025-11-01",
+        firstSeenAt = ts(nowMs - 45L * 24L * 3600_000L),
+        lastSeenAt = ts(nowMs - 20L * 24L * 3600_000L) // MAU only
+      )
+    )
+
+    val summary = com.example.service.SadafAdminAnalyticsRepository.computeUsersAnalyticsSummary(records, nowMs)
+    assertEquals(3, summary.totalRegisteredUsers)
+    assertEquals(1, summary.onlineNowCount)
+    assertEquals(1, summary.dailyActiveUsers)
+    assertEquals(2, summary.weeklyActiveUsers)
+    assertEquals(3, summary.monthlyActiveUsers)
+    assertEquals(1, summary.newUsersLast7Days)
+    assertEquals(24L, summary.totalSessionsCount)
+    assertEquals(8.0, summary.avgSessionsPerUser, 0.01)
+    assertEquals("1.3.0", summary.versionBreakdown.first().first)
+    assertEquals(2, summary.versionBreakdown.first().second)
+    assertEquals(7, summary.last7DaysActivity.size)
+    assertEquals("اليوم", summary.last7DaysActivity.last().first)
+    assertEquals(1, summary.last7DaysActivity.last().second)
+
+    // Android SDK label & relative time helpers
+    assertEquals("Android 15", com.example.service.SadafAdminAnalyticsRepository.formatAndroidApiLabel(35))
+    assertEquals("Android 14", com.example.service.SadafAdminAnalyticsRepository.formatAndroidApiLabel(34))
+    assertEquals("الآن", com.example.service.SadafAdminAnalyticsRepository.formatRelativeArabicTime(nowMs - 30_000L, nowMs))
+    assertTrue(
+      com.example.service.SadafAdminAnalyticsRepository.formatRelativeArabicTime(nowMs - 5L * 60_000L, nowMs)
+        .contains("متصل")
+    )
+
+    // Expanded 12-flag SadafAppConfig defaults must all be enabled
+    val defaults = com.example.service.SadafAppConfig()
+    assertTrue(defaults.enableQuizGame)
+    assertTrue(defaults.enableHifzStudio)
+    assertTrue(defaults.enableZakatSeasons)
+    assertTrue(defaults.enableCardStudio)
+    assertTrue(defaults.enableMosqueFinder)
+    assertTrue(defaults.enableSupportPage)
+    assertTrue(defaults.enableTajweedCoach)
+    assertTrue(defaults.enableMaherVoice)
+    assertTrue(defaults.enableHijriCalendar)
+    assertTrue(defaults.enableKhatmahCircles)
+    assertTrue(defaults.enableLearningPaths)
+    assertTrue(defaults.enableWorshipTracker)
   }
 }
 

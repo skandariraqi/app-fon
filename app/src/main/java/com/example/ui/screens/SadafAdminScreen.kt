@@ -32,10 +32,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.BuildConfig
+import com.example.service.AdminUsersAnalyticsSummary
 import com.example.service.CoAdminRecord
+import com.example.service.GithubDownloadsSnapshot
+import com.example.service.KhatmahCirclesStats
 import com.example.service.LibraryUpdateEntry
 import com.example.service.RemoteDawahCard
 import com.example.service.RemoteQuizQuestion
+import com.example.service.SadafAdminAnalyticsRepository
 import com.example.service.SadafAdminRepository
 import com.example.service.SadafAppConfig
 import com.example.service.SadafSocialChannelsConfig
@@ -74,10 +79,24 @@ private val adminQuizCategories = listOf(
     "فتاوى معاصرة"
 )
 
+object SadafAdminTab {
+    const val OVERVIEW = 0
+    const val ANALYTICS = 1
+    const val CONFIG_FLAGS = 2
+    const val LIBRARY = 3
+    const val QUIZ = 4
+    const val DAWAH_CARDS = 5
+    const val SUPPORT = 6
+    const val CO_ADMINS = 7
+    const val TICKETS = 8
+    const val BROADCASTS = 9
+    const val SOCIAL = 10
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SadafAdminScreen(
-    initialTab: Int = 0,
+    initialTab: Int = SadafAdminTab.OVERVIEW,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -107,7 +126,7 @@ fun SadafAdminScreen(
                     Column {
                         Text("لوحة إدارة تطبيق سَدْف", fontWeight = FontWeight.Bold, fontSize = 18.sp)
                         Text(
-                            "التحكم السحابي • المكتبة • المسابقات • المواسم",
+                            "التحميلات والمستخدمون • التحكم السحابي • v${BuildConfig.VERSION_NAME}",
                             fontSize = 11.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -231,10 +250,33 @@ private fun SadafAdminDashboardContent(
     val releaseNotes by remember(communityRepo) { communityRepo.observeReleaseNotes() }
         .collectAsStateWithLifecycle(initialValue = com.example.service.ReleaseNotesConfig())
 
-    var selectedTab by remember(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 9)) }
+    val analyticsRepo = remember(context) { SadafAdminAnalyticsRepository(context.applicationContext) }
+    val telemetryRecords by remember(analyticsRepo) { analyticsRepo.observeAllTelemetryForAdmin() }
+        .collectAsStateWithLifecycle(initialValue = emptyList())
+    val khatmahStats by remember(analyticsRepo) { analyticsRepo.observeKhatmahCirclesStatsForAdmin() }
+        .collectAsStateWithLifecycle(initialValue = KhatmahCirclesStats())
+    val usersSummary = remember(telemetryRecords) {
+        SadafAdminAnalyticsRepository.computeUsersAnalyticsSummary(telemetryRecords)
+    }
+    var githubDownloads by remember { mutableStateOf(GithubDownloadsSnapshot(isLoading = true)) }
+
+    fun refreshGithubDownloads() {
+        scope.launch {
+            githubDownloads = githubDownloads.copy(isLoading = true, errorMessage = null)
+            githubDownloads = analyticsRepo.fetchGithubApkDownloads()
+        }
+    }
+
+    LaunchedEffect(analyticsRepo) {
+        githubDownloads = githubDownloads.copy(isLoading = true, errorMessage = null)
+        githubDownloads = analyticsRepo.fetchGithubApkDownloads()
+    }
+
+    var selectedTab by remember(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, SadafAdminTab.SOCIAL)) }
     val openTicketCount = allTickets.count { it.status != "RESOLVED" }
     val tabs = listOf(
         "نظرة عامة",
+        "التحميلات والمستخدمون",
         "الإعلان والأقسام",
         "المكتبة",
         "المسابقات",
@@ -282,10 +324,13 @@ private fun SadafAdminDashboardContent(
         }
 
         when (selectedTab) {
-            0 -> AdminOverviewTab(
+            SadafAdminTab.OVERVIEW -> AdminOverviewTab(
                 adminEmail = adminEmail,
                 adminUid = adminUid,
                 config = liveConfig,
+                usersSummary = usersSummary,
+                githubDownloads = githubDownloads,
+                khatmahStats = khatmahStats,
                 libraryUpdates = libraryUpdates,
                 remoteQuestions = remoteQuestions,
                 dawahCards = dawahCards,
@@ -299,7 +344,13 @@ private fun SadafAdminDashboardContent(
                     Toast.makeText(context, "تم نسخ معرّف المدير (UID)", Toast.LENGTH_SHORT).show()
                 }
             )
-            1 -> AdminConfigAndFlagsTab(
+            SadafAdminTab.ANALYTICS -> AdminAnalyticsDashboardTab(
+                usersSummary = usersSummary,
+                githubDownloads = githubDownloads,
+                khatmahStats = khatmahStats,
+                onRefreshDownloads = { refreshGithubDownloads() }
+            )
+            SadafAdminTab.CONFIG_FLAGS -> AdminConfigAndFlagsTab(
                 liveConfig = liveConfig,
                 onSave = { updated ->
                     scope.launch {
@@ -312,7 +363,7 @@ private fun SadafAdminDashboardContent(
                     }
                 }
             )
-            2 -> AdminLibraryCmsTab(
+            SadafAdminTab.LIBRARY -> AdminLibraryCmsTab(
                 updates = libraryUpdates,
                 onAddNew = { showCreateLibraryDialog = true },
                 onEdit = { editingLibraryItem = it },
@@ -347,7 +398,7 @@ private fun SadafAdminDashboardContent(
                     }
                 }
             )
-            3 -> AdminQuizBankCmsTab(
+            SadafAdminTab.QUIZ -> AdminQuizBankCmsTab(
                 questions = remoteQuestions,
                 onAddNew = { showCreateQuizDialog = true },
                 onEdit = { editingQuizItem = it },
@@ -382,7 +433,7 @@ private fun SadafAdminDashboardContent(
                     }
                 }
             )
-            4 -> AdminDawahCardsCmsTab(
+            SadafAdminTab.DAWAH_CARDS -> AdminDawahCardsCmsTab(
                 cards = dawahCards,
                 onAddNew = { showCreateDawahCardDialog = true },
                 onEdit = { editingDawahCard = it },
@@ -416,7 +467,7 @@ private fun SadafAdminDashboardContent(
                     }
                 }
             )
-            5 -> AdminSupportManagementTab(
+            SadafAdminTab.SUPPORT -> AdminSupportManagementTab(
                 liveSupportConfig = liveSupportConfig,
                 methods = supportMethods,
                 onSaveConfig = { updated ->
@@ -463,7 +514,7 @@ private fun SadafAdminDashboardContent(
                     }
                 }
             )
-            6 -> AdminCoAdminsManagementTab(
+            SadafAdminTab.CO_ADMINS -> AdminCoAdminsManagementTab(
                 isOwnerAdmin = isOwnerAdmin,
                 ownerEmail = SadafAdminRepository.OWNER_ADMIN_EMAIL,
                 coAdmins = coAdmins,
@@ -488,17 +539,17 @@ private fun SadafAdminDashboardContent(
                     }
                 }
             )
-            7 -> AdminFeedbackInboxTab(
+            SadafAdminTab.TICKETS -> AdminFeedbackInboxTab(
                 tickets = allTickets,
                 communityRepo = communityRepo
             )
-            8 -> AdminBroadcastsAndChangelogTab(
+            SadafAdminTab.BROADCASTS -> AdminBroadcastsAndChangelogTab(
                 adminEmail = adminEmail,
                 broadcasts = allBroadcasts,
                 releaseNotes = releaseNotes,
                 communityRepo = communityRepo
             )
-            9 -> AdminSocialPublisherTab(
+            SadafAdminTab.SOCIAL -> AdminSocialPublisherTab(
                 liveSocialChannels = liveSocialChannels,
                 onSaveSocialChannels = { updated ->
                     scope.launch {
@@ -652,6 +703,9 @@ private fun AdminOverviewTab(
     adminEmail: String,
     adminUid: String,
     config: SadafAppConfig,
+    usersSummary: AdminUsersAnalyticsSummary,
+    githubDownloads: GithubDownloadsSnapshot,
+    khatmahStats: KhatmahCirclesStats,
     libraryUpdates: List<LibraryUpdateEntry>,
     remoteQuestions: List<RemoteQuizQuestion>,
     dawahCards: List<RemoteDawahCard>,
@@ -671,8 +725,15 @@ private fun AdminOverviewTab(
         config.enableZakatSeasons,
         config.enableCardStudio,
         config.enableMosqueFinder,
-        config.enableSupportPage
+        config.enableSupportPage,
+        config.enableTajweedCoach,
+        config.enableMaherVoice,
+        config.enableHijriCalendar,
+        config.enableKhatmahCircles,
+        config.enableLearningPaths,
+        config.enableWorshipTracker
     ).count { it }
+    val isDark = MaterialTheme.colorScheme.surface.red < 0.35f
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -695,10 +756,28 @@ private fun AdminOverviewTab(
                         .padding(18.dp)
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Filled.VerifiedUser, contentDescription = null, tint = Color(0xFFFDE68A))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("حساب المدير المعتمد", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Filled.VerifiedUser, contentDescription = null, tint = Color(0xFFFDE68A))
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("حساب المدير المعتمد", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                            }
+                            Surface(
+                                color = Color.White.copy(alpha = 0.16f),
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Text(
+                                    text = "v${BuildConfig.VERSION_NAME}",
+                                    color = Color(0xFFFDE68A),
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
                         }
                         Text(adminEmail.ifBlank { "مدير سَدْف" }, color = Color(0xFFFDE68A), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                         Row(
@@ -729,6 +808,55 @@ private fun AdminOverviewTab(
             }
         }
 
+        // Real-Time Downloads & Active Users Headline KPIs
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                AdminStatTile(
+                    icon = Icons.Filled.Download,
+                    value = if (githubDownloads.isLoading && githubDownloads.releases.isEmpty()) "..." else "${githubDownloads.totalApkDownloads} تحميل",
+                    label = "إجمالي تحميلات التطبيق (GitHub APK)",
+                    onClick = { onJumpTab(SadafAdminTab.ANALYTICS) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("admin_overview_downloads_tile")
+                )
+                AdminStatTile(
+                    icon = Icons.Filled.Groups,
+                    value = "${usersSummary.totalRegisteredUsers} مستخدم",
+                    label = "متصل الآن: ${usersSummary.onlineNowCount} • اليوم: ${usersSummary.dailyActiveUsers}",
+                    onClick = { onJumpTab(SadafAdminTab.ANALYTICS) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("admin_overview_active_users_tile")
+                )
+            }
+        }
+
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                AdminStatTile(
+                    icon = Icons.Filled.Insights,
+                    value = "${usersSummary.monthlyActiveUsers} شهرياً",
+                    label = "نشطون أسبوعياً: ${usersSummary.weeklyActiveUsers} • حلقات الختمة: ${khatmahStats.totalCircles}",
+                    onClick = { onJumpTab(SadafAdminTab.ANALYTICS) },
+                    modifier = Modifier.weight(1f)
+                )
+                AdminStatTile(
+                    icon = Icons.Filled.ToggleOn,
+                    value = "$activeFeaturesCount / 12",
+                    label = "الأقسام والميزات المفعّلة عن بُعد",
+                    onClick = { onJumpTab(SadafAdminTab.CONFIG_FLAGS) },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -738,14 +866,14 @@ private fun AdminOverviewTab(
                     icon = Icons.Filled.MenuBook,
                     value = "$publishedUpdates منشور",
                     label = "تحديثات المكتبة ($draftUpdates مسودة)",
-                    onClick = { onJumpTab(2) },
+                    onClick = { onJumpTab(SadafAdminTab.LIBRARY) },
                     modifier = Modifier.weight(1f)
                 )
                 AdminStatTile(
                     icon = Icons.Filled.Quiz,
                     value = "+$publishedQuestions سؤال",
                     label = "أسئلة المسابقات السحابية",
-                    onClick = { onJumpTab(3) },
+                    onClick = { onJumpTab(SadafAdminTab.QUIZ) },
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -760,36 +888,14 @@ private fun AdminOverviewTab(
                     icon = Icons.Filled.MarkEmailUnread,
                     value = "$openTicketsCount مفتوح",
                     label = "رسائل وبلاغات المستخدمين",
-                    onClick = { onJumpTab(7) },
+                    onClick = { onJumpTab(SadafAdminTab.TICKETS) },
                     modifier = Modifier.weight(1f)
                 )
                 AdminStatTile(
                     icon = Icons.Filled.Campaign,
                     value = "$broadcastsCount تنبيه",
                     label = "التنبيهات الموسمية والتحديثات",
-                    onClick = { onJumpTab(8) },
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
-
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                AdminStatTile(
-                    icon = Icons.Filled.Campaign,
-                    value = if (config.announcementActive) "مفعّل" else "متوقف",
-                    label = "الشريط الإعلاني الموسمي",
-                    onClick = { onJumpTab(1) },
-                    modifier = Modifier.weight(1f)
-                )
-                AdminStatTile(
-                    icon = Icons.Filled.ToggleOn,
-                    value = "$activeFeaturesCount / 6",
-                    label = "الأقسام المفعّلة عن بُعد",
-                    onClick = { onJumpTab(1) },
+                    onClick = { onJumpTab(SadafAdminTab.BROADCASTS) },
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -804,14 +910,14 @@ private fun AdminOverviewTab(
                     icon = Icons.Filled.Style,
                     value = "$publishedCards بطاقة",
                     label = "البطاقات الدعوية السحابية",
-                    onClick = { onJumpTab(4) },
+                    onClick = { onJumpTab(SadafAdminTab.DAWAH_CARDS) },
                     modifier = Modifier.weight(1f)
                 )
                 AdminStatTile(
                     icon = Icons.Filled.ManageAccounts,
                     value = "$coAdminsCount مشرف",
                     label = "فريق المشرفين المفوّضين",
-                    onClick = { onJumpTab(6) },
+                    onClick = { onJumpTab(SadafAdminTab.CO_ADMINS) },
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -820,7 +926,9 @@ private fun AdminOverviewTab(
         item {
             Card(
                 shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = IslamicGoldLight),
+                colors = CardDefaults.cardColors(
+                    containerColor = if (isDark) Color(0xFF2B2212) else IslamicGoldLight
+                ),
                 border = BorderStroke(1.dp, IslamicGoldPrimary.copy(alpha = 0.4f))
             ) {
                 Column(
@@ -830,13 +938,18 @@ private fun AdminOverviewTab(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Filled.Security, contentDescription = null, tint = IslamicGoldPrimary, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("أمان واستدامة إدارة سَدْف", fontWeight = FontWeight.Bold, fontSize = 13.5.sp, color = IslamicGoldDark)
+                        Text(
+                            "أمان واستدامة إدارة سَدْف",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.5.sp,
+                            color = if (isDark) Color(0xFFFCD34D) else IslamicGoldDark
+                        )
                     }
                     Text(
-                        "• كل تعديل هنا محمي بقواعد أمان الخادم ويصل للمستخدمين لحظياً دون الحاجة لإصدار نسخة جديدة.\n• يمكنك إدارة الإعلانات والمكتبة والمسابقات وروابط قنواتك الرسمية من هذه اللوحة في أي وقت.",
+                        "• كل تعديل هنا محمي بقواعد أمان الخادم ويصل للمستخدمين لحظياً دون الحاجة لإصدار نسخة جديدة.\n• يمكنك متابعة عدد التحميلات والمستخدمين الفعليين (اليوم/الأسبوع/الشهر) والتحكم بجميع أقسام التطبيق الـ ١٢ من هذه اللوحة.",
                         fontSize = 12.sp,
                         lineHeight = 19.sp,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = if (isDark) Color(0xFFFEF3C7) else MaterialTheme.colorScheme.onSurface
                     )
                 }
             }
@@ -885,13 +998,19 @@ private fun AdminConfigAndFlagsTab(
     var announcementLinkUrl by remember(liveConfig) { mutableStateOf(liveConfig.announcementLinkUrl) }
     var maintenanceNotice by remember(liveConfig) { mutableStateOf(liveConfig.maintenanceNotice) }
     var dailyWisdom by remember(liveConfig) { mutableStateOf(liveConfig.dailyWisdomMessage) }
-    var minVersion by remember(liveConfig) { mutableStateOf(liveConfig.minRecommendedVersion.ifBlank { "1.0" }) }
+    var minVersion by remember(liveConfig) { mutableStateOf(liveConfig.minRecommendedVersion.ifBlank { BuildConfig.VERSION_NAME }) }
     var enableQuiz by remember(liveConfig) { mutableStateOf(liveConfig.enableQuizGame) }
     var enableHifz by remember(liveConfig) { mutableStateOf(liveConfig.enableHifzStudio) }
     var enableZakat by remember(liveConfig) { mutableStateOf(liveConfig.enableZakatSeasons) }
     var enableCards by remember(liveConfig) { mutableStateOf(liveConfig.enableCardStudio) }
     var enableMosque by remember(liveConfig) { mutableStateOf(liveConfig.enableMosqueFinder) }
     var enableSupport by remember(liveConfig) { mutableStateOf(liveConfig.enableSupportPage) }
+    var enableTajweedCoach by remember(liveConfig) { mutableStateOf(liveConfig.enableTajweedCoach) }
+    var enableMaherVoice by remember(liveConfig) { mutableStateOf(liveConfig.enableMaherVoice) }
+    var enableHijriCalendar by remember(liveConfig) { mutableStateOf(liveConfig.enableHijriCalendar) }
+    var enableKhatmahCircles by remember(liveConfig) { mutableStateOf(liveConfig.enableKhatmahCircles) }
+    var enableLearningPaths by remember(liveConfig) { mutableStateOf(liveConfig.enableLearningPaths) }
+    var enableWorshipTracker by remember(liveConfig) { mutableStateOf(liveConfig.enableWorshipTracker) }
 
     Column(
         modifier = Modifier
@@ -984,7 +1103,19 @@ private fun AdminConfigAndFlagsTab(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text("التحكم بالأقسام والميزات (Feature Flags)", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = IslamicGreenPrimary)
+                Text("التحكم بجميع أقسام وميزات التطبيق (١٢ قسماً)", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = IslamicGreenPrimary)
+                AdminToggleRow("تفعيل المُعلِّم التفاعلي للتجويد بالصوت", enableTajweedCoach) { enableTajweedCoach = it }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                AdminToggleRow("تفعيل التسميع الصوتي المباشر (ماهر)", enableMaherVoice) { enableMaherVoice = it }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                AdminToggleRow("تفعيل التقويم الهجري وإمساكية رمضان", enableHijriCalendar) { enableHijriCalendar = it }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                AdminToggleRow("تفعيل حلقات الختمة الجماعية والعائلية", enableKhatmahCircles) { enableKhatmahCircles = it }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                AdminToggleRow("تفعيل متابع العبادات والقضاء الشهري", enableWorshipTracker) { enableWorshipTracker = it }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                AdminToggleRow("تفعيل المسارات التعليمية والشهادات", enableLearningPaths) { enableLearningPaths = it }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 AdminToggleRow("تفعيل بنك المسابقات التفاعلي", enableQuiz) { enableQuiz = it }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 AdminToggleRow("تفعيل استوديو التحفيظ والمراجعة الذكية", enableHifz) { enableHifz = it }
@@ -1016,7 +1147,13 @@ private fun AdminConfigAndFlagsTab(
                         enableZakatSeasons = enableZakat,
                         enableCardStudio = enableCards,
                         enableMosqueFinder = enableMosque,
-                        enableSupportPage = enableSupport
+                        enableSupportPage = enableSupport,
+                        enableTajweedCoach = enableTajweedCoach,
+                        enableMaherVoice = enableMaherVoice,
+                        enableHijriCalendar = enableHijriCalendar,
+                        enableKhatmahCircles = enableKhatmahCircles,
+                        enableLearningPaths = enableLearningPaths,
+                        enableWorshipTracker = enableWorshipTracker
                     )
                 )
             },

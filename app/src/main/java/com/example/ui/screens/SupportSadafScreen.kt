@@ -319,10 +319,8 @@ fun SupportSadafScreen(
             }
 
             // 4. Official Google Play Billing Voluntary Support Section
-            // Shown automatically when installed via Google Play, when live products load, or for Owner Admin testing
-            val showPlayBillingSection = isInstalledFromPlayStore ||
-                billingState.loadedProductIds.isNotEmpty() ||
-                isOwnerAdmin
+            // Shown to end users ONLY once live Play products are active, and to Owner Admin for setup verification
+            val showPlayBillingSection = billingState.loadedProductIds.isNotEmpty() || isOwnerAdmin
 
             if (showPlayBillingSection) {
                 item {
@@ -391,7 +389,12 @@ fun SupportSadafScreen(
                     )
                 }
 
-                if (!billingState.statusMessage.isNullOrBlank()) {
+                // Only show technical Play Console setup messages to the Owner Admin; show user cancellation/errors to users
+                val statusMsg = billingState.statusMessage.orEmpty()
+                val isDeveloperSetupNote = statusMsg.contains("Play Console", ignoreCase = true) ||
+                    statusMsg.contains("معرّفات") ||
+                    statusMsg.contains("لوحة المطور")
+                if (statusMsg.isNotBlank() && (isOwnerAdmin || !isDeveloperSetupNote)) {
                     item {
                         Surface(
                             modifier = Modifier
@@ -413,7 +416,7 @@ fun SupportSadafScreen(
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = billingState.statusMessage.orEmpty(),
+                                    text = statusMsg,
                                     fontSize = 12.sp,
                                     lineHeight = 18.sp,
                                     color = MaterialTheme.colorScheme.onSurface

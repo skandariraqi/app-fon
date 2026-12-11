@@ -7,6 +7,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -16,6 +18,9 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -26,6 +31,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.TajweedCoachCurriculum
 import com.example.data.TajweedCoachLesson
 import com.example.service.TajweedEvaluationFeedback
 import com.example.ui.theme.AmiriFontFamily
@@ -457,8 +463,8 @@ fun TajweedEvaluationResultCard(
 }
 
 /**
- * Curriculum Bottom Sheet allowing the user to pick any of the 12 Tajweed lessons
- * and see mastered drills count per rule.
+ * Curriculum Bottom Sheet organized by the 7 canonical branches of Tajweed science,
+ * allowing the user to filter by branch or browse all 22 methodical lessons.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -469,6 +475,22 @@ fun TajweedLessonsPickerSheet(
     onSelectLesson: (Int) -> Unit,
     onDismiss: () -> Unit
 ) {
+    var selectedBranch by remember { mutableStateOf<String?>(null) }
+    val branchOrder = remember(lessons) {
+        val known = TajweedCoachCurriculum.categories.filter { cat -> lessons.any { it.category == cat } }
+        val extras = lessons.map { it.category }.distinct().filterNot { it in known }
+        known + extras
+    }
+    val indexedLessons = remember(lessons) { lessons.mapIndexed { idx, lesson -> idx to lesson } }
+    val filteredIndexed = remember(indexedLessons, selectedBranch) {
+        if (selectedBranch == null) indexedLessons
+        else indexedLessons.filter { it.second.category == selectedBranch }
+    }
+    val groupedByBranch = remember(filteredIndexed, branchOrder) {
+        val grouped = filteredIndexed.groupBy { it.second.category }
+        branchOrder.mapNotNull { cat -> grouped[cat]?.let { cat to it } }
+    }
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
@@ -480,105 +502,180 @@ fun TajweedLessonsPickerSheet(
                 .padding(bottom = 24.dp)
         ) {
             Text(
-                text = "منهج المُعلِّم التفاعلي للتجويد",
+                text = "منهج أحكام التجويد (${toArabicDigits(lessons.size)} درساً في ٧ أبواب)",
                 fontWeight = FontWeight.Bold,
-                fontSize = 18.sp,
+                fontSize = 17.sp,
                 color = MaterialTheme.colorScheme.onSurface
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "اختر الحكم الذي تريد تعلّمه والتدرّب على تلاوته بصوتك",
-                fontSize = 12.5.sp,
+                text = "اختر الباب أو الحكم لدراسة شرحه المنهجي (لغةً واصطلاحاً) والتدرّب بصوتك",
+                fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // 7-Branch Filter Chips
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                item {
+                    FilterChip(
+                        selected = selectedBranch == null,
+                        onClick = { selectedBranch = null },
+                        modifier = Modifier.testTag("tajweed_picker_branch_all"),
+                        label = {
+                            Text(
+                                text = "الكل (${toArabicDigits(lessons.size)})",
+                                fontSize = 11.5.sp,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    )
+                }
+                items(branchOrder, key = { it }) { branch ->
+                    val count = lessons.count { it.category == branch }
+                    FilterChip(
+                        selected = selectedBranch == branch,
+                        onClick = { selectedBranch = if (selectedBranch == branch) null else branch },
+                        label = {
+                            Text(
+                                text = "$branch (${toArabicDigits(count)})",
+                                fontSize = 11.5.sp,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
 
             LazyColumn(
                 modifier = Modifier.heightIn(max = 460.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                itemsIndexed(lessons, key = { _, l -> l.id }) { idx, lesson ->
-                    val masteredInLesson = lesson.drills.count { "tajweed_drill_${it.id}" in completedLessonKeys }
-                    val isAllMastered = masteredInLesson == lesson.drills.size
-                    val isCurrent = idx == currentLessonIndex
-
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                onSelectLesson(idx)
-                                onDismiss()
-                            }
-                            .testTag("tajweed_picker_lesson_${lesson.id}"),
-                        shape = RoundedCornerShape(14.dp),
-                        color = when {
-                            isCurrent -> IslamicGreenPrimary.copy(alpha = 0.12f)
-                            else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-                        },
-                        border = if (isCurrent) BorderStroke(1.2.dp, IslamicGreenPrimary) else null
-                    ) {
-                        Row(
+                groupedByBranch.forEach { (branchTitle, branchItems) ->
+                    item(key = "header_$branchTitle") {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = IslamicGreenPrimary.copy(alpha = 0.1f),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                .padding(top = 4.dp)
                         ) {
-                            Box(
+                            Row(
                                 modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        when {
-                                            isAllMastered -> Color(0xFF059669)
-                                            isCurrent -> IslamicGreenPrimary
-                                            else -> MaterialTheme.colorScheme.surface
-                                        }
-                                    ),
-                                contentAlignment = Alignment.Center
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                if (isAllMastered) {
-                                    Icon(
-                                        Icons.Filled.Check,
-                                        contentDescription = "مُتقَن",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                } else {
+                                Text(
+                                    text = branchTitle,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.sp,
+                                    color = IslamicGreenPrimary,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(
+                                    text = "${toArabicDigits(branchItems.size)} أحكام",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+
+                    items(branchItems, key = { (_, l) -> l.id }) { (idx, lesson) ->
+                        val masteredInLesson = lesson.drills.count { "tajweed_drill_${it.id}" in completedLessonKeys }
+                        val isAllMastered = masteredInLesson == lesson.drills.size
+                        val isCurrent = idx == currentLessonIndex
+
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    onSelectLesson(idx)
+                                    onDismiss()
+                                }
+                                .testTag("tajweed_picker_lesson_${lesson.id}"),
+                            shape = RoundedCornerShape(14.dp),
+                            color = when {
+                                isCurrent -> IslamicGreenPrimary.copy(alpha = 0.12f)
+                                else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                            },
+                            border = if (isCurrent) BorderStroke(1.2.dp, IslamicGreenPrimary) else null
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            when {
+                                                isAllMastered -> Color(0xFF059669)
+                                                isCurrent -> IslamicGreenPrimary
+                                                else -> MaterialTheme.colorScheme.surface
+                                            }
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (isAllMastered) {
+                                        Icon(
+                                            Icons.Filled.Check,
+                                            contentDescription = "مُتقَن",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    } else {
+                                        Text(
+                                            text = toArabicDigits(lesson.order),
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 13.sp,
+                                            color = if (isCurrent) Color.White else MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = toArabicDigits(lesson.order),
+                                        text = lesson.title,
                                         fontWeight = FontWeight.Bold,
-                                        fontSize = 13.sp,
-                                        color = if (isCurrent) Color.White else MaterialTheme.colorScheme.onSurface
+                                        fontSize = 14.5.sp,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = "${lesson.letters} • ${toArabicDigits(masteredInLesson)}/${toArabicDigits(lesson.drills.size)} أمثلة",
+                                        fontSize = 11.5.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        textAlign = TextAlign.Start
                                     )
                                 }
-                            }
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = lesson.title,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 14.5.sp,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = "${lesson.category} • ${toArabicDigits(masteredInLesson)}/${toArabicDigits(lesson.drills.size)} أمثلة",
-                                    fontSize = 11.5.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    textAlign = TextAlign.Start
-                                )
-                            }
-                            if (isCurrent) {
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = IslamicGoldLight
-                                ) {
-                                    Text(
-                                        text = "الحالي",
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = IslamicGoldPrimary,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                    )
+                                if (isCurrent) {
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = IslamicGoldLight
+                                    ) {
+                                        Text(
+                                            text = "الحالي",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = IslamicGoldPrimary,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                        )
+                                    }
                                 }
                             }
                         }

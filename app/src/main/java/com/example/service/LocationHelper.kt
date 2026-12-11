@@ -363,7 +363,7 @@ object LocationHelper {
             val savedLat = java.lang.Double.longBitsToDouble(prefs.getLong("lat", 0L))
             val savedLon = java.lang.Double.longBitsToDouble(prefs.getLong("lon", 0L))
             if (calculateDistanceMeters(centerLat, centerLon, savedLat, savedLon) > 2500.0) return emptyList()
-            val rawJson = prefs.getString("items", "").orEmpty()
+            val rawJson = prefs.getString("items_v2", "").orEmpty()
             if (rawJson.isBlank()) return emptyList()
             val arr = JSONArray(rawJson)
             val parsed = mutableListOf<NearbyMosque>()
@@ -373,7 +373,7 @@ object LocationHelper {
                     NearbyMosque(
                         id = o.optString("id"),
                         name = o.optString("name", "مسجد"),
-                        neighborhood = o.optString("neighborhood", "مسجد موثق على الخريطة"),
+                        neighborhood = o.optString("neighborhood", "مسجد قريب على الخريطة"),
                         latitude = o.optDouble("lat"),
                         longitude = o.optDouble("lon"),
                         distanceMeters = o.optDouble("dist", 0.0),
@@ -406,7 +406,7 @@ object LocationHelper {
         val appCtx = context?.applicationContext ?: return
         try {
             val arr = JSONArray()
-            mosques.take(120).forEach { m ->
+            mosques.take(200).forEach { m ->
                 arr.put(
                     JSONObject().apply {
                         put("id", m.id)
@@ -430,7 +430,7 @@ object LocationHelper {
                 .putLong("ts", now)
                 .putLong("lat", java.lang.Double.doubleToRawLongBits(centerLat))
                 .putLong("lon", java.lang.Double.doubleToRawLongBits(centerLon))
-                .putString("items", arr.toString())
+                .putString("items_v2", arr.toString())
                 .apply()
         } catch (_: Exception) {
             // Non-critical cache write failure
@@ -457,11 +457,9 @@ object LocationHelper {
     }
 
     /**
-     * Fetches real nearby mosques around the given coordinates with a resilient multi-source chain:
-     * 1) OpenStreetMap Overpass API across 4 mirrors (covering both place_of_worship+muslim & building=mosque)
-     * 2) Komoot Photon OpenStreetMap API (fast & rarely rate-limited)
-     * 3) OpenStreetMap Nominatim bounded search (Arabic + English mosque queries)
-     * 4) Local verified cache for the same area if all live services are temporarily unavailable.
+     * Fetches ALL real nearby mosques, jawami, and musallas around the given coordinates by
+     * combining comprehensive Overpass queries with Photon & Nominatim supplements so mosques
+     * mapped without strict `religion=muslim` tags are never omitted.
      */
     suspend fun fetchRealNearbyMosques(
         centerLat: Double,
@@ -471,18 +469,24 @@ object LocationHelper {
     ): Result<List<NearbyMosque>> = withContext(Dispatchers.IO) {
         val latStr = String.format(Locale.US, "%.6f", centerLat)
         val lonStr = String.format(Locale.US, "%.6f", centerLon)
-        // Fast unified nwr query covering both religion=muslim places of worship and building=mosque
+        // Broad unified query covering religion=muslim, untagged places of worship,
+        // mosque/musalla/prayer_room buildings, and Arabic/English mosque-named POIs.
         val query = """
-            [out:json][timeout:14];
+            [out:json][timeout:18];
             (
               nwr["amenity"="place_of_worship"]["religion"="muslim"](around:$radiusMeters,$latStr,$lonStr);
+              nwr["amenity"="place_of_worship"][!"religion"](around:$radiusMeters,$latStr,$lonStr);
               nwr["building"="mosque"](around:$radiusMeters,$latStr,$lonStr);
+              nwr["amenity"~"^(mosque|musalla|prayer_room)$"](around:$radiusMeters,$latStr,$lonStr);
+              nwr["name"~"مسجد|جامع|مصلى|مصلّى|mosque|masjid",i](around:$radiusMeters,$latStr,$lonStr);
+              nwr["name:ar"~"مسجد|جامع|مصلى|مصلّى"](around:$radiusMeters,$latStr,$lonStr);
             );
-            out center tags 120;
+            out center tags 250;
         """.trimIndent()
 
         var lastError: Exception? = null
-        var overpassRespondedEmpty = false
+        var overpassSucceeded = false
+        val mergedMosques = mutableListOf<NearbyMosque>()
 
         // Source 1: Overpass API mirrors
         for (endpoint in overpassMirrors) {
@@ -503,19 +507,14 @@ object LocationHelper {
                         val bodyStr = response.body?.string().orEmpty()
                         if (bodyStr.isNotBlank() && bodyStr.trimStart().startsWith("{")) {
                             val parsed = parseOverpassMosquesJson(bodyStr, centerLat, centerLon)
-                            if (parsed.isNotEmpty()) {
-                                saveCachedMosquesForArea(context, centerLat, centerLon, radiusMeters, parsed)
-                                return@withContext Result.success(parsed)
-                            }
-                            overpassRespondedEmpty = true
+                            mergedMosques.addAll(parsed)
+                            overpassSucceeded = true
                         }
                     } else {
                         lastError = Exception("Overpass HTTP ${response.code}")
                     }
                 }
-                // If an Overpass mirror responded cleanly with 0 mosques, stop retrying other Overpass mirrors
-                // and try Photon/Nominatim for differently-tagged Arabic mosques.
-                if (overpassRespondedEmpty) break
+                if (overpassSucceeded) break
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -523,20 +522,24 @@ object LocationHelper {
             }
         }
 
-        // Source 2: Komoot Photon OpenStreetMap Search fallback (fast, real OSM POIs)
-        ensureActive()
-        val photonResults = fetchMosquesFromPhoton(centerLat, centerLon, radiusMeters)
-        if (photonResults.isNotEmpty()) {
-            saveCachedMosquesForArea(context, centerLat, centerLon, radiusMeters, photonResults)
-            return@withContext Result.success(photonResults)
+        // Source 2: Supplement with Komoot Photon whenever Overpass failed OR returned fewer than 25 mosques
+        if (!overpassSucceeded || mergedMosques.size < 25) {
+            ensureActive()
+            val photonResults = fetchMosquesFromPhoton(centerLat, centerLon, radiusMeters)
+            mergedMosques.addAll(photonResults)
         }
 
-        // Source 3: OpenStreetMap Nominatim bounded area fallback
-        ensureActive()
-        val nominatimResults = fetchMosquesFromNominatim(centerLat, centerLon, radiusMeters)
-        if (nominatimResults.isNotEmpty()) {
-            saveCachedMosquesForArea(context, centerLat, centerLon, radiusMeters, nominatimResults)
-            return@withContext Result.success(nominatimResults)
+        // Source 3: Supplement with Nominatim whenever merged coverage is still sparse (< 15 mosques)
+        if (mergedMosques.size < 15) {
+            ensureActive()
+            val nominatimResults = fetchMosquesFromNominatim(centerLat, centerLon, radiusMeters)
+            mergedMosques.addAll(nominatimResults)
+        }
+
+        val combinedUnique = deduplicateAndSortMosques(mergedMosques)
+        if (combinedUnique.isNotEmpty()) {
+            saveCachedMosquesForArea(context, centerLat, centerLon, radiusMeters, combinedUnique)
+            return@withContext Result.success(combinedUnique)
         }
 
         // Source 4: Previously cached real mosques for this exact area (if available)
@@ -545,7 +548,7 @@ object LocationHelper {
             return@withContext Result.success(cachedFallback)
         }
 
-        if (overpassRespondedEmpty) {
+        if (overpassSucceeded) {
             return@withContext Result.success(emptyList())
         }
 
@@ -560,13 +563,13 @@ object LocationHelper {
         val latStr = String.format(Locale.US, "%.5f", centerLat)
         val lonStr = String.format(Locale.US, "%.5f", centerLon)
         val combined = mutableListOf<NearbyMosque>()
-        val queries = listOf("جامع", "مسجد", "mosque")
+        val queries = listOf("جامع", "مسجد", "مصلى", "mosque")
 
         for (q in queries) {
             kotlinx.coroutines.currentCoroutineContext().ensureActive()
             try {
                 val encoded = URLEncoder.encode(q, "UTF-8")
-                val url = "https://photon.komoot.io/api/?q=$encoded&lat=$latStr&lon=$lonStr&limit=35"
+                val url = "https://photon.komoot.io/api/?q=$encoded&lat=$latStr&lon=$lonStr&limit=50"
                 val req = Request.Builder()
                     .url(url)
                     .header("User-Agent", USER_AGENT)
@@ -586,7 +589,7 @@ object LocationHelper {
             } catch (_: Exception) {
                 // try next query
             }
-            if (combined.size >= 25) break
+            if (combined.size >= 50) break
         }
         return deduplicateAndSortMosques(combined)
     }
@@ -629,7 +632,7 @@ object LocationHelper {
             val street = props.optString("street").takeIf { it.isNotBlank() }
             val city = props.optString("city").takeIf { it.isNotBlank() }
             val neighborhood = listOfNotNull(district, street, city).joinToString(" - ")
-                .ifBlank { "مسجد موثق على الخريطة" }
+                .ifBlank { "مسجد قريب على الخريطة" }
 
             val osmId = props.optLong("osm_id", (i + 1).toLong())
             val osmType = props.optString("osm_type", "p")
@@ -666,12 +669,12 @@ object LocationHelper {
         val bottom = String.format(Locale.US, "%.5f", centerLat - latDelta)
 
         val combined = mutableListOf<NearbyMosque>()
-        val queries = listOf("مسجد", "جامع", "mosque")
+        val queries = listOf("مسجد", "جامع", "مصلى", "mosque")
         for (q in queries) {
             kotlinx.coroutines.currentCoroutineContext().ensureActive()
             try {
                 val encoded = URLEncoder.encode(q, "UTF-8")
-                val url = "https://nominatim.openstreetmap.org/search?format=json&q=$encoded&bounded=1&viewbox=$left,$top,$right,$bottom&limit=35&accept-language=ar"
+                val url = "https://nominatim.openstreetmap.org/search?format=json&q=$encoded&bounded=1&viewbox=$left,$top,$right,$bottom&limit=45&accept-language=ar"
                 val req = Request.Builder()
                     .url(url)
                     .header("User-Agent", USER_AGENT)
@@ -691,7 +694,7 @@ object LocationHelper {
             } catch (_: Exception) {
                 // try next query
             }
-            if (combined.size >= 20) break
+            if (combined.size >= 40) break
         }
         return deduplicateAndSortMosques(combined)
     }
@@ -714,6 +717,9 @@ object LocationHelper {
             val dist = calculateDistanceMeters(centerLat, centerLon, lat, lon)
             if (dist > maxDist) continue
 
+            val osmClass = obj.optString("class").lowercase(Locale.US)
+            if (osmClass == "highway" || osmClass == "shop" || osmClass == "boundary") continue
+
             val display = obj.optString("display_name").trim()
             val shortName = obj.optString("name").trim().ifBlank {
                 display.split("،", ",").firstOrNull()?.trim().orEmpty()
@@ -721,7 +727,7 @@ object LocationHelper {
 
             val parts = display.split("،", ",").map { it.trim() }.filter { it.isNotBlank() }
             val neighborhood = parts.drop(1).take(2).joinToString(" - ")
-                .ifBlank { "مسجد موثق على الخريطة" }
+                .ifBlank { "مسجد قريب على الخريطة" }
 
             val osmId = obj.optLong("osm_id", (i + 1).toLong())
             out.add(
@@ -742,15 +748,63 @@ object LocationHelper {
     }
 
     private fun deduplicateAndSortMosques(items: List<NearbyMosque>): List<NearbyMosque> {
-        val seen = mutableSetOf<String>()
         val unique = mutableListOf<NearbyMosque>()
-        for (m in items.sortedBy { it.distanceMeters }) {
-            val key = "${m.name.trim().lowercase(Locale.ROOT)}_${String.format(Locale.US, "%.4f_%.4f", m.latitude, m.longitude)}"
-            if (seen.add(key)) {
-                unique.add(m)
+        for (candidate in items.sortedBy { it.distanceMeters }) {
+            val candName = candidate.name.trim().lowercase(Locale.ROOT)
+            val existingIdx = unique.indexOfFirst { existing ->
+                val sameCoords = calculateDistanceMeters(
+                    existing.latitude, existing.longitude,
+                    candidate.latitude, candidate.longitude
+                ) <= 35.0
+                if (!sameCoords) return@indexOfFirst false
+                val exName = existing.name.trim().lowercase(Locale.ROOT)
+                exName == candName || exName == "مسجد" || candName == "مسجد" ||
+                    exName.contains(candName) || candName.contains(exName)
+            }
+            if (existingIdx < 0) {
+                unique.add(candidate)
+            } else {
+                // Keep whichever entry has a more descriptive name or richer amenities
+                val existing = unique[existingIdx]
+                val candScore = (if (candidate.name != "مسجد") 3 else 0) +
+                    (if (candidate.neighborhood != "مسجد قريب على الخريطة") 2 else 0) +
+                    (if (candidate.hasWomenPrayerArea || candidate.hasWuduAndToilets || candidate.hasParking) 2 else 0)
+                val exScore = (if (existing.name != "مسجد") 3 else 0) +
+                    (if (existing.neighborhood != "مسجد قريب على الخريطة") 2 else 0) +
+                    (if (existing.hasWomenPrayerArea || existing.hasWuduAndToilets || existing.hasParking) 2 else 0)
+                if (candScore > exScore) {
+                    unique[existingIdx] = candidate
+                }
             }
         }
-        return unique
+        return unique.sortedBy { it.distanceMeters }
+    }
+
+    private fun isLikelyMosqueOsmElement(tags: JSONObject?): Boolean {
+        if (tags == null) return false
+        val religion = tags.optString("religion").trim().lowercase(Locale.US)
+        if (religion.isNotBlank() && religion != "muslim" && religion != "islam") {
+            return false
+        }
+        val amenity = tags.optString("amenity").trim().lowercase(Locale.US)
+        val building = tags.optString("building").trim().lowercase(Locale.US)
+        if (amenity == "place_of_worship" || amenity == "mosque" || amenity == "musalla" || amenity == "prayer_room" || building == "mosque") {
+            return true
+        }
+        // Exclude streets, bus stops, shops, or non-worship amenities that merely reference a mosque in their name
+        val excludedKeys = listOf("highway", "shop", "public_transport", "railway", "leisure", "tourism")
+        if (excludedKeys.any { tags.optString(it).isNotBlank() }) return false
+        if (amenity.isNotBlank()) return false
+
+        val anyName = listOf(
+            tags.optString("name:ar"),
+            tags.optString("name"),
+            tags.optString("alt_name:ar"),
+            tags.optString("official_name")
+        ).joinToString(" ").lowercase(Locale.ROOT)
+        return anyName.contains("مسجد") || anyName.contains("جامع") ||
+            anyName.contains("مصلى") || anyName.contains("مصلّى") ||
+            anyName.contains("mosque") || anyName.contains("masjid")
     }
 
     /**
@@ -763,7 +817,6 @@ object LocationHelper {
     ): List<NearbyMosque> {
         val root = JSONObject(jsonBody)
         val elements = root.optJSONArray("elements") ?: return emptyList()
-        val seenKeys = mutableSetOf<String>()
         val results = mutableListOf<NearbyMosque>()
 
         for (i in 0 until elements.length()) {
@@ -774,6 +827,8 @@ object LocationHelper {
             if (lat.isNaN() || lon.isNaN()) continue
 
             val tags = el.optJSONObject("tags")
+            if (!isLikelyMosqueOsmElement(tags)) continue
+
             val name = listOfNotNull(
                 tags?.optString("name:ar")?.takeIf { it.isNotBlank() },
                 tags?.optString("name")?.takeIf { it.isNotBlank() },
@@ -788,10 +843,7 @@ object LocationHelper {
             val city = tags?.optString("addr:city")?.takeIf { it.isNotBlank() }
 
             val neighborhood = listOfNotNull(suburb, street, city).joinToString(" - ")
-                .ifBlank { "مسجد موثق على الخريطة" }
-
-            val dedupKey = "${name.trim()}_${String.format(Locale.US, "%.4f_%.4f", lat, lon)}"
-            if (!seenKeys.add(dedupKey)) continue
+                .ifBlank { "مسجد قريب على الخريطة" }
 
             val dist = calculateDistanceMeters(centerLat, centerLon, lat, lon)
             val bearing = calculateBearing(centerLat, centerLon, lat, lon)
@@ -823,7 +875,7 @@ object LocationHelper {
             )
         }
 
-        return results.sortedBy { it.distanceMeters }
+        return deduplicateAndSortMosques(results)
     }
 
     /**

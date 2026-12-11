@@ -137,6 +137,12 @@ service cloud.firestore {
         data.enableCardStudio is bool &&
         (!('enableMosqueFinder' in data) || data.enableMosqueFinder is bool) &&
         (!('enableSupportPage' in data) || data.enableSupportPage is bool) &&
+        (!('enableTajweedCoach' in data) || data.enableTajweedCoach is bool) &&
+        (!('enableMaherVoice' in data) || data.enableMaherVoice is bool) &&
+        (!('enableHijriCalendar' in data) || data.enableHijriCalendar is bool) &&
+        (!('enableKhatmahCircles' in data) || data.enableKhatmahCircles is bool) &&
+        (!('enableLearningPaths' in data) || data.enableLearningPaths is bool) &&
+        (!('enableWorshipTracker' in data) || data.enableWorshipTracker is bool) &&
         data.minRecommendedVersion is string && data.minRecommendedVersion.size() <= 30 &&
         data.updatedBy is string && data.updatedBy.size() <= 120 &&
         data.updatedAt is timestamp && data.updatedAt <= request.time;
@@ -273,6 +279,19 @@ service cloud.firestore {
         isSafeHttpsOrEmpty(data.customUrl) &&
         data.updatedBy is string && data.updatedBy.size() <= 120 &&
         data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidAppTelemetry(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.appVersion is string && data.appVersion.size() >= 1 && data.appVersion.size() <= 30 &&
+        data.versionCode is int && data.versionCode >= 1 && data.versionCode <= 1000000 &&
+        data.androidSdk is int && data.androidSdk >= 21 && data.androidSdk <= 99 &&
+        data.deviceModel is string && data.deviceModel.size() <= 80 &&
+        data.countryCode is string && data.countryCode.size() <= 60 &&
+        data.sessionsCount is int && data.sessionsCount >= 1 && data.sessionsCount <= 10000000 &&
+        data.lastActiveDateKey is string && data.lastActiveDateKey.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.firstSeenAt is timestamp && data.firstSeenAt <= request.time &&
+        data.lastSeenAt is timestamp && data.lastSeenAt <= request.time;
     }
 
     // ==================== Collection Rules ====================
@@ -459,7 +478,9 @@ service cloud.firestore {
             'announcementBadge', 'announcementLinkUrl', 'maintenanceNotice',
             'dailyWisdomMessage', 'enableQuizGame', 'enableHifzStudio',
             'enableZakatSeasons', 'enableCardStudio', 'enableMosqueFinder',
-            'enableSupportPage', 'minRecommendedVersion', 'updatedBy', 'updatedAt'
+            'enableSupportPage', 'enableTajweedCoach', 'enableMaherVoice',
+            'enableHijriCalendar', 'enableKhatmahCircles', 'enableLearningPaths',
+            'enableWorshipTracker', 'minRecommendedVersion', 'updatedBy', 'updatedAt'
           ]) &&
           isValidAppConfig(incoming())) ||
         (configId == 'support' &&
@@ -698,6 +719,40 @@ service cloud.firestore {
         ]);
 
       allow delete: if isAdmin() && isValidId(broadcastId);
+    }
+
+    // Privacy-safe Active User & App Version Telemetry (/app_telemetry/{userId})
+    // Each signed-in user writes ONLY their own non-sensitive session heartbeat; ONLY verified admins can list all records.
+    match /app_telemetry/{userId} {
+      allow get: if (isOwner(userId) || isAdmin()) && isValidId(userId);
+      allow list: if isAdmin();
+
+      allow create: if isOwner(userId) &&
+        isValidId(userId) &&
+        incoming().sessionsCount == 1 &&
+        incoming().keys().hasAll([
+          'userId', 'appVersion', 'versionCode', 'androidSdk', 'deviceModel',
+          'countryCode', 'sessionsCount', 'lastActiveDateKey', 'firstSeenAt', 'lastSeenAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'appVersion', 'versionCode', 'androidSdk', 'deviceModel',
+          'countryCode', 'sessionsCount', 'lastActiveDateKey', 'firstSeenAt', 'lastSeenAt'
+        ]) &&
+        isValidAppTelemetry(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+        isValidId(userId) &&
+        isValidAppTelemetry(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().firstSeenAt == existing().firstSeenAt &&
+        incoming().sessionsCount >= existing().sessionsCount &&
+        incoming().sessionsCount <= existing().sessionsCount + 5 &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'appVersion', 'versionCode', 'androidSdk', 'deviceModel',
+          'countryCode', 'sessionsCount', 'lastActiveDateKey', 'lastSeenAt'
+        ]);
+
+      allow delete: if (isOwner(userId) || isAdmin()) && isValidId(userId);
     }
   }
 }

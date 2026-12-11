@@ -1,13 +1,13 @@
-name: Build Android APK
+name: Build & Release Sadaf Android APK
 
 on:
   push:
-    branches: [ "**" ]
+    branches: [ "main", "master" ]
   workflow_dispatch:
 
 jobs:
   build:
-    name: Build Debug APK
+    name: Build & Publish Versioned APK
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -27,26 +27,35 @@ jobs:
         with:
           gradle-version: '9.3.1'
 
-      - name: Setup Environment, Keystore, and SDK Licenses
+      - name: Configure Signing, Firebase Config, and SDK Licenses
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
           GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
         run: |
           mkdir -p app
-          if [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
-            echo "$DEBUG_KEYSTORE_BASE64" | tr -d '\n\r ' | base64 -d > debug.keystore
-          elif [ -f "debug.keystore.base64" ]; then
-            tr -d '\n\r ' < debug.keystore.base64 | base64 -d > debug.keystore
+
+          # 1. Signing key setup (strictly from GitHub Secrets — zero embedded signing keys in workflow YAML)
+          if [ -n "$RELEASE_KEYSTORE_BASE64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "$RELEASE_KEYSTORE_BASE64" | tr -d '\n\r ' | base64 -d > my-upload-key.jks
+            echo "BUILD_VARIANT=release" >> "$GITHUB_ENV"
+            echo "Release signing keystore loaded securely from GitHub Secrets."
           else
-            echo "Restoring embedded official debug.keystore matching Firebase SHA-1 (EE:DE:E3:F2:0F:C0:CF:25:F4:25:62:06:1A:65:EA:20:E8:BE:27:08)..."
-            B64_KEY="MIIKVgIBAzCCCgAGCSqGSIb3DQEHAaCCCfEEggntMIIJ6TCCBcAGCSqGSIb3DQEHAaCCBbEEggWtMIIFqTCCBaUGCyqGSIb3DQEMCgECoIIFQDCCBTwwZgYJKoZIhvcNAQUNMFkwOAYJKoZIhvcNAQUMMCsEFDXEMV99GpynEBmN2wyz1WhLloDfAgInEAIBIDAMBggqhkiG9w0CCQUAMB0GCWCGSAFlAwQBKgQQW+0IhvDDMyxpeaTeea0mFgSCBNAbGIBzydd4yjfog6vD4igyqcHvyrhJ+94ABHXuLQop/0UEzuumlv40+kfVPYEpX8piP4EuUSNfB81EST1dG9+pGMXBCRYQIxqYXFXqdRaMduZPQh1q7r2llbnRdHOPjXPUyXqp6Fr9B6QInn3a/OVbSiyilcsc2EH5R4UN3bSgiMdtwhIR7UszyYBWQc0YQdzF3OXqR5vQ6Kh/ceAleL07Cq8HWwOpNXx1Vz5lvuLttN1q9CfODCXlSoymfJM1QOxms6J6m8onN2yp6Y2aj26XC8RVk+GNIWT55l8srePvVRjh4Ygsxqc7Q+xKHersm6DP7WiKZTz7inBkVq9e6hduCTYFOMzZrENO9Ftl+QT7EPBPTuaT461eTKmaSbMD9ya+d8E72m1VVO5Z501BPIqzk5jBaFh8GQu0KpLUdfcznD1Ik37UcSuu6Ef4Ca7f8mqND+71jEVmcvskpaajHD70IIwCndQIcinsqEMvud9KwrYKFEDSnweusfwddSWPC54qJg+1nmzQnSEhpD0MRV77df9qcdHjvEbEg5ysc+11CCgeevviKA2cbGyVvtfOW1yJcQAGda+NuHK9LIUq3PCWqu2ANqNTvz9ODxi/2hvms77drxk/DjttgwtGJsSjYgMWNu5PzpByf37HPLCym0P0BJ92NK0f80JdxEn8zu/+SktDx5Sdx6qxN2VS0c6K4S6tGsa+UA+zFMR3OA3DrvL6OBj2aWcysAxNZsXiGHfQEp/vbsSv94F7sbKX2QHG3JyX3+Phd50Fc5BEceIy42UlPTkeSom6r6mOMz9lgHHIReG6bektaW3ahySTsht42BswHTyIRyjOUwtXIZMU1j492qmB2+6xFCC7FvVvNE+BTcmkijgim/wwRtXA2goM8XA0s7VTX9Y/BnmqmrlO+vCtp30jYfGkeqqvPQZuh97X8RtpsgZ8KrzkK2YMhLztIo3PWOKg5jbWjLM6BhFKsAKtkPpL87uHyXWbRrfhJarqzWFyQpN7WQWl2wXiubp6eYfXmWfSQKxCQzkoaJApBg+PzDeaXSfhX4mqEZUSbeYjsAgbrLJNAoVHjN0yWbjtW/lToEpT5BKnAF8TWfCvB68rn6pWHp2t1XXPLTVEz+a5Svxsdjuogo+5oSvgPuOKW4tatJDNmV9JTts1duRR/HfOkN4ffNuayxI+B5tJnJDzdZnOuMuLBKZfYnZgq1O37IK51GLZt3dX5RvQuLkKboRL45+V40rV8YU65anaLpLfop5I0kqEhRjxLKzGjnIhzvB1h0G0X3P8XHozTszN7AfSoutgVFbB8NKC45pB9mKeAlVxj1L3fmXAAVnmEK3/CS62EJOl/GSxWJ4UzTbB1T3ZryR/VsmsYDKT3/OaODB00qrb3sl19c1bbAZlW3sDvbdSzK2k/YHpuHGGTM+lYuV4H6COzMo59rC5yCOmcXeZtD+7yjJiGPJY8I2p1G4/9//WtC9ktOdFnkTNhgQedHfdaZNrd4kPAvWXAIR++kzeqX1hiJRr+fIFUO8zIKJcKoiS3zA7XXBKIA5ao+02Lst3Bym3ENuEOjB1by4uIMoLGAd99CE4eiYYQWt5FQb/WZWf+yOmNzC52B6xXE77FBX9xwBoMyJ8f4X1prNU/1UlkDFSMC0GCSqGSIb3DQEJFDEgHh4AYQBuAGQAcgBvAGkAZABkAGUAYgB1AGcAawBlAHkwIQYJKoZIhvcNAQkVMRQEElRpbWUgMTc5NjU2NjUwNzY1MDCCBCEGCSqGSIb3DQEHBqCCBBIwggQOAgEAMIIEBwYJKoZIhvcNAQcBMGYGCSqGSIb3DQEFDTBZMDgGCSqGSIb3DQEFDDArBBTY5Nif1v9SHr/88zR5nJmDxzXKVwICJxACASAwDAYIKoZIhvcNAgkFADAdBglghkgBZQMEASoEECVOi+JBsbm43bo9cWXcl5KAggOQe4VTl5+AjyT7LaBpoWfCmIQAL19bSOkjo/GT3S4hzyzJo0jRIg2VObSb8m3llpV1Rcl1aa4uQSMDvYIAt7MwwKzA/VbuWe6e7M8F0k5JU0Kg1Cs0E/sbTWHy66ED9OlsUWYMHvZj6cwXV7hO3lHmjTUbJlwLIbyD6zrZH51pkyithHif6Qmrzl3sfmcjPCAFxyfgBY7bKaEo99HqcSscqNgkNge4+zy76nKScF+JihBaTzFbx/dZMA0zOY7x7ZZIoRv/pKWnJvbXHrUEIQjYnHSu+48IkOIKLKIk2UCSt6L+LKmqqnftEDfboaGKJNV3oymtq8P/+v32wgwO6HGM61kwk0DKG3VKsufrAYX4xc2BW2549l84a9Iv/UWlS5JEMK7xakm9j1ZmW9+HjCdm0kcIUwvn2plboHYFxcDQeWnaLUTlN4lo6XOdoN45ox4oDBF+3PATe/gu1zXDfaTInXNq/p+gkZo/sy3cHGFk2YfQEbLAsrbRopgCotlAP+6YCp/oK6kc20x+/ebVhXDgVkoWRzTJ2vCO2DvBrMKiLgnmkJbSw3m2clDysC2eOH+QJPjrNRMj37se1C4CSbGpPAbl18sz8NvJsTG6kFfKAwVjOMOMj0i85y7ExN6iAmHdPXXudLDmzqH2owd7R0RBROlEdTgBGv5YiznhovAKUiW0HzTTz7l1SdG/bP2LF7E+jwOp2KhQq0TMOVS3o/DWs9fOr152JElGTjJbs+VUYQAF6j2lyXdbbamx1V7bpKWJkS8Z9nZ77kp828GcrY0gS+Spj/c47tspPcR6II58dq/jCrh+B5cjp8Lr+DHip29hW6M0TT+HXYgSxulIxcA5e8mrkwPAnT0OIFEIOrXA4qeekI3szHirtkMRa/XQ/lamC/kGpOuT/8HaO7gyeD2CIiZs7JDcEsN5H0pjcvDFq10nEcBzytfIdais3wq9qky+l6Hx2b93tIJVFdtWGbkwYxq3xSUIdtHIJsSrTloxJlsqKzBNLRwHAQBziqsCKA3vfW5ziR1d/aw8sN74vrjWVmAZulmfGOimE2fdKBf+Js5jTa7MUkKO4zk8iaU7yX9eGlSxOZCBiPdMVXo0HtvnE/W4t2XHLtPCJSoNoxHxV3/u6vtBdEKVGdqQw0DiykJkVf6Wr8GwGTsTs0D12H5ptLDoY1OR8EhNw/16NsKOOaKT8r53F7AOO/MN7ChGRq+CME0wMTANBglghkgBZQMEAgEFAAQgW9S/CHoExsb7YZIYt6MMI+HOORzeVNAelsKsFKc2+44EFNB14C545vNlSh/hoTvDIZOCco/AAgInEA=="
-            printf '%s' "$B64_KEY" | base64 -d > debug.keystore
+            echo "BUILD_VARIANT=debug" >> "$GITHUB_ENV"
+            if [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
+              echo "$DEBUG_KEYSTORE_BASE64" | tr -d '\n\r ' | base64 -d > debug.keystore
+            elif [ -f "debug.keystore.base64" ]; then
+              tr -d '\n\r ' < debug.keystore.base64 | base64 -d > debug.keystore
+            else
+              echo "Generating ephemeral CI debug keystore (add RELEASE_KEYSTORE_BASE64 secret for signed Release builds)."
+              keytool -genkey -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+            fi
           fi
 
-          echo "Verified debug.keystore SHA-1:"
-          keytool -list -v -keystore debug.keystore -storepass android -alias androiddebugkey | grep "SHA1:" || true
-
+          # 2. Firebase google-services.json setup from GitHub Secrets or tracked workspace config
           if [ -n "$GOOGLE_SERVICES_JSON" ]; then
             printf '%s\n' "$GOOGLE_SERVICES_JSON" > app/google-services.json
           elif [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
@@ -57,31 +66,44 @@ jobs:
               echo "$GOOGLE_SERVICES_JSON_BASE64" | tr -d '\n\r ' | base64 -d > app/google-services.json
             fi
           elif [ -f "app/google-services.json" ]; then
-            echo "Using existing app/google-services.json"
+            echo "Using workspace app/google-services.json"
           else
-            echo "Restoring embedded official app/google-services.json..."
-            B64_GSERVICES="ewogICJwcm9qZWN0X2luZm8iOiB7CiAgICAicHJvamVjdF9udW1iZXIiOiAiMjEyMzg3OTM5OTY2IiwKICAgICJwcm9qZWN0X2lkIjogImdlbi1sYW5nLWNsaWVudC0wNzUyMDQ0MzAxIiwKICAgICJzdG9yYWdlX2J1Y2tldCI6ICJnZW4tbGFuZy1jbGllbnQtMDc1MjA0NDMwMS5maXJlYmFzZXN0b3JhZ2UuYXBwIgogIH0sCiAgImNsaWVudCI6IFsKICAgIHsKICAgICAgImNsaWVudF9pbmZvIjogewogICAgICAgICJtb2JpbGVzZGtfYXBwX2lkIjogIjE6MjEyMzg3OTM5OTY2OmFuZHJvaWQ6MjhjNmEzMTkwNThmZDZkMWI2N2EyZiIsCiAgICAgICAgImFuZHJvaWRfY2xpZW50X2luZm8iOiB7CiAgICAgICAgICAicGFja2FnZV9uYW1lIjogImNvbS5haXN0dWRpby56YWR1bG11c2xpbS5rd3J5cHgiCiAgICAgICAgfQogICAgICB9LAogICAgICAib2F1dGhfY2xpZW50IjogWwogICAgICAgIHsKICAgICAgICAgICJjbGllbnRfaWQiOiAiMjEyMzg3OTM5OTY2LTJtOGdram80OThzNXRiNW9sMHVzMmdicDdhOWNnZzRmLmFwcHMuZ29vZ2xldXNlcmNvbnRlbnQuY29tIiwKICAgICAgICAgICJjbGllbnRfdHlwZSI6IDEsCiAgICAgICAgICAiYW5kcm9pZF9pbmZvIjogewogICAgICAgICAgICAicGFja2FnZV9uYW1lIjogImNvbS5haXN0dWRpby56YWR1bG11c2xpbS5rd3J5cHgiLAogICAgICAgICAgICAiY2VydGlmaWNhdGVfaGFzaCI6ICJlZWRlZTNmMjBmYzBjZjI1ZjQyNTYyMDYxYTY1ZWEyMGU4YmUyNzA4IgogICAgICAgICAgfQogICAgICAgIH0sCiAgICAgICAgewogICAgICAgICAgImNsaWVudF9pZCI6ICIyMTIzODc5Mzk5NjYtMTM0NjE5Yzd1OGNudmQ1OWY4MmRlcmd1dnZyYXZwbHUuYXBwcy5nb29nbGV1c2VyY29udGVudC5jb20iLAogICAgICAgICAgImNsaWVudF90eXBlIjogMwogICAgICAgIH0KICAgICAgXSwKICAgICAgImFwaV9rZXkiOiBbCiAgICAgICAgewogICAgICAgICAgImN1cnJlbnRfa2V5IjogIkFJemFTeUJFSy0yYXFONXNXcmdldDA2bmdDQnZCaHIwVnpPNmhIYyIKICAgICAgICB9CiAgICAgIF0sCiAgICAgICJzZXJ2aWNlcyI6IHsKICAgICAgICAiYXBwaW52aXRlX3NlcnZpY2UiOiB7CiAgICAgICAgICAib3RoZXJfcGxhdGZvcm1fb2F1dGhfY2xpZW50IjogWwogICAgICAgICAgICB7CiAgICAgICAgICAgICAgImNsaWVudF9pZCI6ICIyMTIzODc5Mzk5NjYtMTM0NjE5Yzd1OGNudmQ1OWY4MmRlcmd1dnZyYXZwbHUuYXBwcy5nb29nbGV1c2VyY29udGVudC5jb20iLAogICAgICAgICAgICAgICJjbGllbnRfdHlwZSI6IDMKICAgICAgICAgICAgfQogICAgICAgICAgXQogICAgICAgIH0KICAgICAgfQogICAgfQogIF0sCiAgImNvbmZpZ3VyYXRpb25fdmVyc2lvbiI6ICIxIgp9"
-            printf '%s' "$B64_GSERVICES" | base64 -d > app/google-services.json
+            echo "::warning::app/google-services.json not found. Set GOOGLE_SERVICES_JSON_BASE64 in GitHub Secrets."
           fi
+
           if [ -f ".env.example" ]; then
             cp .env.example .env
           else
             touch .env
           fi
+
           SDK_DIR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           if [ -n "$SDK_DIR" ] && [ -x "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" ]; then
             yes | "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" --licenses || true
           fi
 
-      - name: Build Debug APK
+      - name: Build Android APK
+        env:
+          KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           SADAF_VERSION_CODE=$((GITHUB_RUN_NUMBER + 10))
           SADAF_VERSION_NAME="1.3.${GITHUB_RUN_NUMBER}"
+          APK_FILENAME="Sadaf-v${SADAF_VERSION_NAME}.apk"
           echo "SADAF_VERSION_CODE=${SADAF_VERSION_CODE}" >> "$GITHUB_ENV"
           echo "SADAF_VERSION_NAME=${SADAF_VERSION_NAME}" >> "$GITHUB_ENV"
-          gradle :app:assembleDebug -PsadafVersionCode="${SADAF_VERSION_CODE}" -PsadafVersionName="${SADAF_VERSION_NAME}" --no-daemon --stacktrace
+          echo "APK_FILENAME=${APK_FILENAME}" >> "$GITHUB_ENV"
 
-      - name: Generate Release Version Manifest
+          if [ "$BUILD_VARIANT" = "release" ]; then
+            gradle :app:assembleRelease -PsadafVersionCode="${SADAF_VERSION_CODE}" -PsadafVersionName="${SADAF_VERSION_NAME}" --no-daemon --stacktrace
+            cp app/build/outputs/apk/release/app-release.apk "${APK_FILENAME}"
+          else
+            gradle :app:assembleDebug -PsadafVersionCode="${SADAF_VERSION_CODE}" -PsadafVersionName="${SADAF_VERSION_NAME}" --no-daemon --stacktrace
+            cp app/build/outputs/apk/debug/app-debug.apk "${APK_FILENAME}"
+          fi
+
+      - name: Generate Version Manifest
         run: |
           NOW_ISO=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
           COMMIT_MSG=$(git log -1 --pretty=%s | tr '"' "'" | tr '\n' ' ')
@@ -89,33 +111,31 @@ jobs:
           {
             "versionName": "${SADAF_VERSION_NAME}",
             "versionCode": ${SADAF_VERSION_CODE},
-            "downloadUrl": "https://github.com/skandariraqi/app-fon/releases/download/latest-debug/app-debug.apk",
+            "downloadUrl": "https://github.com/skandariraqi/app-fon/releases/download/v${SADAF_VERSION_NAME}/${APK_FILENAME}",
             "releasePageUrl": "https://skandariraqi.github.io/app-fon/",
             "releaseNotes": "الإصدار ${SADAF_VERSION_NAME}: ${COMMIT_MSG}",
             "updatedAtIso": "${NOW_ISO}"
           }
           EOF
 
-      - name: Upload Debug APK Artifact
+      - name: Upload APK Build Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: sadaf-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: sadaf-apk-v${{ env.SADAF_VERSION_NAME }}
+          path: ${{ env.APK_FILENAME }}
           if-no-files-found: error
 
-      - name: Publish Direct APK and Manifest to GitHub Releases
+      - name: Publish Immutable Versioned GitHub Release (Preserves Cumulative Download Counts)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          TAG_NAME="v${SADAF_VERSION_NAME}"
           COMMIT_MSG=$(git log -1 --pretty=%s)
-          RELEASE_TITLE="Sadaf - سَدْف (v${SADAF_VERSION_NAME})"
-          RELEASE_NOTES="الإصدار v${SADAF_VERSION_NAME} (بناء #${SADAF_VERSION_CODE}) — ${COMMIT_MSG}"
-          if gh release view latest-debug >/dev/null 2>&1; then
-            gh release edit latest-debug --title "$RELEASE_TITLE" --notes "$RELEASE_NOTES"
-            gh release upload latest-debug app/build/outputs/apk/debug/app-debug.apk version.json --clobber
-          else
-            gh release create latest-debug app/build/outputs/apk/debug/app-debug.apk version.json \
-              --title "$RELEASE_TITLE" \
-              --notes "$RELEASE_NOTES" \
-              --prerelease
-          fi
+          RELEASE_TITLE="تطبيق سَدْف — Sadaf v${SADAF_VERSION_NAME}"
+          RELEASE_NOTES="إصدار سَدْف v${SADAF_VERSION_NAME} (بناء #${SADAF_VERSION_CODE} • ${BUILD_VARIANT}) — ${COMMIT_MSG}"
+
+          # Each build gets its own immutable version tag so historical APK download_count is NEVER reset!
+          gh release create "$TAG_NAME" "${APK_FILENAME}" version.json \
+            --title "$RELEASE_TITLE" \
+            --notes "$RELEASE_NOTES" \
+            --latest

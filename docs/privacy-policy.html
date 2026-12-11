@@ -377,7 +377,7 @@
 
       <div class="nav-actions">
         <button id="themeToggleBtn" class="icon-btn" type="button" aria-label="تبديل الوضع الليلي والنهاري" title="تبديل الوضع الليلي">🌙</button>
-        <a href="https://github.com/skandariraqi/app-fon/releases/download/latest-debug/app-debug.apk" class="nav-cta">تحميل APK</a>
+        <a href="https://github.com/skandariraqi/app-fon/releases/latest" class="nav-cta">تحميل التطبيق</a>
         <button id="mobileMenuBtn" class="icon-btn menu-toggle" type="button" aria-label="فتح القائمة">☰</button>
       </div>
     </div>
@@ -388,7 +388,7 @@
       <a href="./index.html#features" onclick="closeMobileMenu()">مزايا التطبيق</a>
       <a href="./privacy-policy.html" onclick="closeMobileMenu()">سياسة الخصوصية</a>
       <a href="./delete-account.html" onclick="closeMobileMenu()">حذف الحساب والبيانات</a>
-      <a href="https://github.com/skandariraqi/app-fon/releases/download/latest-debug/app-debug.apk">تحميل أحدث APK مباشر</a>
+      <a href="https://github.com/skandariraqi/app-fon/releases/latest">تحميل أحدث إصدار مباشر</a>
     </div>
   </header>
 
@@ -441,6 +441,7 @@
       <ul>
         <li>إذا رغبت في مزامنة تقدمك بين أجهزتك، يمكنك اختيارياً تسجيل الدخول بحساب Google عبر <strong>Jetpack Credential Manager</strong>.</li>
         <li>تشمل البيانات المتزامنة حصراً بيانات استخدامك للتطبيق (الاسم، البريد، تقدم الختمة، الفواصل، دفتر التدبر، الأدعية الخاصة، سجل القضاء، تصحيح الهلال، إحصائيات التسميع، وسجل مراجعة التجويد)، وتُحفظ مشفّرة في Google Firebase Firestore تحت قواعد أمان صارمة (Zero-Trust) مقيدة بمعرّفك الخاص فقط.</li>
+        <li><strong>بيانات تشخيص الجلسة المبسّطة (لتحسين جودة الإصدارات):</strong> عند تسجيل الدخول فقط، يحفظ التطبيق سجلاً تقنياً مصغّراً (إصدار التطبيق، إصدار نظام أندرويد، طراز الجهاز العام، رمز الدولة التقريبي، ووقت آخر نشاط) لمتابعة استقرار الإصدارات وتوزيع التحديثات، دون أي إعلانات أو تتبع خارجي، ويُحذف هذا السجل تلقائياً وفوراً عند حذف حسابك.</li>
       </ul>
 
       <h3>5. الإشعارات والتنبيهات</h3>
@@ -508,6 +509,7 @@
       <ul>
         <li>If you opt in to sync your progress across devices, authentication is handled securely via Google Sign-In using <strong>Jetpack Credential Manager</strong>.</li>
         <li>Synced data (display name, email, Khatmah progress, bookmarks, Tadabbur notes, personal Duas, Qada counters, Hijri offset, Maher recitation stats, and Tajweed review records) is stored in Google Firebase Firestore under strict per-user Zero-Trust security rules.</li>
+        <li><strong>Minimal App-Version Diagnostics (Signed-In Only):</strong> When signed in, Sadaf records minimal technical session info (app version, Android API level, general device model, approximate country code, and last active time) solely to monitor release stability and version adoption. It is never shared with third parties or advertisers and is permanently deleted when you delete your account.</li>
       </ul>
 
       <h3>5. Account &amp; Data Deletion</h3>

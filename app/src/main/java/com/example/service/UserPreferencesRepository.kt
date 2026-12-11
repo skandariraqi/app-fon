@@ -152,8 +152,21 @@ data class UserSettings(
     val qadaMaghrib: Int = 0,
     val qadaIsha: Int = 0,
     val maherSessionsCompleted: Int = 0,
-    val maherBestAccuracy: Int = 0
-)
+    val maherBestAccuracy: Int = 0,
+    val onboardingCompleted: Boolean = true,
+    val pinnedHomeShortcutIds: List<String> = DEFAULT_HOME_SHORTCUT_IDS
+) {
+    companion object {
+        val DEFAULT_HOME_SHORTCUT_IDS: List<String> = listOf(
+            "mushaf",
+            "tajweed",
+            "maher",
+            "hijri",
+            "prayer",
+            "adhkar"
+        )
+    }
+}
 
 class UserPreferencesRepository(context: Context) {
     private val appContext: Context = context.applicationContext
@@ -360,8 +373,40 @@ class UserPreferencesRepository(context: Context) {
             qadaMaghrib = prefs.getInt("qada_prayer_maghrib", 0).coerceAtLeast(0),
             qadaIsha = prefs.getInt("qada_prayer_isha", 0).coerceAtLeast(0),
             maherSessionsCompleted = prefs.getInt("maher_sessions_completed", 0).coerceAtLeast(0),
-            maherBestAccuracy = prefs.getInt("maher_best_accuracy", 0).coerceIn(0, 100)
+            maherBestAccuracy = prefs.getInt("maher_best_accuracy", 0).coerceIn(0, 100),
+            onboardingCompleted = resolveOnboardingCompleted(),
+            pinnedHomeShortcutIds = loadPinnedHomeShortcuts()
         )
+    }
+
+    private fun resolveOnboardingCompleted(): Boolean {
+        if (prefs.contains("onboarding_completed_v1")) {
+            return prefs.getBoolean("onboarding_completed_v1", true)
+        }
+        // Treat returning users who already configured city/bookmarks/reading as already onboarded
+        val hasExistingUserActivity = prefs.contains("selected_city_id") ||
+            prefs.contains("bookmark_surah_id") ||
+            prefs.contains("mushaf_read_pages") ||
+            prefs.contains("tasbih_lifetime")
+        return hasExistingUserActivity
+    }
+
+    private fun loadPinnedHomeShortcuts(): List<String> {
+        val raw = prefs.getString("pinned_home_shortcuts_v1", null) ?: return UserSettings.DEFAULT_HOME_SHORTCUT_IDS
+        val parsed = raw.split(",").map { it.trim() }.filter { it.isNotBlank() }.distinct()
+        return if (parsed.isEmpty()) UserSettings.DEFAULT_HOME_SHORTCUT_IDS else parsed
+    }
+
+    fun markOnboardingCompleted() {
+        prefs.edit().putBoolean("onboarding_completed_v1", true).apply()
+        _settings.value = _settings.value.copy(onboardingCompleted = true)
+    }
+
+    fun setPinnedHomeShortcuts(shortcutIds: List<String>) {
+        val safe = shortcutIds.map { it.trim() }.filter { it.isNotBlank() }.distinct().take(8)
+        val finalList = if (safe.isEmpty()) UserSettings.DEFAULT_HOME_SHORTCUT_IDS else safe
+        prefs.edit().putString("pinned_home_shortcuts_v1", finalList.joinToString(",")).apply()
+        _settings.value = _settings.value.copy(pinnedHomeShortcutIds = finalList)
     }
 
     fun recordMaherPageCompleted(accuracyPercent: Int) {

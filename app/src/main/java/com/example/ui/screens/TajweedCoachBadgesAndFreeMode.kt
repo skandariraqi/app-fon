@@ -60,11 +60,13 @@ object TajweedProgressCalculator {
         completedKeys: Set<String>
     ): List<TajweedCategoryBadgeSummary> {
         val badgeTitleMap = mapOf(
-            "النون الساكنة والتنوين" to "وسام أحكام النون الساكنة",
-            "الميم واللامات السواكن" to "وسام الميم واللامات السواكن",
-            "أحكام المدود" to "وسام إتقان المدود",
-            "الراء والتفخيم والترقيق" to "وسام التفخيم والترقيق",
-            "المخارج والصفات" to "وسام القلقلة والمخارج"
+            TajweedCoachCurriculum.CAT_NOON to "وسام النون الساكنة والتنوين",
+            TajweedCoachCurriculum.CAT_MEEM to "وسام أحكام الميم الساكنة",
+            TajweedCoachCurriculum.CAT_MADD to "وسام إتقان المدود",
+            TajweedCoachCurriculum.CAT_LAMAT to "وسام اللامات السواكن الخمس",
+            TajweedCoachCurriculum.CAT_RAA to "وسام أحكام الراء الثلاث",
+            TajweedCoachCurriculum.CAT_TAFKHIM_RELATIONS to "وسام التفخيم وعلاقات الحروف",
+            TajweedCoachCurriculum.CAT_WAQF_SAKT_GHUNNAH to "وسام الوقف والسكت والغنّة"
         )
         return lessons.groupBy { it.category }.map { (category, catLessons) ->
             val allDrills = catLessons.flatMap { it.drills }
@@ -131,8 +133,8 @@ fun TajweedSpeedSelectorRow(
 }
 
 /**
- * Pinned, always-visible Quranic Ayah stage card so the learner ALWAYS sees the exact Ayah
- * they are about to recite while listening to the Sheikh or recording with the docked microphone.
+ * Colorized Quranic Ayah stage card shown at the top of the Tajweed Coach flow so the learner
+ * sees the exact Ayah clearly when reciting, while scrolling smoothly out of the way when reading feedback.
  */
 @Composable
 fun TajweedPinnedAyahStageCard(
@@ -158,16 +160,16 @@ fun TajweedPinnedAyahStageCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("tajweed_pinned_ayah_card"),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(if (isRecording) 2.dp else 1.2.dp, borderColor),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        border = BorderStroke(if (isRecording) 1.8.dp else 1.dp, borderColor),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             // Header row: Surah/Ayah pill + Live recording badge + A-/A+ controls
             Row(
@@ -195,7 +197,7 @@ fun TajweedPinnedAyahStageCard(
                             color = if (isRecording) Color(0xFFB91C1C) else Color(0xFF92400E),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                         )
                     }
                     if (isMastered) {
@@ -203,7 +205,7 @@ fun TajweedPinnedAyahStageCard(
                             Icons.Filled.CheckCircle,
                             contentDescription = "مُتقَن",
                             tint = Color(0xFF059669),
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(17.dp)
                         )
                     }
                 }
@@ -217,26 +219,26 @@ fun TajweedPinnedAyahStageCard(
                         shape = RoundedCornerShape(8.dp),
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
                         modifier = Modifier
-                            .size(34.dp)
+                            .size(32.dp)
                             .clip(RoundedCornerShape(8.dp))
                             .clickable(onClick = onDecreaseFont)
                             .testTag("tajweed_ayah_font_minus")
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            Text("أ-", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text("أ-", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                     Surface(
                         shape = RoundedCornerShape(8.dp),
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
                         modifier = Modifier
-                            .size(34.dp)
+                            .size(32.dp)
                             .clip(RoundedCornerShape(8.dp))
                             .clickable(onClick = onIncreaseFont)
                             .testTag("tajweed_ayah_font_plus")
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            Text("أ+", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text("أ+", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -246,10 +248,10 @@ fun TajweedPinnedAyahStageCard(
                 headerExtraContent()
             }
 
-            // Colorized Ayah Box (always visible; internally scrollable only for very long Ayat)
+            // Colorized Ayah Box
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(12.dp),
                 color = if (isRecording) {
                     if (isDarkSurface) Color(0xFF2B1316) else Color(0xFFFFF5F5)
                 } else {
@@ -259,9 +261,7 @@ fun TajweedPinnedAyahStageCard(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 172.dp)
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     val baseColor = MaterialTheme.colorScheme.onSurface
@@ -272,7 +272,7 @@ fun TajweedPinnedAyahStageCard(
                         text = colorized,
                         fontFamily = AmiriFontFamily,
                         fontSize = fontSizeSp.sp,
-                        lineHeight = (fontSizeSp * 1.72f).sp,
+                        lineHeight = (fontSizeSp * 1.65f).sp,
                         fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center,
                         color = baseColor,
@@ -281,33 +281,33 @@ fun TajweedPinnedAyahStageCard(
                 }
             }
 
-            // Target phrase pill for Curriculum drills
+            // Compact target phrase pill for Curriculum drills
             if (!targetPhrase.isNullOrBlank()) {
                 Surface(
                     shape = RoundedCornerShape(10.dp),
-                    color = IslamicGreenPrimary.copy(alpha = 0.1f),
+                    color = IslamicGreenPrimary.copy(alpha = 0.09f),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             text = "موضع الحكم: ﴿ $targetPhrase ﴾",
                             fontFamily = AmiriFontFamily,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 15.5.sp,
+                            fontSize = 14.5.sp,
                             color = IslamicGreenPrimary
                         )
                         if (!ruleFocusNote.isNullOrBlank()) {
                             Text(
                                 text = "• $ruleFocusNote",
-                                fontSize = 11.5.sp,
+                                fontSize = 11.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 2,
+                                maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f)
                             )
@@ -320,8 +320,9 @@ fun TajweedPinnedAyahStageCard(
 }
 
 /**
- * Always-accessible docked bottom bar for Sheikh listening, live waveform, microphone recording,
- * and own-voice replay / next drill so the learner NEVER has to scroll away from the Ayah to record.
+ * Slim docked bottom bar for Sheikh listening, microphone recording, and own-voice replay / next drill.
+ * Stays compact (~70dp) when idle so the screen stays spacious, and expands smoothly with live waveform
+ * and elapsed timer only during active recording or evaluation.
  */
 @Composable
 fun TajweedDockedRecitationBar(
@@ -345,14 +346,18 @@ fun TajweedDockedRecitationBar(
         targetValue = if (recorderState.isRecording) 1.0f + recorderState.amplitude * 0.14f else 1.0f,
         label = "tajweed_docked_mic_scale"
     )
+    val showActiveStatus = recorderState.isRecording ||
+        evalState is TajweedEvalUiState.Evaluating ||
+        !recorderState.errorMessage.isNullOrBlank()
+
     Surface(
         modifier = Modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 6.dp,
-        shadowElevation = 10.dp,
-        shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
+        tonalElevation = 4.dp,
+        shadowElevation = 8.dp,
+        shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp),
         border = BorderStroke(
-            width = if (recorderState.isRecording) 1.5.dp else 0.8.dp,
+            width = if (recorderState.isRecording) 1.5.dp else 0.7.dp,
             color = if (recorderState.isRecording) Color(0xFFDC2626) else MaterialTheme.colorScheme.outlineVariant
         )
     ) {
@@ -360,38 +365,40 @@ fun TajweedDockedRecitationBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                .padding(horizontal = 12.dp, vertical = 7.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
-            // Compact live waveform & status strip
-            if (recorderState.isRecording) {
-                TajweedLiveWaveform(
-                    amplitude = recorderState.amplitude,
-                    isRecording = true
-                )
+            if (showActiveStatus) {
+                if (recorderState.isRecording) {
+                    TajweedLiveWaveform(
+                        amplitude = recorderState.amplitude,
+                        isRecording = true
+                    )
+                }
+                if (recorderState.isRecording || evalState is TajweedEvalUiState.Evaluating) {
+                    Text(
+                        text = statusMessage,
+                        fontSize = 11.5.sp,
+                        fontWeight = if (recorderState.isRecording) FontWeight.Bold else FontWeight.Medium,
+                        color = if (recorderState.isRecording) Color(0xFFB91C1C) else MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                recorderState.errorMessage?.let { recErr ->
+                    Text(
+                        text = recErr,
+                        fontSize = 11.sp,
+                        color = Color(0xFFDC2626),
+                        textAlign = TextAlign.Center,
+                        maxLines = 2
+                    )
+                }
             }
 
-            Text(
-                text = statusMessage,
-                fontSize = 12.sp,
-                fontWeight = if (recorderState.isRecording) FontWeight.Bold else FontWeight.Medium,
-                color = if (recorderState.isRecording) Color(0xFFB91C1C) else MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-
-            recorderState.errorMessage?.let { recErr ->
-                Text(
-                    text = recErr,
-                    fontSize = 11.5.sp,
-                    color = Color(0xFFDC2626),
-                    textAlign = TextAlign.Center
-                )
-            }
-
-            // Main 3-control bar: Listen to Sheikh | Center Hero Mic | Own Voice / Next
+            // Sleek 3-control bar: Listen to Sheikh | Center Mic | Own Voice / Next
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -404,8 +411,8 @@ fun TajweedDockedRecitationBar(
                         .weight(1f)
                         .heightIn(min = 48.dp)
                         .testTag(listenBtnTag),
-                    shape = RoundedCornerShape(14.dp),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                    shape = RoundedCornerShape(13.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                     colors = ButtonDefaults.filledTonalButtonColors(
                         containerColor = if (isPlayingSheikh) Color(0xFFB45309) else IslamicGreenLight,
                         contentColor = if (isPlayingSheikh) Color.White else IslamicGreenPrimary
@@ -429,7 +436,7 @@ fun TajweedDockedRecitationBar(
                         Text(
                             text = if (isPlayingSheikh) "إيقاف" else "استمع",
                             fontWeight = FontWeight.Bold,
-                            fontSize = 12.5.sp,
+                            fontSize = 12.sp,
                             maxLines = 1
                         )
                         Text(
@@ -441,12 +448,12 @@ fun TajweedDockedRecitationBar(
                     }
                 }
 
-                Spacer(modifier = Modifier.width(12.dp))
+                Spacer(modifier = Modifier.width(10.dp))
 
-                // 2. Center Hero Record / Stop Button
+                // 2. Center Compact Hero Record / Stop Button (54dp >= 48dp a11y target)
                 Box(
                     modifier = Modifier
-                        .size(66.dp)
+                        .size(54.dp)
                         .scale(micScale)
                         .clip(CircleShape)
                         .background(
@@ -467,20 +474,20 @@ fun TajweedDockedRecitationBar(
                     if (evalState is TajweedEvalUiState.Evaluating) {
                         CircularProgressIndicator(
                             color = Color.White,
-                            strokeWidth = 3.dp,
-                            modifier = Modifier.size(26.dp)
+                            strokeWidth = 2.5.dp,
+                            modifier = Modifier.size(22.dp)
                         )
                     } else {
                         Icon(
                             imageVector = if (recorderState.isRecording) Icons.Filled.Stop else Icons.Filled.Mic,
                             contentDescription = if (recorderState.isRecording) "إيقاف وتحليل التلاوة" else "ابدأ القراءة الآن",
                             tint = Color.White,
-                            modifier = Modifier.size(30.dp)
+                            modifier = Modifier.size(25.dp)
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.width(12.dp))
+                Spacer(modifier = Modifier.width(10.dp))
 
                 // 3. Right action: Replay own recording if available, else quick Next
                 if (recorderState.hasRecordedClip) {
@@ -490,19 +497,19 @@ fun TajweedDockedRecitationBar(
                             .weight(1f)
                             .heightIn(min = 48.dp)
                             .testTag("tajweed_docked_replay_own_btn"),
-                        shape = RoundedCornerShape(14.dp),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+                        shape = RoundedCornerShape(13.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
                     ) {
                         Icon(
                             imageVector = if (recorderState.isPlayingBackOwnVoice) Icons.Filled.Stop else Icons.Filled.Headphones,
                             contentDescription = "سماع صوتي",
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(17.dp)
                         )
-                        Spacer(modifier = Modifier.width(5.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = if (recorderState.isPlayingBackOwnVoice) "إيقاف صوتي" else "اسمع صوتي",
                             fontWeight = FontWeight.Bold,
-                            fontSize = 12.sp,
+                            fontSize = 11.5.sp,
                             maxLines = 1
                         )
                     }
@@ -514,21 +521,21 @@ fun TajweedDockedRecitationBar(
                             .weight(1f)
                             .heightIn(min = 48.dp)
                             .testTag("tajweed_docked_next_btn"),
-                        shape = RoundedCornerShape(14.dp),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+                        shape = RoundedCornerShape(13.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
                     ) {
                         Text(
                             text = nextLabel,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 12.sp,
+                            fontSize = 11.5.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        Spacer(modifier = Modifier.width(4.dp))
+                        Spacer(modifier = Modifier.width(3.dp))
                         Icon(
                             Icons.Filled.SkipNext,
                             contentDescription = nextLabel,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(17.dp)
                         )
                     }
                 }

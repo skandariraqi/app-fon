@@ -1183,7 +1183,7 @@ fun NearestMosqueScreen(
             if (filteredMosques.isNotEmpty()) {
                 item {
                     Text(
-                        text = "المساجد القريبة الموثقة (${filteredMosques.size})",
+                        text = "المساجد والجوامع القريبة (${filteredMosques.size})",
                         fontWeight = FontWeight.Bold,
                         fontSize = 16.sp
                     )

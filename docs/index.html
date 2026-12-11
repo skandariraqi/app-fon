@@ -418,15 +418,43 @@
     }
     .chip-btn:hover { border-color: var(--gold); background: var(--gold-light); }
 
+    .converter-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      margin: 8px 0 10px;
+    }
+    .conv-tab-btn {
+      border: 1px solid var(--border);
+      background: var(--surface-soft);
+      color: var(--text-muted);
+      font-family: inherit;
+      font-size: 0.78rem;
+      font-weight: 800;
+      padding: 6px 8px;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .conv-tab-btn.active {
+      background: var(--green);
+      color: #FFFFFF;
+      border-color: var(--green);
+    }
+    .hijri-inputs-row {
+      display: grid;
+      grid-template-columns: 0.8fr 1.4fr 1fr;
+      gap: 6px;
+    }
     .converter-input {
       width: 100%;
-      padding: 10px 12px;
+      padding: 9px 10px;
       border-radius: 11px;
       border: 1px solid var(--border);
       background: var(--surface-soft);
       color: var(--text);
       font-family: inherit;
-      font-size: 0.9rem;
+      font-size: 0.88rem;
       font-weight: 700;
     }
     .converter-result {
@@ -436,9 +464,117 @@
       border-radius: 12px;
       padding: 10px 12px;
       font-family: 'Amiri', serif;
-      font-size: 1.12rem;
+      font-size: 1.1rem;
       font-weight: 700;
       text-align: center;
+    }
+
+    /* ==================== Interactive App Preview Showcase ==================== */
+    .preview-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+      margin-bottom: 24px;
+    }
+    .preview-tab {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 0.86rem;
+      font-weight: 800;
+      padding: 9px 16px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+    .preview-tab.active, .preview-tab:hover {
+      background: var(--green);
+      color: #FFFFFF;
+      border-color: var(--green);
+    }
+    .preview-stage {
+      display: grid;
+      grid-template-columns: 310px 1fr;
+      gap: 28px;
+      align-items: center;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 26px;
+      padding: 28px;
+      box-shadow: var(--shadow);
+    }
+    .phone-frame {
+      background: #0A1D15;
+      border: 4px solid #1E3A2F;
+      border-radius: 32px;
+      padding: 14px;
+      box-shadow: 0 20px 44px rgba(6, 36, 25, 0.28);
+      color: #F4F1EA;
+    }
+    .phone-notch {
+      width: 78px;
+      height: 10px;
+      background: #040D09;
+      border-radius: 999px;
+      margin: 0 auto 12px;
+    }
+    .phone-screen {
+      background: #FAF7F0;
+      color: #14221C;
+      border-radius: 20px;
+      padding: 14px;
+      min-height: 310px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    [data-theme="dark"] .phone-screen {
+      background: #0F211B;
+      color: #F2EFE7;
+    }
+    .mock-pill {
+      display: inline-block;
+      background: #E6F4EE;
+      color: #0D5C3E;
+      font-size: 0.72rem;
+      font-weight: 800;
+      padding: 3px 10px;
+      border-radius: 999px;
+    }
+    [data-theme="dark"] .mock-pill {
+      background: rgba(27, 135, 91, 0.28);
+      color: #A7F3D0;
+    }
+    .mock-ayah {
+      font-family: 'Amiri', serif;
+      font-size: 1.28rem;
+      line-height: 2;
+      text-align: center;
+      background: rgba(201, 162, 39, 0.12);
+      border: 1px solid rgba(201, 162, 39, 0.35);
+      border-radius: 14px;
+      padding: 12px 10px;
+    }
+    .preview-info-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-top: 14px;
+    }
+    .preview-info-list li {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      font-size: 0.93rem;
+      color: var(--text-muted);
+    }
+    @media (max-width: 820px) {
+      .preview-stage { grid-template-columns: 1fr; padding: 20px; }
+      .phone-frame { max-width: 310px; margin: 0 auto; width: 100%; }
     }
 
     /* ==================== Sections & Feature Grid ==================== */
@@ -718,8 +854,8 @@
 
       <div class="nav-actions">
         <button id="themeToggleBtn" class="icon-btn" type="button" aria-label="تبديل الوضع الليلي والنهاري" title="تبديل المظهر">🌙</button>
-        <a id="navDownloadBtn" class="btn-primary nav-dl" href="https://github.com/skandariraqi/app-fon/releases/download/latest-debug/app-debug.apk">
-          <span>⬇️</span><span>تحميل APK</span>
+        <a id="navDownloadBtn" class="btn-primary nav-dl" href="https://github.com/skandariraqi/app-fon/releases/latest">
+          <span>⬇️</span><span>تحميل التطبيق</span>
         </a>
         <button id="mobileMenuBtn" class="icon-btn mobile-menu-btn" type="button" aria-label="القائمة">☰</button>
       </div>
@@ -727,6 +863,7 @@
 
     <div id="mobileDrawer" class="mobile-drawer" aria-label="قائمة الهاتف">
       <a href="#tools" onclick="closeMobileMenu()">🌙 التقويم الهجري وآية اليوم</a>
+      <a href="#preview" onclick="closeMobileMenu()">📱 معاينة واجهات سَدْف</a>
       <a href="#features" onclick="closeMobileMenu()">✨ مميزات سَدْف الشاملة</a>
       <a href="#install" onclick="closeMobileMenu()">📲 خطوات التثبيت على أندرويد</a>
       <a href="#faq" onclick="closeMobileMenu()">❓ الأسئلة الشائعة</a>
@@ -739,35 +876,41 @@
   <section id="top" class="hero">
     <div class="container hero-grid">
       <div>
-        <div class="version-pill">
-          <span>✨</span>
-          <span id="heroVersionBadge">الإصدار 1.3.0 — متاح الآن مجاناً وبدون إعلانات</span>
+        <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:16px;">
+          <div class="version-pill" style="margin-bottom:0;">
+            <span>✨</span>
+            <span id="heroVersionBadge">الإصدار 1.3.0 — متاح الآن مجاناً وبدون إعلانات</span>
+          </div>
+          <div id="liveDownloadsPill" class="version-pill" style="margin-bottom:0; display:none; background:rgba(16,185,129,0.22); border-color:rgba(110,231,183,0.5); color:#D1FAE5;">
+            <span>⬇️</span>
+            <span id="liveDownloadsCountText"></span>
+          </div>
         </div>
         <h1>تطبيق <span>«سَدْف»</span> — رفيقك المتكامل للقرآن والتجويد والتقويم والعبادة</h1>
         <p class="hero-desc">
-          مصحف المدينة المنورة الكامل (604 صفحة)، المعلم التفاعلي للتجويد بالذكاء الاصطناعي، التسميع الصوتي الذكي، التقويم الهجري وإمساكية رمضان، مواقيت الصلاة والأذان، حصن المسلم، وموسوعة إسلامية موثقة في تطبيق واحد يعمل دون إنترنت.
+          مصحف المدينة المنورة الكامل (604 صفحة)، المعلم التفاعلي للتجويد (22 درساً منهجياً في 7 أبواب)، التسميع الصوتي الذكي، التقويم الهجري وإمساكية رمضان، مواقيت الصلاة والأذان، حصن المسلم، وموسوعة إسلامية موثقة في تطبيق واحد يعمل دون إنترنت.
         </p>
 
         <div class="hero-cta-row">
-          <a id="heroDownloadBtn" class="btn-gold" href="https://github.com/skandariraqi/app-fon/releases/download/latest-debug/app-debug.apk">
+          <a id="heroDownloadBtn" class="btn-gold" href="https://github.com/skandariraqi/app-fon/releases/latest">
             <span>⬇️</span><span>تحميل تطبيق سَدْف للأندرويد (APK)</span>
           </a>
           <a class="btn-outline" href="https://github.com/skandariraqi/app-fon/releases" target="_blank" rel="noopener">
-            <span>📦</span><span>صفحة الإصدارات على GitHub</span>
+            <span>📦</span><span>جميع الإصدارات على GitHub</span>
           </a>
         </div>
 
         <div class="hero-badges">
           <span>✅ مجاني 100% وخالٍ من الإعلانات</span>
           <span>✅ يعمل بدون إنترنت</span>
-          <span>✅ متوافق مع أندرويد 8 فأحدث</span>
+          <span>✅ متوافق مع أندرويد 7 فأحدث</span>
         </div>
       </div>
 
       <div class="hero-card">
         <img class="hero-card-icon" src="./assets/app-icon.jpg" alt="أيقونة تطبيق سَدْف" />
         <div class="amiri" style="font-size:1.7rem; font-weight:700; color:#F5D576;">سَدْف — Sadaf</div>
-        <div style="font-size:0.86rem; color:#D1F2E4;">قرآن • تجويد • تقويم هجري • أذكار • مكتبة</div>
+        <div style="font-size:0.86rem; color:#D1F2E4;">قرآن • 22 درس تجويد • تقويم هجري • أذكار • مكتبة</div>
 
         <div class="hero-stats">
           <div class="stat-box">
@@ -775,18 +918,18 @@
             <div class="stat-lbl">صفحة مصحف</div>
           </div>
           <div class="stat-box">
-            <div class="stat-num">12</div>
-            <div class="stat-lbl">حكم تجويد AI</div>
+            <div class="stat-num">22</div>
+            <div class="stat-lbl">درس تجويد (7 أبواب)</div>
           </div>
           <div class="stat-box">
-            <div class="stat-num">12</div>
-            <div class="stat-lbl">قسماً علمياً</div>
+            <div class="stat-num">80</div>
+            <div class="stat-lbl">قارئاً للقرآن</div>
           </div>
         </div>
 
         <div class="release-note-box">
           <strong style="color:#F5D576;">🆕 جديد التحديث:</strong>
-          <span id="releaseNotesText">التقويم الهجري الكامل وإمساكية رمضان القابلة للمشاركة، تثبيت الآية الدائم في المعلم التفاعلي للتجويد، البحث الكامل في 6,236 آية، خريطة العبادات الشهرية ومتعقب القضاء، ومؤقت النوم الصوتي للأذكار.</span>
+          <span id="releaseNotesText">منهج التجويد الشامل (22 درساً في 7 أبواب لغةً واصطلاحاً)، التقويم الهجري وإمساكية رمضان القابلة للمشاركة، البحث الكامل في 6,236 آية، اختصارات رئيسية قابلة للتخصيص، وشاشة إعداد أولى سريعة.</span>
         </div>
       </div>
     </div>
@@ -822,14 +965,72 @@
           </div>
         </div>
 
-        <!-- 3. Quick Hijri Converter -->
+        <!-- 3. Two-Way Hijri <-> Gregorian Converter -->
         <div class="tool-card">
           <div>
-            <span class="tool-tag">🔄 محوّل التاريخ السريع</span>
-            <label for="gregDateInput" style="display:block; font-size:0.83rem; color:var(--text-muted); margin:10px 0 6px;">اختر أي تاريخ ميلادي لمعرفة مقابله الهجري (أم القرى):</label>
-            <input id="gregDateInput" type="date" class="converter-input" />
+            <span class="tool-tag">🔄 محوّل التاريخ (ميلادي ⇄ هجري)</span>
+            <div class="converter-tabs" role="tablist">
+              <button id="convModeG2H" type="button" class="conv-tab-btn active" onclick="setConverterMode('g2h')">ميلادي ← هجري</button>
+              <button id="convModeH2G" type="button" class="conv-tab-btn" onclick="setConverterMode('h2g')">هجري ← ميلادي</button>
+            </div>
+            <div id="g2hPane">
+              <label for="gregDateInput" style="display:block; font-size:0.8rem; color:var(--text-muted); margin-bottom:6px;">اختر التاريخ الميلادي:</label>
+              <input id="gregDateInput" type="date" class="converter-input" />
+            </div>
+            <div id="h2gPane" style="display:none;">
+              <label style="display:block; font-size:0.8rem; color:var(--text-muted); margin-bottom:6px;">أدخل اليوم والشهر والسنة الهجرية:</label>
+              <div class="hijri-inputs-row">
+                <input id="hijriDayInput" type="number" min="1" max="30" value="1" class="converter-input" aria-label="اليوم الهجري" />
+                <select id="hijriMonthInput" class="converter-input" aria-label="الشهر الهجري">
+                  <option value="1">محرم</option>
+                  <option value="2">صفر</option>
+                  <option value="3">ربيع الأول</option>
+                  <option value="4">ربيع الآخر</option>
+                  <option value="5">جمادى الأولى</option>
+                  <option value="6">جمادى الآخرة</option>
+                  <option value="7">رجب</option>
+                  <option value="8">شعبان</option>
+                  <option value="9" selected>رمضان</option>
+                  <option value="10">شوال</option>
+                  <option value="11">ذو القعدة</option>
+                  <option value="12">ذو الحجة</option>
+                </select>
+                <input id="hijriYearInput" type="number" min="1350" max="1550" value="1448" class="converter-input" aria-label="السنة الهجرية" />
+              </div>
+            </div>
           </div>
           <div id="convertedHijriOutput" class="converter-result">اختر تاريخاً للتحويل الفوري</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Interactive App Screens Preview Showcase -->
+  <section id="preview" class="block block-alt">
+    <div class="container">
+      <div class="section-head">
+        <span class="section-eyebrow">تعرّف على واجهات التطبيق قبل التحميل</span>
+        <h2>معاينة حيّة من داخل «سَدْف»</h2>
+        <p>تنقّل بين الشاشات الرئيسية لتشاهد تصميم المصحف، ومعلم التجويد المنهجي، والتقويم الهجري، ومواقيت الصلاة.</p>
+      </div>
+
+      <div class="preview-tabs" role="tablist">
+        <button type="button" class="preview-tab active" onclick="selectAppPreview('mushaf', this)">📖 المصحف الملوّن</button>
+        <button type="button" class="preview-tab" onclick="selectAppPreview('tajweed', this)">🎙️ معلم التجويد (22 درساً)</button>
+        <button type="button" class="preview-tab" onclick="selectAppPreview('hijri', this)">🌙 التقويم والإمساكية</button>
+        <button type="button" class="preview-tab" onclick="selectAppPreview('prayer', this)">🕌 المواقيت والمساجد</button>
+      </div>
+
+      <div class="preview-stage">
+        <div class="phone-frame" aria-live="polite">
+          <div class="phone-notch"></div>
+          <div id="previewPhoneScreen" class="phone-screen"></div>
+        </div>
+        <div>
+          <span id="previewBadge" class="section-eyebrow">المصحف الشريف</span>
+          <h3 id="previewTitle" class="amiri" style="font-size:1.85rem; margin-bottom:8px; color:var(--text);"></h3>
+          <p id="previewDesc" style="color:var(--text-muted); font-size:0.96rem;"></p>
+          <ul id="previewBullets" class="preview-info-list"></ul>
         </div>
       </div>
     </div>
@@ -853,8 +1054,8 @@
 
         <article class="feature-card">
           <div class="feature-icon">🎙️</div>
-          <h3>المعلم التفاعلي للتجويد (AI) <span class="badge-new">مُطوّر</span></h3>
-          <p>منهج من 12 حكماً تجويدياً + وضع التدريب الحر على أي آية، مع تثبيت نص الآية الملون دائماً أمام عينيك أثناء الاستماع للشيخ والتسجيل، وتصحيح فوري لمخارج الحروف والمدود والغنة.</p>
+          <h3>المعلم التفاعلي للتجويد (AI) <span class="badge-new">22 درساً</span></h3>
+          <p>منهج علمي متكامل من 22 درساً في 7 أبواب شاملة (لغةً واصطلاحاً) + وضع التدريب الحر على أي آية، مع تثبيت نص الآية الملون أثناء الاستماع والتسجيل، وتصحيح فوري للمخارج والمدود والغنة.</p>
         </article>
 
         <article class="feature-card">
@@ -975,7 +1176,7 @@
         <h2>اجعل «سَدْف» رفيقك اليومي في القرآن والذكر والطاعة</h2>
         <p>حمّل أحدث إصدار الآن وشاركه مع أهلك وأحبتك ليكون لك ولهم صدقة جارية وأجراً ممتداً.</p>
         <div class="hero-cta-row" style="justify-content:center; margin-bottom:0;">
-          <a id="bottomDownloadBtn" class="btn-gold" href="https://github.com/skandariraqi/app-fon/releases/download/latest-debug/app-debug.apk">
+          <a id="bottomDownloadBtn" class="btn-gold" href="https://github.com/skandariraqi/app-fon/releases/latest">
             <span>⬇️</span><span>تحميل سَدْف APK الآن</span>
           </a>
           <button type="button" class="btn-outline" onclick="shareWebsite()">
@@ -1084,14 +1285,186 @@
     const isoToday = new Date(nowDate.getTime() - nowDate.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
     gregInput.value = isoToday;
 
+    let converterMode = 'g2h';
+    function setConverterMode(mode) {
+      converterMode = mode;
+      document.getElementById('convModeG2H').classList.toggle('active', mode === 'g2h');
+      document.getElementById('convModeH2G').classList.toggle('active', mode === 'h2g');
+      document.getElementById('g2hPane').style.display = mode === 'g2h' ? 'block' : 'none';
+      document.getElementById('h2gPane').style.display = mode === 'h2g' ? 'block' : 'none';
+      if (mode === 'g2h') updateConvertedHijri();
+      else updateConvertedGregorian();
+    }
+
     function updateConvertedHijri() {
       if (!gregInput.value) return;
       const parts = gregInput.value.split('-').map(Number);
       const d = new Date(parts[0], parts[1] - 1, parts[2], 12, 0, 0);
       convertedOut.textContent = formatHijriUmmAlQura(d);
     }
+
+    // Standard Kuwaiti/Islamic tabular Hijri -> Julian Day -> Gregorian conversion
+    function hijriToGregorianDate(hYear, hMonth, hDay) {
+      const jd = Math.floor((11 * hYear + 3) / 30) +
+        354 * hYear +
+        30 * hMonth -
+        Math.floor((hMonth - 1) / 2) +
+        hDay + 1948440 - 385;
+      let l = jd + 68569;
+      const n = Math.floor((4 * l) / 146097);
+      l = l - Math.floor((146097 * n + 3) / 4);
+      const i = Math.floor((4000 * (l + 1)) / 1461001);
+      l = l - Math.floor((1461 * i) / 4) + 31;
+      const j = Math.floor((80 * l) / 2447);
+      const day = l - Math.floor((2447 * j) / 80);
+      l = Math.floor(j / 11);
+      const month = j + 2 - 12 * l;
+      const year = 100 * (n - 49) + i + l;
+      return new Date(year, month - 1, day, 12, 0, 0);
+    }
+
+    function updateConvertedGregorian() {
+      const dVal = Math.max(1, Math.min(30, parseInt(document.getElementById('hijriDayInput').value, 10) || 1));
+      const mVal = Math.max(1, Math.min(12, parseInt(document.getElementById('hijriMonthInput').value, 10) || 1));
+      const yVal = Math.max(1350, Math.min(1550, parseInt(document.getElementById('hijriYearInput').value, 10) || 1448));
+      const gDate = hijriToGregorianDate(yVal, mVal, dVal);
+      convertedOut.textContent = formatGregorianArabic(gDate);
+    }
+
     gregInput.addEventListener('change', updateConvertedHijri);
+    ['hijriDayInput', 'hijriMonthInput', 'hijriYearInput'].forEach(id => {
+      document.getElementById(id).addEventListener('input', updateConvertedGregorian);
+      document.getElementById(id).addEventListener('change', updateConvertedGregorian);
+    });
     updateConvertedHijri();
+
+    // ==================== Interactive App Screen Previews ====================
+    const appPreviews = {
+      mushaf: {
+        badge: 'المصحف الشريف • 604 صفحة أوفلاين',
+        title: 'مصحف المدينة المنورة بالتجويد الملوّن والتفسير الميسر',
+        desc: 'قراءة مريحة للعين بخط عثماني أصيل مع تلوين أحكام الغنة والمد والقلقلة والتفخيم، وبحث فوري في جميع آيات القرآن الـ 6,236 بدون تشكيل.',
+        bullets: [
+          '✅ 4 ألوان ورق مريحة (رقّي، أبيض نقي، كريمي، وليلي داكن)',
+          '✅ التفسير الميسر وغريب القرآن وأسباب النزول عند لمس أي آية',
+          '✅ تلاوة متزامنة لـ 80 قارئاً مع التحميل للاستخدام بدون إنترنت'
+        ],
+        screenHtml: `
+          <div>
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+              <span class="mock-pill">سورة البقرة • ص 42</span>
+              <span style="font-size:0.75rem; font-weight:800; color:var(--gold-text);">الجزء ٣</span>
+            </div>
+            <div class="mock-ayah">
+              ٱللَّهُ لَآ إِلَٰهَ إِلَّا هُوَ ٱلْحَىُّ ٱلْقَيُّومُ ۚ لَا تَأْخُذُهُۥ سِنَةٌ وَلَا نَوْمٌ
+            </div>
+          </div>
+          <div style="background:var(--green-soft); border-radius:12px; padding:10px; font-size:0.78rem;">
+            <strong style="color:var(--green);">التفسير الميسر (آية ٢٥٥):</strong>
+            <div>الله الذي لا معبود بحق إلا هو، الحيّ الذي له الحياة الكاملة الدائمة، القيوم القائم بتدبير كل شيء.</div>
+          </div>
+        `
+      },
+      tajweed: {
+        badge: 'المعلم التفاعلي للتجويد • 22 درساً في 7 أبواب',
+        title: 'منهج علمي شامل لغةً واصطلاحاً مع تصحيح صوتي فوري',
+        desc: 'تدرّب على أحكام النون الساكنة، الميم الساكنة، المدود، اللامات السواكن، الراء، التفخيم وعلاقات الحروف، والوقف والابتداء مع تثبيت الآية أمام عينيك دائماً.',
+        bullets: [
+          '✅ شرح منهجي وافٍ (التعريف لغةً واصطلاحاً، الحروف، المقدار، والأمثلة)',
+          '✅ استمع للنموذج الصوتي بصوت كبار القراء (الحصري، المنشاوي، العفاسي)',
+          '✅ وضع التدريب الحر لاختيار أي سورة وآية من المصحف الكامل'
+        ],
+        screenHtml: `
+          <div>
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+              <span class="mock-pill">الدرس ٤ من ٢٢</span>
+              <span style="font-size:0.74rem; font-weight:800; color:var(--gold-text);">الإخفاء الحقيقي</span>
+            </div>
+            <div class="mock-ayah" style="font-size:1.18rem;">
+              وَمَن يَعْمَلْ مِثْقَالَ ذَرَّةٍ خَيْرًا يَرَهُۥ
+            </div>
+            <div style="margin-top:8px; font-size:0.75rem; color:var(--text-muted); background:var(--surface-soft); padding:8px; border-radius:10px;">
+              <strong>اصطلاحاً:</strong> النطق بالنون الساكنة بحالة متوسطة بين الإظهار والإدغام مع غنة بمقدار حركتين.
+            </div>
+          </div>
+          <div style="display:flex; justify-content:center; gap:10px; align-items:center;">
+            <span class="mock-pill">🔊 استمع للشيخ</span>
+            <span style="background:#0D5C3E; color:#fff; width:40px; height:40px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; font-size:1.1rem;">🎙️</span>
+            <span class="mock-pill">🎧 اسمع صوتي</span>
+          </div>
+        `
+      },
+      hijri: {
+        badge: 'التقويم الهجري وإمساكية رمضان',
+        title: 'تقويم هجري شهري كامل مع إمساكية قابلة للمشاركة ومعايرة الهلال',
+        desc: 'تابع الأيام البيض (13-14-15)، صيام الاثنين والخميس، والمواسم المباركة، واضبط رؤية الهلال (±2 يوم) لتنعكس فوراً في التطبيق والويدجت.',
+        bullets: [
+          '✅ جدول إمساكية رمضان الكامل (الإمساك، الفجر، والمغرب) لمدينتك',
+          '✅ مشاركة الإمساكية كبطاقة مصورة أو نص منسّق لأهلك بضغطة زر',
+          '✅ محوّل فوري مزدوج (ميلادي ⇄ هجري) مع تنبيهات صيام السنة'
+        ],
+        screenHtml: `
+          <div>
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+              <span class="mock-pill">رمضان ١٤٤٨ هـ</span>
+              <span style="font-size:0.74rem; font-weight:800; color:var(--gold-text);">معايرة الهلال ±2</span>
+            </div>
+            <div style="background:linear-gradient(135deg,#073825,#0D5C3E); color:#fff; border-radius:14px; padding:12px; text-align:center;">
+              <div style="font-size:0.75rem; color:#FDE68A;">إمساكية اليوم</div>
+              <div style="display:flex; justify-content:space-around; margin-top:8px; font-weight:800; font-size:0.86rem;">
+                <div>الإمساك<br/><span style="color:#FDE68A;">04:28 ص</span></div>
+                <div>الفجر<br/><span>04:38 ص</span></div>
+                <div>الإفطار<br/><span style="color:#86EFAC;">06:14 م</span></div>
+              </div>
+            </div>
+          </div>
+          <div style="display:flex; justify-content:space-between; font-size:0.74rem; font-weight:700; color:var(--text-muted);">
+            <span>🌕 الأيام البيض: ١٣–١٥</span>
+            <span>🤲 مشاركة الإمساكية</span>
+          </div>
+        `
+      },
+      prayer: {
+        badge: 'مواقيت الصلاة والقبلة وأقرب المساجد',
+        title: 'أذان دقيق بأصوات أشهر المؤذنين وبوصلة قبلة ورادار مساجد حيّ',
+        desc: 'حساب فلكي دقيق يدعم جميع الهيئات والمذاهب مع خريطة مفتوحة لأقرب المساجد وإظهار المسافة ووقت المشي والقيادة.',
+        bullets: [
+          '✅ 6 أصوات أذان مختارة مع تنبيه قبل الصلاة ووضع الخشوع التلقائي',
+          '✅ شريط كامل لـ 6 أوقات يومية + وقت الضحى وثلث الليل الأخير',
+          '✅ ويدجت أنيق للشاشة الرئيسية يعرض العد التنازلي والتاريخ الهجري'
+        ],
+        screenHtml: `
+          <div>
+            <div style="background:linear-gradient(135deg,#062B1D,#0D5C3E); color:#fff; border-radius:14px; padding:12px; text-align:center;">
+              <div style="font-size:0.75rem; color:#A7F3D0;">الصلاة القادمة: المغرب</div>
+              <div style="font-size:1.55rem; font-weight:900; color:#FDE68A; letter-spacing:1px;">01:24:18</div>
+              <div style="font-size:0.73rem; opacity:0.85;">بغداد • بوصلة القبلة 199°</div>
+            </div>
+            <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-top:10px; text-align:center; font-size:0.74rem; font-weight:700;">
+              <div style="background:var(--surface-soft); padding:6px; border-radius:8px;">الفجر<br/>04:51</div>
+              <div style="background:var(--surface-soft); padding:6px; border-radius:8px;">الظهر<br/>12:04</div>
+              <div style="background:var(--surface-soft); padding:6px; border-radius:8px;">العصر<br/>03:18</div>
+            </div>
+          </div>
+          <div style="text-align:center; font-size:0.75rem; font-weight:800; color:var(--green);">
+            🕌 أقرب مسجد: جامع النور (240 م • 3 د مشياً)
+          </div>
+        `
+      }
+    };
+
+    function selectAppPreview(key, btnEl) {
+      const data = appPreviews[key] || appPreviews.mushaf;
+      document.querySelectorAll('.preview-tab').forEach(b => b.classList.remove('active'));
+      if (btnEl) btnEl.classList.add('active');
+      document.getElementById('previewBadge').textContent = data.badge;
+      document.getElementById('previewTitle').textContent = data.title;
+      document.getElementById('previewDesc').textContent = data.desc;
+      document.getElementById('previewPhoneScreen').innerHTML = data.screenHtml;
+      const listEl = document.getElementById('previewBullets');
+      listEl.innerHTML = data.bullets.map(b => `<li>${b}</li>`).join('');
+    }
+    selectAppPreview('mushaf', document.querySelector('.preview-tab.active'));
 
     // ==================== Daily Rotating Ayah ====================
     const dailyAyat = [
@@ -1131,7 +1504,7 @@
     }
     function shareWebsite() {
       const url = 'https://skandariraqi.github.io/app-fon/';
-      const text = 'جرّب تطبيق «سَدْف» الإسلامي المجاني للأندرويد — مصحف كامل، معلم تجويد تفاعلي، تسميع صوتي، تقويم هجري وإمساكية رمضان، وحصن المسلم بدون إعلانات:';
+      const text = 'جرّب تطبيق «سَدْف» الإسلامي المجاني للأندرويد — مصحف كامل، معلم تجويد تفاعلي (22 درساً)، تسميع صوتي، تقويم هجري وإمساكية رمضان، وحصن المسلم بدون إعلانات:';
       if (navigator.share) {
         navigator.share({ title: 'تطبيق سَدْف', text, url }).catch(() => {});
       } else if (navigator.clipboard) {
@@ -1140,7 +1513,15 @@
     }
     renderAyah();
 
-    // ==================== Dynamic version.json Loader ====================
+    function applyDirectDownloadUrl(url) {
+      if (!url || !url.startsWith('https://')) return;
+      ['navDownloadBtn', 'heroDownloadBtn', 'bottomDownloadBtn'].forEach(id => {
+        const btn = document.getElementById(id);
+        if (btn) btn.href = url;
+      });
+    }
+
+    // ==================== Dynamic version.json + Live GitHub Releases Counter ====================
     fetch('./version.json', { cache: 'no-store' })
       .then(r => r.ok ? r.json() : null)
       .then(data => {
@@ -1153,10 +1534,44 @@
           document.getElementById('releaseNotesText').textContent = data.releaseNotes;
         }
         if (data.downloadUrl) {
-          ['navDownloadBtn', 'heroDownloadBtn', 'bottomDownloadBtn'].forEach(id => {
-            const btn = document.getElementById(id);
-            if (btn) btn.href = data.downloadUrl;
-          });
+          applyDirectDownloadUrl(data.downloadUrl);
+        }
+      })
+      .catch(() => {});
+
+    fetch('https://api.github.com/repos/skandariraqi/app-fon/releases?per_page=30', {
+      headers: { 'Accept': 'application/vnd.github+json' }
+    })
+      .then(r => r.ok ? r.json() : null)
+      .then(releases => {
+        if (!Array.isArray(releases) || releases.length === 0) return;
+        let totalApkDownloads = 0;
+        let newestApkUrl = null;
+        let newestTag = null;
+        for (const rel of releases) {
+          if (rel.draft) continue;
+          const assets = Array.isArray(rel.assets) ? rel.assets : [];
+          for (const asset of assets) {
+            if (asset.name && asset.name.toLowerCase().endsWith('.apk')) {
+              totalApkDownloads += Number(asset.download_count || 0);
+              if (!newestApkUrl && asset.browser_download_url) {
+                newestApkUrl = asset.browser_download_url;
+                newestTag = rel.tag_name || null;
+              }
+            }
+          }
+        }
+        if (newestApkUrl) applyDirectDownloadUrl(newestApkUrl);
+        if (newestTag && /^v?\d+\.\d+/.test(newestTag)) {
+          const cleanTag = newestTag.replace(/^v/i, '');
+          document.getElementById('heroVersionBadge').textContent =
+            `الإصدار ${cleanTag} — متاح الآن مجاناً وبدون إعلانات`;
+        }
+        if (totalApkDownloads > 0) {
+          const pill = document.getElementById('liveDownloadsPill');
+          const txt = document.getElementById('liveDownloadsCountText');
+          txt.textContent = `${totalApkDownloads.toLocaleString('en-US')} تحميل مباشر للتطبيق`;
+          pill.style.display = 'inline-flex';
         }
       })
       .catch(() => {});

@@ -825,6 +825,30 @@ fun HomeScreen(
             }
         }
 
+        // Customizable "اختصاراتي السريعة" Quick Shortcuts Bar
+        item {
+            HomeQuickShortcutsBar(
+                pinnedIds = settings.pinnedHomeShortcutIds,
+                remoteConfig = remoteConfig,
+                onUpdatePinnedIds = { userPrefs.setPinnedHomeShortcuts(it) },
+                onOpenMushaf = {
+                    val lastPage = settings.bookmark?.pageNumber?.coerceIn(1, 604) ?: 1
+                    onOpenPage(lastPage)
+                },
+                onOpenTajweedCoach = onOpenTajweedCoach,
+                onOpenMaherVoice = onOpenMaherVoice,
+                onOpenHijriCalendar = { onOpenHijriCalendar(0) },
+                onOpenPrayerTimes = onOpenPrayerTimes,
+                onOpenAdhkar = { onNavigateDestination(MainDestination.ADHKAR) },
+                onOpenPersonalDuas = onOpenPersonalDuas,
+                onOpenWorshipTracker = onOpenWorshipTracker,
+                onOpenKhatmahCircles = onOpenKhatmahCircles,
+                onOpenHifzStudio = onOpenHifzStudio,
+                onOpenMosques = onOpenNearestMosques,
+                onOpenIslamicQuiz = onOpenIslamicQuiz
+            )
+        }
+
         // Automatic Seasonal Islamic Banner (Ramadan, Dhul-Hijjah 1-10, Ashura, White Days, Shawwal, Pre-Ramadan)
         if (activeSeasonBanner != null) {
             item {
@@ -1229,58 +1253,68 @@ fun HomeScreen(
                 // Group 1: القرآن والحفظ والتجويد
                 ServiceGroupHeader(title = "القرآن والحفظ والتجويد", icon = Icons.Filled.AutoStories)
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        QuickActionCard(
-                            title = "التسميع الصوتي (ماهر)",
-                            subtitle = "تسميع وتصحيح فوري",
-                            icon = Icons.Filled.Mic,
-                            color = Color(0xFF047857),
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("home_maher_voice_card"),
-                            onClick = onOpenMaherVoice
-                        )
-                        QuickActionCard(
-                            title = "معلّم التجويد التفاعلي",
-                            subtitle = "شرح وتلقين وتصحيح",
-                            icon = Icons.Filled.RecordVoiceOver,
-                            color = Color(0xFF4338CA),
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("home_tajweed_coach_card"),
-                            onClick = onOpenTajweedCoach
-                        )
+                    if (remoteConfig.enableMaherVoice || remoteConfig.enableTajweedCoach) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            if (remoteConfig.enableMaherVoice) {
+                                QuickActionCard(
+                                    title = "التسميع الصوتي (ماهر)",
+                                    subtitle = "تسميع وتصحيح فوري",
+                                    icon = Icons.Filled.Mic,
+                                    color = Color(0xFF047857),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("home_maher_voice_card"),
+                                    onClick = onOpenMaherVoice
+                                )
+                            }
+                            if (remoteConfig.enableTajweedCoach) {
+                                QuickActionCard(
+                                    title = "معلّم التجويد التفاعلي",
+                                    subtitle = "شرح وتلقين وتصحيح",
+                                    icon = Icons.Filled.RecordVoiceOver,
+                                    color = Color(0xFF4338CA),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("home_tajweed_coach_card"),
+                                    onClick = onOpenTajweedCoach
+                                )
+                            }
+                        }
                     }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        if (remoteConfig.enableHifzStudio) {
-                            QuickActionCard(
-                                title = "استوديو التحفيظ",
-                                subtitle = "مراجعة وتكرار ذكي",
-                                icon = Icons.Filled.Psychology,
-                                color = Color(0xFF0F766E),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("home_hifz_studio_card"),
-                                onClick = onOpenHifzStudio
-                            )
+                    if (remoteConfig.enableHifzStudio || remoteConfig.enableKhatmahCircles) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            if (remoteConfig.enableHifzStudio) {
+                                QuickActionCard(
+                                    title = "استوديو التحفيظ",
+                                    subtitle = "مراجعة وتكرار ذكي",
+                                    icon = Icons.Filled.Psychology,
+                                    color = Color(0xFF0F766E),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("home_hifz_studio_card"),
+                                    onClick = onOpenHifzStudio
+                                )
+                            }
+                            if (remoteConfig.enableKhatmahCircles) {
+                                QuickActionCard(
+                                    title = "الختمة الجماعية",
+                                    subtitle = "مع العائلة والأصدقاء",
+                                    icon = Icons.Filled.Groups,
+                                    color = Color(0xFF0D9488),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("home_khatmah_circles_card"),
+                                    onClick = onOpenKhatmahCircles
+                                )
+                            }
                         }
-                        QuickActionCard(
-                            title = "الختمة الجماعية",
-                            subtitle = "مع العائلة والأصدقاء",
-                            icon = Icons.Filled.Groups,
-                            color = Color(0xFF0D9488),
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("home_khatmah_circles_card"),
-                            onClick = onOpenKhatmahCircles
-                        )
                     }
 
                     Row(
@@ -1347,30 +1381,36 @@ fun HomeScreen(
                         )
                     }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        QuickActionCard(
-                            title = "التقويم الهجري والإمساكية",
-                            subtitle = "${todayHijri.day} ${todayHijri.monthNameArabic} • محوّل ومواسم",
-                            icon = Icons.Filled.CalendarMonth,
-                            color = Color(0xFF047857),
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("home_hijri_calendar_card"),
-                            onClick = { onOpenHijriCalendar(0) }
-                        )
-                        QuickActionCard(
-                            title = "متابع العبادات والقضاء",
-                            subtitle = "صلوات • سجل شهري • قضاء",
-                            icon = Icons.Filled.FactCheck,
-                            color = Color(0xFF0F5132),
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("home_worship_tracker_card"),
-                            onClick = onOpenWorshipTracker
-                        )
+                    if (remoteConfig.enableHijriCalendar || remoteConfig.enableWorshipTracker) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            if (remoteConfig.enableHijriCalendar) {
+                                QuickActionCard(
+                                    title = "التقويم الهجري والإمساكية",
+                                    subtitle = "${todayHijri.day} ${todayHijri.monthNameArabic} • محوّل ومواسم",
+                                    icon = Icons.Filled.CalendarMonth,
+                                    color = Color(0xFF047857),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("home_hijri_calendar_card"),
+                                    onClick = { onOpenHijriCalendar(0) }
+                                )
+                            }
+                            if (remoteConfig.enableWorshipTracker) {
+                                QuickActionCard(
+                                    title = "متابع العبادات والقضاء",
+                                    subtitle = "صلوات • سجل شهري • قضاء",
+                                    icon = Icons.Filled.FactCheck,
+                                    color = Color(0xFF0F5132),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("home_worship_tracker_card"),
+                                    onClick = onOpenWorshipTracker
+                                )
+                            }
+                        }
                     }
 
                     Row(
@@ -1444,30 +1484,36 @@ fun HomeScreen(
                 // Group 3: العلم الشرعي والدعوة
                 ServiceGroupHeader(title = "العلم الشرعي والدعوة", icon = Icons.Filled.School)
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        QuickActionCard(
-                            title = "المسارات التعليمية",
-                            subtitle = "دروس وشهادات إتمام",
-                            icon = Icons.Filled.School,
-                            color = Color(0xFF1D4ED8),
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("home_learning_paths_card"),
-                            onClick = onOpenLearningPaths
-                        )
-                        QuickActionCard(
-                            title = "مسابقة التحدي الإسلامي",
-                            subtitle = "أسئلة ونقاط ومراتب",
-                            icon = Icons.Filled.EmojiEvents,
-                            color = Color(0xFFD97706),
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("home_islamic_quiz_card"),
-                            onClick = onOpenIslamicQuiz
-                        )
+                    if (remoteConfig.enableLearningPaths || remoteConfig.enableQuizGame) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            if (remoteConfig.enableLearningPaths) {
+                                QuickActionCard(
+                                    title = "المسارات التعليمية",
+                                    subtitle = "دروس وشهادات إتمام",
+                                    icon = Icons.Filled.School,
+                                    color = Color(0xFF1D4ED8),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("home_learning_paths_card"),
+                                    onClick = onOpenLearningPaths
+                                )
+                            }
+                            if (remoteConfig.enableQuizGame) {
+                                QuickActionCard(
+                                    title = "مسابقة التحدي الإسلامي",
+                                    subtitle = "أسئلة ونقاط ومراتب",
+                                    icon = Icons.Filled.EmojiEvents,
+                                    color = Color(0xFFD97706),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("home_islamic_quiz_card"),
+                                    onClick = onOpenIslamicQuiz
+                                )
+                            }
+                        }
                     }
 
                     if (remoteConfig.enableCardStudio) {

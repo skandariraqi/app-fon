@@ -50,11 +50,12 @@ sealed class SadafUpdateState {
 object SadafUpdateChecker {
 
     private const val TAG = "SadafUpdateChecker"
-    const val RELEASE_VERSION_MANIFEST_URL = "https://github.com/skandariraqi/app-fon/releases/download/latest-debug/version.json"
+    const val RELEASE_VERSION_MANIFEST_URL = "https://github.com/skandariraqi/app-fon/releases/latest/download/version.json"
+    const val LEGACY_RELEASE_MANIFEST_URL = "https://github.com/skandariraqi/app-fon/releases/download/latest-debug/version.json"
     const val PAGES_VERSION_MANIFEST_URL = "https://skandariraqi.github.io/app-fon/version.json"
-    const val GITHUB_LATEST_TAG_API = "https://api.github.com/repos/skandariraqi/app-fon/releases/tags/latest-debug"
     const val GITHUB_LATEST_RELEASE_API = "https://api.github.com/repos/skandariraqi/app-fon/releases/latest"
-    const val DEFAULT_APK_DOWNLOAD_URL = "https://github.com/skandariraqi/app-fon/releases/download/latest-debug/app-debug.apk"
+    const val GITHUB_LATEST_TAG_API = "https://api.github.com/repos/skandariraqi/app-fon/releases/tags/latest-debug"
+    const val DEFAULT_APK_DOWNLOAD_URL = "https://github.com/skandariraqi/app-fon/releases/latest"
     const val OFFICIAL_WEBSITE_URL = "https://skandariraqi.github.io/app-fon/"
     private const val BUILD_TIME_GRACE_MILLIS = 15L * 60L * 1000L // 15 minutes grace buffer
 
@@ -132,6 +133,7 @@ object SadafUpdateChecker {
             withContext(Dispatchers.IO) {
                 fetchPlainJson(RELEASE_VERSION_MANIFEST_URL)
                     ?: fetchPlainJson(PAGES_VERSION_MANIFEST_URL)
+                    ?: fetchPlainJson(LEGACY_RELEASE_MANIFEST_URL)
             }
         } catch (e: CancellationException) {
             throw e
@@ -196,11 +198,11 @@ object SadafUpdateChecker {
             }
         }
 
-        // 2. Fallback to GitHub Releases API
+        // 2. Fallback to GitHub Releases API (latest official release first, legacy tag second)
         val githubRelease = try {
             withContext(Dispatchers.IO) {
-                fetchGithubReleaseJson(GITHUB_LATEST_TAG_API)
-                    ?: fetchGithubReleaseJson(GITHUB_LATEST_RELEASE_API)
+                fetchGithubReleaseJson(GITHUB_LATEST_RELEASE_API)
+                    ?: fetchGithubReleaseJson(GITHUB_LATEST_TAG_API)
             }
         } catch (e: CancellationException) {
             throw e

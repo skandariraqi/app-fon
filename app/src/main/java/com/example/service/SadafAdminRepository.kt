@@ -45,6 +45,12 @@ data class SadafAppConfig(
     val enableCardStudio: Boolean = true,
     val enableMosqueFinder: Boolean = true,
     val enableSupportPage: Boolean = true,
+    val enableTajweedCoach: Boolean = true,
+    val enableMaherVoice: Boolean = true,
+    val enableHijriCalendar: Boolean = true,
+    val enableKhatmahCircles: Boolean = true,
+    val enableLearningPaths: Boolean = true,
+    val enableWorshipTracker: Boolean = true,
     val minRecommendedVersion: String = "1.3.0",
     val updatedBy: String = "",
     @ServerTimestamp val updatedAt: Timestamp? = null
@@ -311,6 +317,12 @@ object SadafRemoteConfigStore {
             enableCardStudio = prefs.getBoolean("enableCardStudio", true),
             enableMosqueFinder = prefs.getBoolean("enableMosqueFinder", true),
             enableSupportPage = prefs.getBoolean("enableSupportPage", true),
+            enableTajweedCoach = prefs.getBoolean("enableTajweedCoach", true),
+            enableMaherVoice = prefs.getBoolean("enableMaherVoice", true),
+            enableHijriCalendar = prefs.getBoolean("enableHijriCalendar", true),
+            enableKhatmahCircles = prefs.getBoolean("enableKhatmahCircles", true),
+            enableLearningPaths = prefs.getBoolean("enableLearningPaths", true),
+            enableWorshipTracker = prefs.getBoolean("enableWorshipTracker", true),
             minRecommendedVersion = prefs.getString("minRecommendedVersion", "1.3.0").orEmpty()
         )
     }
@@ -333,6 +345,12 @@ object SadafRemoteConfigStore {
             .putBoolean("enableCardStudio", config.enableCardStudio)
             .putBoolean("enableMosqueFinder", config.enableMosqueFinder)
             .putBoolean("enableSupportPage", config.enableSupportPage)
+            .putBoolean("enableTajweedCoach", config.enableTajweedCoach)
+            .putBoolean("enableMaherVoice", config.enableMaherVoice)
+            .putBoolean("enableHijriCalendar", config.enableHijriCalendar)
+            .putBoolean("enableKhatmahCircles", config.enableKhatmahCircles)
+            .putBoolean("enableLearningPaths", config.enableLearningPaths)
+            .putBoolean("enableWorshipTracker", config.enableWorshipTracker)
             .putString("minRecommendedVersion", config.minRecommendedVersion)
             .apply()
     }
@@ -442,7 +460,13 @@ class SadafAdminRepository(
                 "enableCardStudio" to config.enableCardStudio,
                 "enableMosqueFinder" to config.enableMosqueFinder,
                 "enableSupportPage" to config.enableSupportPage,
-                "minRecommendedVersion" to config.minRecommendedVersion.trim().ifBlank { "1.0" }.take(30),
+                "enableTajweedCoach" to config.enableTajweedCoach,
+                "enableMaherVoice" to config.enableMaherVoice,
+                "enableHijriCalendar" to config.enableHijriCalendar,
+                "enableKhatmahCircles" to config.enableKhatmahCircles,
+                "enableLearningPaths" to config.enableLearningPaths,
+                "enableWorshipTracker" to config.enableWorshipTracker,
+                "minRecommendedVersion" to config.minRecommendedVersion.trim().ifBlank { "1.3.0" }.take(30),
                 "updatedBy" to (user.email ?: user.displayName ?: user.uid).take(120),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
