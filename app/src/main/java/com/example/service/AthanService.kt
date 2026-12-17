@@ -151,6 +151,15 @@ class AthanPlayerController private constructor() {
     private val _statusMessage = MutableStateFlow<String?>(null)
     val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
 
+    private val _activePrayerName = MutableStateFlow("")
+    val activePrayerName: StateFlow<String> = _activePrayerName.asStateFlow()
+
+    private val _activePrayerTime = MutableStateFlow("")
+    val activePrayerTime: StateFlow<String> = _activePrayerTime.asStateFlow()
+
+    private val _activeCityName = MutableStateFlow("")
+    val activeCityName: StateFlow<String> = _activeCityName.asStateFlow()
+
     companion object {
         @Volatile
         private var INSTANCE: AthanPlayerController? = null
@@ -159,6 +168,18 @@ class AthanPlayerController private constructor() {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: AthanPlayerController().also { INSTANCE = it }
             }
+        }
+
+        fun shouldSilenceForRingerMode(ringerMode: Int, respectSilentMode: Boolean): Boolean {
+            if (!respectSilentMode) return false
+            return ringerMode == AudioManager.RINGER_MODE_SILENT ||
+                ringerMode == AudioManager.RINGER_MODE_VIBRATE
+        }
+
+        fun shouldSilenceAthanForRingerMode(context: Context, respectSilentMode: Boolean): Boolean {
+            if (!respectSilentMode) return false
+            val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return false
+            return shouldSilenceForRingerMode(am.ringerMode, respectSilentMode)
         }
     }
 
@@ -227,10 +248,16 @@ class AthanPlayerController private constructor() {
     fun playAthan(
         muadhin: Muadhin = _currentMuadhin.value,
         context: Context? = null,
+        prayerName: String = "",
+        prayerTime: String = "",
+        cityName: String = "",
         onPlaybackEnded: (() -> Unit)? = null
     ) {
         if (context != null) attachContext(context)
         _currentMuadhin.value = muadhin
+        _activePrayerName.value = prayerName
+        _activePrayerTime.value = prayerTime
+        _activeCityName.value = cityName
         onPlaybackEndedCallback = onPlaybackEnded
 
         // Avoid overlapping audio with Quran or Tajweed players
@@ -388,6 +415,9 @@ class AthanPlayerController private constructor() {
         releasePlayerOnly()
         abandonAudioFocus()
         _isPlaying.value = false
+        _activePrayerName.value = ""
+        _activePrayerTime.value = ""
+        _activeCityName.value = ""
         _statusMessage.value = message
         val cb = onPlaybackEndedCallback
         onPlaybackEndedCallback = null
@@ -413,6 +443,9 @@ class AthanPlayerController private constructor() {
         releasePlayerOnly()
         abandonAudioFocus()
         _isPlaying.value = false
+        _activePrayerName.value = ""
+        _activePrayerTime.value = ""
+        _activeCityName.value = ""
         _statusMessage.value = "تم إيقاف الأذان"
         val cb = onPlaybackEndedCallback
         onPlaybackEndedCallback = null

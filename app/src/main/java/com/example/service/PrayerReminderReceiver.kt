@@ -21,6 +21,12 @@ import java.util.Date
  *  - Guaranteed Khushu (Silent Mode) ringer restoration even if the app process was killed
  *  - Automatic rescheduling & widget refresh on BOOT, app update (MY_PACKAGE_REPLACED), and timezone/time change
  */
+/**
+ * Exported BroadcastReceiver restricted STRICTLY to protected system broadcasts
+ * (BOOT_COMPLETED, MY_PACKAGE_REPLACED, TIMEZONE_CHANGED, TIME_CHANGED).
+ * All internal scheduled prayer/reminder alarms are delivered exclusively to the
+ * non-exported [PrayerAlarmReceiver] to prevent external intent spoofing.
+ */
 class PrayerReminderReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent?) {
@@ -34,18 +40,78 @@ class PrayerReminderReceiver : BroadcastReceiver() {
                 PrayerReminderScheduler.scheduleAllReminders(context)
                 KhushuSilentController.getInstance().restoreIfExpiredOnStartup(context)
                 SadafPrayerWidgetProvider.updateAllWidgets(context)
-                return
             }
+        }
+    }
 
-            ACTION_KHUSHU_RESTORE -> {
+    companion object {
+        fun normalizeAlertMode(raw: String?): String {
+            return when (raw?.trim()?.lowercase()) {
+                "athan" -> "athan"
+                "silent" -> "silent"
+                "chime", "notification" -> "chime"
+                else -> "chime"
+            }
+        }
+
+        fun isPrayerEnabled(prayerName: String, settings: UserSettings): Boolean {
+            return when (prayerName.trim().lowercase()) {
+                "fajr", "الفجر" -> settings.athanFajr
+                "dhuhr", "الظهر" -> settings.athanDhuhr
+                "asr", "العصر" -> settings.athanAsr
+                "maghrib", "المغرب" -> settings.athanMaghrib
+                "isha", "العشاء" -> settings.athanIsha
+                else -> true
+            }
+        }
+
+        const val ACTION_PRAYER_REMINDER = "com.example.ACTION_PRAYER_REMINDER"
+        const val ACTION_PRE_PRAYER_REMINDER = "com.example.ACTION_PRE_PRAYER_REMINDER"
+        const val ACTION_MORNING_ADHKAR_REMINDER = "com.example.ACTION_MORNING_ADHKAR_REMINDER"
+        const val ACTION_EVENING_ADHKAR_REMINDER = "com.example.ACTION_EVENING_ADHKAR_REMINDER"
+        const val ACTION_FRIDAY_KAHF_REMINDER = "com.example.ACTION_FRIDAY_KAHF_REMINDER"
+        const val ACTION_KHATMAH_REMINDER = "com.example.ACTION_KHATMAH_REMINDER"
+        const val ACTION_FASTING_SUNNAH_REMINDER = "com.example.ACTION_FASTING_SUNNAH_REMINDER"
+        const val ACTION_KHUSHU_RESTORE = "com.example.ACTION_KHUSHU_RESTORE"
+
+        const val EXTRA_PRAYER_NAME = "extra_prayer_name"
+        const val EXTRA_PRAYER_TIME = "extra_prayer_time"
+        const val EXTRA_CITY_NAME = "extra_city_name"
+        const val EXTRA_IS_PRE_PRAYER = "extra_is_pre_prayer"
+        const val EXTRA_LEAD_MINUTES = "extra_lead_minutes"
+        const val EXTRA_ALERT_MODE = "extra_alert_mode"
+        const val EXTRA_MUADHIN_ID = "extra_muadhin_id"
+
+        const val NOTIF_ID_PRAYER_TIME = 1001
+        const val NOTIF_ID_PRE_PRAYER = 1002
+        const val NOTIF_ID_MORNING_ADHKAR = 1003
+        const val NOTIF_ID_EVENING_ADHKAR = 1004
+        const val NOTIF_ID_FRIDAY_KAHF = 1005
+        const val NOTIF_ID_KHATMAH = 1006
+        const val NOTIF_ID_FASTING_SUNNAH = 1007
+    }
+}
+
+/**
+ * Non-exported BroadcastReceiver (`android:exported="false"`) that securely handles
+ * internal AlarmManager schedules for prayer Athan, pre-prayer alerts, daily Adhkar,
+ * Friday Kahf, Khatmah, Sunnah fasting reminders, and Khushu silent-mode restoration.
+ */
+class PrayerAlarmReceiver : BroadcastReceiver() {
+
+    override fun onReceive(context: Context, intent: Intent?) {
+        val action = intent?.action ?: return
+
+        when (action) {
+            PrayerReminderReceiver.ACTION_KHUSHU_RESTORE -> {
                 KhushuSilentController.getInstance().handleScheduledRestoreBroadcast(context)
                 return
             }
 
-            ACTION_MORNING_ADHKAR_REMINDER -> {
+            PrayerReminderReceiver.ACTION_MORNING_ADHKAR_REMINDER -> {
                 NotificationHelper.showReminderNotification(
                     context = context,
-                    notificationId = NOTIF_ID_MORNING_ADHKAR,
+                    notificationId = PrayerReminderReceiver.NOTIF_ID_MORNING_ADHKAR,
                     title = "☀️ حان وقت أذكار الصباح",
                     message = "ابدأ يومك بحفظ الله وسكينته؛ افتح حصن المسلم في تطبيق سَدْف."
                 )
@@ -53,10 +119,10 @@ class PrayerReminderReceiver : BroadcastReceiver() {
                 return
             }
 
-            ACTION_EVENING_ADHKAR_REMINDER -> {
+            PrayerReminderReceiver.ACTION_EVENING_ADHKAR_REMINDER -> {
                 NotificationHelper.showReminderNotification(
                     context = context,
-                    notificationId = NOTIF_ID_EVENING_ADHKAR,
+                    notificationId = PrayerReminderReceiver.NOTIF_ID_EVENING_ADHKAR,
                     title = "🌙 حان وقت أذكار المساء",
                     message = "حرزٌ وعافية وبركة في ليلك؛ خصّص دقائق لأذكار المساء في سَدْف."
                 )
@@ -64,10 +130,10 @@ class PrayerReminderReceiver : BroadcastReceiver() {
                 return
             }
 
-            ACTION_FRIDAY_KAHF_REMINDER -> {
+            PrayerReminderReceiver.ACTION_FRIDAY_KAHF_REMINDER -> {
                 NotificationHelper.showReminderNotification(
                     context = context,
-                    notificationId = NOTIF_ID_FRIDAY_KAHF,
+                    notificationId = PrayerReminderReceiver.NOTIF_ID_FRIDAY_KAHF,
                     title = "🕌 جمعة مباركة — سورة الكهف",
                     message = "«من قرأ سورة الكهف في يوم الجمعة أضاء له من النور ما بين الجمعتين» وأكثر من الصلاة على النبي ﷺ."
                 )
@@ -75,10 +141,10 @@ class PrayerReminderReceiver : BroadcastReceiver() {
                 return
             }
 
-            ACTION_KHATMAH_REMINDER -> {
+            PrayerReminderReceiver.ACTION_KHATMAH_REMINDER -> {
                 NotificationHelper.showReminderNotification(
                     context = context,
-                    notificationId = NOTIF_ID_KHATMAH,
+                    notificationId = PrayerReminderReceiver.NOTIF_ID_KHATMAH,
                     title = "📖 تذكير ورد الختمة اليومي",
                     message = "لا تدع يومك يمضي دون نصيبك من كتاب الله؛ افتح مخطط الختمة في سَدْف."
                 )
@@ -86,7 +152,7 @@ class PrayerReminderReceiver : BroadcastReceiver() {
                 return
             }
 
-            ACTION_FASTING_SUNNAH_REMINDER -> {
+            PrayerReminderReceiver.ACTION_FASTING_SUNNAH_REMINDER -> {
                 val userPrefs = UserPreferencesRepository(context.applicationContext)
                 val settings = userPrefs.settings.value
                 if (settings.fastingSunnahReminder) {
@@ -122,7 +188,7 @@ class PrayerReminderReceiver : BroadcastReceiver() {
                     if (fastingTitleAndBody != null) {
                         NotificationHelper.showReminderNotification(
                             context = context,
-                            notificationId = NOTIF_ID_FASTING_SUNNAH,
+                            notificationId = PrayerReminderReceiver.NOTIF_ID_FASTING_SUNNAH,
                             title = fastingTitleAndBody.first,
                             message = fastingTitleAndBody.second
                         )
@@ -133,7 +199,9 @@ class PrayerReminderReceiver : BroadcastReceiver() {
             }
         }
 
-        if (action != ACTION_PRAYER_REMINDER && action != ACTION_PRE_PRAYER_REMINDER) {
+        if (action != PrayerReminderReceiver.ACTION_PRAYER_REMINDER &&
+            action != PrayerReminderReceiver.ACTION_PRE_PRAYER_REMINDER
+        ) {
             return
         }
 
@@ -142,17 +210,31 @@ class PrayerReminderReceiver : BroadcastReceiver() {
             return
         }
 
-        val prayerName = (intent.getStringExtra(EXTRA_PRAYER_NAME) ?: "الصلاة").trim().take(40).ifBlank { "الصلاة" }
-        val prayerTime = (intent.getStringExtra(EXTRA_PRAYER_TIME) ?: "").trim().take(20)
-        val cityName = (intent.getStringExtra(EXTRA_CITY_NAME) ?: "").trim().take(60)
-        val isPrePrayer = intent.getBooleanExtra(EXTRA_IS_PRE_PRAYER, false)
-        val leadMinutes = intent.getIntExtra(EXTRA_LEAD_MINUTES, 10).coerceIn(1, 60)
-        val rawAlertMode = intent.getStringExtra(EXTRA_ALERT_MODE)?.trim() ?: activeSettings.prayerAlertMode
-        val alertMode = if (rawAlertMode in setOf("athan", "notification", "silent")) rawAlertMode else "notification"
-        val muadhinId = (intent.getStringExtra(EXTRA_MUADHIN_ID) ?: activeSettings.selectedMuadhinId).trim().take(32)
+        val prayerName = (intent.getStringExtra(PrayerReminderReceiver.EXTRA_PRAYER_NAME) ?: "الصلاة")
+            .trim().take(40).ifBlank { "الصلاة" }
+        val prayerTime = (intent.getStringExtra(PrayerReminderReceiver.EXTRA_PRAYER_TIME) ?: "").trim().take(20)
+        val cityName = (intent.getStringExtra(PrayerReminderReceiver.EXTRA_CITY_NAME) ?: "").trim().take(60)
+        val isPrePrayer = intent.getBooleanExtra(PrayerReminderReceiver.EXTRA_IS_PRE_PRAYER, false)
+        val leadMinutes = intent.getIntExtra(PrayerReminderReceiver.EXTRA_LEAD_MINUTES, 10).coerceIn(1, 60)
 
-        if (!isPrePrayer && alertMode == "athan") {
-            // Launch reliable Foreground Service with Stop-Athan lockscreen control & offline fallback
+        // Verify the specific prayer is still enabled in user settings
+        if (!PrayerReminderReceiver.isPrayerEnabled(prayerName, activeSettings)) {
+            PrayerReminderScheduler.scheduleNextPrayerReminder(context)
+            return
+        }
+
+        val rawAlertMode = intent.getStringExtra(PrayerReminderReceiver.EXTRA_ALERT_MODE)?.trim()
+            ?: activeSettings.prayerAlertMode
+        val alertMode = PrayerReminderReceiver.normalizeAlertMode(rawAlertMode)
+        val muadhinId = (intent.getStringExtra(PrayerReminderReceiver.EXTRA_MUADHIN_ID)
+            ?: activeSettings.selectedMuadhinId).trim().take(32)
+        val silencedByPhoneMode = AthanPlayerController.shouldSilenceAthanForRingerMode(
+            context = context,
+            respectSilentMode = activeSettings.respectSilentModeForAthan
+        )
+
+        if (!isPrePrayer && alertMode == "athan" && !silencedByPhoneMode) {
+            // Launch reliable Foreground Service with Full-Screen lockscreen alert & Stop-Athan controls
             AthanPlaybackService.startAthan(
                 context = context,
                 prayerName = prayerName,
@@ -167,57 +249,36 @@ class PrayerReminderReceiver : BroadcastReceiver() {
                 "حان الآن موعد أذان $prayerName"
             }
 
-            val message = if (isPrePrayer) {
-                "الموعد الساعة $prayerTime في $cityName — تهيأ للوضوء والاستعداد للصلاة."
-            } else {
-                if (cityName.isNotBlank()) {
+            val message = when {
+                isPrePrayer ->
+                    "الموعد الساعة $prayerTime في $cityName — تهيأ للوضوء والاستعداد للصلاة."
+                alertMode == "athan" && silencedByPhoneMode ->
+                    "موعد صلاة $prayerName الساعة $prayerTime في $cityName (تم كتم صوت الأذان احتراماً للوضع الصامت للهاتف)."
+                cityName.isNotBlank() ->
                     "موعد صلاة $prayerName الساعة $prayerTime حسب توقيت $cityName. حافظ على صلاتك في وقتها."
-                } else {
+                else ->
                     "موعد صلاة $prayerName الساعة $prayerTime. حيّ على الصلاة."
-                }
             }
 
-            val notificationId = if (isPrePrayer) NOTIF_ID_PRE_PRAYER else NOTIF_ID_PRAYER_TIME
+            val isSilentDelivery = alertMode == "silent" || silencedByPhoneMode
+            val notificationId = if (isPrePrayer) {
+                PrayerReminderReceiver.NOTIF_ID_PRE_PRAYER
+            } else {
+                PrayerReminderReceiver.NOTIF_ID_PRAYER_TIME
+            }
             NotificationHelper.showPrayerNotification(
                 context = context,
                 notificationId = notificationId,
                 title = title,
                 message = message,
-                silent = alertMode == "silent",
-                highPriority = alertMode != "silent"
+                silent = isSilentDelivery,
+                highPriority = !isSilentDelivery
             )
         }
 
         // Refresh Home Screen widget immediately when prayer arrives & schedule next prayer
         SadafPrayerWidgetProvider.updateAllWidgets(context)
         PrayerReminderScheduler.scheduleNextPrayerReminder(context)
-    }
-
-    companion object {
-        const val ACTION_PRAYER_REMINDER = "com.example.ACTION_PRAYER_REMINDER"
-        const val ACTION_PRE_PRAYER_REMINDER = "com.example.ACTION_PRE_PRAYER_REMINDER"
-        const val ACTION_MORNING_ADHKAR_REMINDER = "com.example.ACTION_MORNING_ADHKAR_REMINDER"
-        const val ACTION_EVENING_ADHKAR_REMINDER = "com.example.ACTION_EVENING_ADHKAR_REMINDER"
-        const val ACTION_FRIDAY_KAHF_REMINDER = "com.example.ACTION_FRIDAY_KAHF_REMINDER"
-        const val ACTION_KHATMAH_REMINDER = "com.example.ACTION_KHATMAH_REMINDER"
-        const val ACTION_FASTING_SUNNAH_REMINDER = "com.example.ACTION_FASTING_SUNNAH_REMINDER"
-        const val ACTION_KHUSHU_RESTORE = "com.example.ACTION_KHUSHU_RESTORE"
-
-        const val EXTRA_PRAYER_NAME = "extra_prayer_name"
-        const val EXTRA_PRAYER_TIME = "extra_prayer_time"
-        const val EXTRA_CITY_NAME = "extra_city_name"
-        const val EXTRA_IS_PRE_PRAYER = "extra_is_pre_prayer"
-        const val EXTRA_LEAD_MINUTES = "extra_lead_minutes"
-        const val EXTRA_ALERT_MODE = "extra_alert_mode"
-        const val EXTRA_MUADHIN_ID = "extra_muadhin_id"
-
-        const val NOTIF_ID_PRAYER_TIME = 1001
-        const val NOTIF_ID_PRE_PRAYER = 1002
-        const val NOTIF_ID_MORNING_ADHKAR = 1003
-        const val NOTIF_ID_EVENING_ADHKAR = 1004
-        const val NOTIF_ID_FRIDAY_KAHF = 1005
-        const val NOTIF_ID_KHATMAH = 1006
-        const val NOTIF_ID_FASTING_SUNNAH = 1007
     }
 }
 
@@ -252,9 +313,17 @@ object PrayerReminderScheduler {
         }
 
         val city = userPrefs.resolveActiveCity(settings)
+        val cityTz = PrayerTimeCalculator.resolveTimeZone(city)
         val method = PrayerCalculationMethod.fromId(settings.calculationMethodId)
         val madhab = AsrMadhab.fromId(settings.asrMadhabId)
-        val todaySchedule = PrayerTimeCalculator.calculateTimes(city, date = Date(), method = method, asrMadhab = madhab)
+        val adjustments = settings.prayerTimeAdjustments()
+        val todaySchedule = PrayerTimeCalculator.calculateTimes(
+            city = city,
+            date = Date(),
+            method = method,
+            asrMadhab = madhab,
+            adjustments = adjustments
+        )
 
         fun enabledListFor(schedule: PrayerSchedule): List<PrayerTime> = listOfNotNull(
             schedule.fajr.takeIf { settings.athanFajr },
@@ -270,12 +339,12 @@ object PrayerReminderScheduler {
             return
         }
 
-        val now = Calendar.getInstance()
+        val now = Calendar.getInstance(cityTz)
         var targetCal: Calendar? = null
         var targetPrayer: PrayerTime? = null
 
         for (p in todayEnabled) {
-            val candidate = Calendar.getInstance().apply {
+            val candidate = Calendar.getInstance(cityTz).apply {
                 set(Calendar.HOUR_OF_DAY, p.hour24)
                 set(Calendar.MINUTE, p.minute)
                 set(Calendar.SECOND, 0)
@@ -290,7 +359,7 @@ object PrayerReminderScheduler {
 
         // If all today's enabled prayers have passed, calculate TOMORROW's actual astronomical times!
         if (targetCal == null || targetPrayer == null) {
-            val tomorrowDateCal = Calendar.getInstance().apply {
+            val tomorrowDateCal = Calendar.getInstance(cityTz).apply {
                 add(Calendar.DAY_OF_YEAR, 1)
                 set(Calendar.HOUR_OF_DAY, 12)
                 set(Calendar.MINUTE, 0)
@@ -301,11 +370,12 @@ object PrayerReminderScheduler {
                 city = city,
                 date = tomorrowDateCal.time,
                 method = method,
-                asrMadhab = madhab
+                asrMadhab = madhab,
+                adjustments = adjustments
             )
             val tomorrowFirst = enabledListFor(tomorrowSchedule).firstOrNull() ?: todayEnabled.first()
             targetPrayer = tomorrowFirst
-            targetCal = Calendar.getInstance().apply {
+            targetCal = Calendar.getInstance(cityTz).apply {
                 add(Calendar.DAY_OF_YEAR, 1)
                 set(Calendar.HOUR_OF_DAY, tomorrowFirst.hour24)
                 set(Calendar.MINUTE, tomorrowFirst.minute)
@@ -314,8 +384,8 @@ object PrayerReminderScheduler {
             }
         }
 
-        // 1. Schedule exact prayer-time alarm using AlarmClock (Doze-proof & Play-Policy compliant!)
-        val mainIntent = Intent(context, PrayerReminderReceiver::class.java).apply {
+        // 1. Schedule exact prayer-time alarm to non-exported PrayerAlarmReceiver
+        val mainIntent = Intent(context, PrayerAlarmReceiver::class.java).apply {
             action = PrayerReminderReceiver.ACTION_PRAYER_REMINDER
             putExtra(PrayerReminderReceiver.EXTRA_PRAYER_NAME, targetPrayer.arabicName)
             putExtra(PrayerReminderReceiver.EXTRA_PRAYER_TIME, targetPrayer.timeFormatted)
@@ -333,7 +403,7 @@ object PrayerReminderScheduler {
         scheduleExactPrayerAlarmClock(context, alarmManager, targetCal.timeInMillis, mainPi)
 
         // 2. Schedule pre-prayer preparation reminder if enabled and still ahead of now
-        val preIntent = Intent(context, PrayerReminderReceiver::class.java).apply {
+        val preIntent = Intent(context, PrayerAlarmReceiver::class.java).apply {
             action = PrayerReminderReceiver.ACTION_PRE_PRAYER_REMINDER
             putExtra(PrayerReminderReceiver.EXTRA_PRAYER_NAME, targetPrayer.arabicName)
             putExtra(PrayerReminderReceiver.EXTRA_PRAYER_TIME, targetPrayer.timeFormatted)
@@ -353,7 +423,7 @@ object PrayerReminderScheduler {
         val leadMillis = settings.prePrayerLeadMinutes.coerceIn(5, 30) * 60_000L
         val preTriggerAt = targetCal.timeInMillis - leadMillis
         if (settings.prePrayerReminder && preTriggerAt > System.currentTimeMillis() + 10_000L) {
-            scheduleCompatAlarm(alarmManager, preTriggerAt, prePi)
+            scheduleExactPrayerAlarmClock(context, alarmManager, preTriggerAt, prePi)
         } else {
             alarmManager.cancel(prePi)
         }
@@ -468,7 +538,7 @@ object PrayerReminderScheduler {
     }
 
     private fun buildSimpleBroadcastPi(context: Context, requestCode: Int, actionName: String): PendingIntent {
-        val intent = Intent(context, PrayerReminderReceiver::class.java).apply {
+        val intent = Intent(context, PrayerAlarmReceiver::class.java).apply {
             action = actionName
         }
         return PendingIntent.getBroadcast(
@@ -480,8 +550,8 @@ object PrayerReminderScheduler {
     }
 
     /**
-     * Uses AlarmManager.setAlarmClock which is exempt from Doze delays and does NOT require
-     * SCHEDULE_EXACT_ALARM permission, falling back cleanly if restricted.
+     * Uses AlarmManager.setAlarmClock when exact alarm permission is granted (Doze-proof),
+     * falling back cleanly to setAndAllowWhileIdle when restricted by the user/OS.
      */
     private fun scheduleExactPrayerAlarmClock(
         context: Context,
@@ -489,6 +559,11 @@ object PrayerReminderScheduler {
         triggerAtMillis: Long,
         pendingIntent: PendingIntent
     ) {
+        val canUseExact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms()
+        if (!canUseExact) {
+            scheduleCompatAlarm(alarmManager, triggerAtMillis, pendingIntent)
+            return
+        }
         try {
             val showIntent = Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -514,11 +589,7 @@ object PrayerReminderScheduler {
         pendingIntent: PendingIntent
     ) {
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent)
-            } else {
-                alarmManager.set(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent)
-            }
+            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent)
         } catch (_: Exception) {
             // ignore safely
         }
@@ -528,7 +599,7 @@ object PrayerReminderScheduler {
         val mainPi = PendingIntent.getBroadcast(
             context,
             REQUEST_CODE_NEXT_PRAYER,
-            Intent(context, PrayerReminderReceiver::class.java).apply {
+            Intent(context, PrayerAlarmReceiver::class.java).apply {
                 action = PrayerReminderReceiver.ACTION_PRAYER_REMINDER
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
@@ -536,7 +607,7 @@ object PrayerReminderScheduler {
         val prePi = PendingIntent.getBroadcast(
             context,
             REQUEST_CODE_PRE_PRAYER,
-            Intent(context, PrayerReminderReceiver::class.java).apply {
+            Intent(context, PrayerAlarmReceiver::class.java).apply {
                 action = PrayerReminderReceiver.ACTION_PRE_PRAYER_REMINDER
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE

@@ -427,34 +427,6 @@ fun SupportSadafScreen(
                 }
             }
 
-            // 4b. Direct Admin-managed support methods for direct (non-Play) installs
-            if (!isInstalledFromPlayStore && !isOwnerAdmin && supportMethods.isNotEmpty()) {
-                item {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            Icons.Filled.AccountBalanceWallet,
-                            contentDescription = null,
-                            tint = IslamicGreenPrimary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "وسائل المساهمة المباشرة المعتمدة",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 15.5.sp,
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
-                    }
-                }
-                items(supportMethods, key = { "direct_${it.id}" }) { method ->
-                    SupportMethodCard(
-                        method = method,
-                        onCopyAccount = { copyToClipboard(method.title, method.accountNumber) },
-                        onOpenLink = { method.safeHttpsUrlOrNull()?.let { openSafeLink(it) } }
-                    )
-                }
-            }
-
             // 5. Owner-Admin Setup Helper & External Channels Preview (kept hidden from general Play Store users)
             if (isOwnerAdmin) {
                 item {

@@ -170,12 +170,14 @@ fun PrayerTimesScreen(
     val currentDayOfYear = remember(nowMillis / 60_000L) {
         java.util.Calendar.getInstance().apply { timeInMillis = nowMillis }.get(java.util.Calendar.DAY_OF_YEAR)
     }
-    val schedule = remember(selectedCity, requestedMethod, asrMadhab, currentDayOfYear) {
+    val prayerAdjustments = settings.prayerTimeAdjustments()
+    val schedule = remember(selectedCity, requestedMethod, asrMadhab, prayerAdjustments, currentDayOfYear) {
         PrayerTimeCalculator.calculateTimes(
             city = selectedCity,
             date = java.util.Date(nowMillis),
             method = requestedMethod,
-            asrMadhab = asrMadhab
+            asrMadhab = asrMadhab,
+            adjustments = prayerAdjustments
         )
     }
     val sunnahTimes = remember(schedule) {
@@ -200,6 +202,8 @@ fun PrayerTimesScreen(
         settings.prePrayerReminder,
         settings.prePrayerLeadMinutes,
         settings.prayerAlertMode,
+        settings.respectSilentModeForAthan,
+        prayerAdjustments,
         settings.selectedMuadhinId,
         settings.calculationMethodId,
         settings.asrMadhabId
@@ -742,12 +746,20 @@ fun PrayerTimesScreen(
                         Button(
                             onClick = {
                                 if (isAthanPlaying) {
-                                    athanController.stopAthan()
+                                    com.example.service.AthanPlaybackService.stopAthan(context)
                                 } else {
-                                    athanController.playAthan(currentMuadhin)
+                                    athanController.playAthan(
+                                        muadhin = currentMuadhin,
+                                        context = context.applicationContext,
+                                        prayerName = liveCountdown.nextPrayerName,
+                                        prayerTime = liveCountdown.nextPrayerTimeFormatted,
+                                        cityName = selectedCity.nameArabic
+                                    )
                                 }
                             },
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("prayer_athan_play_stop_btn"),
                             shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = if (isAthanPlaying) Color(0xFFDC2626) else IslamicGreenPrimary
@@ -909,31 +921,246 @@ fun PrayerTimesScreen(
 
                         Spacer(modifier = Modifier.height(10.dp))
 
-                        // Instant Prayer Notification Test Button
-                        OutlinedButton(
-                            onClick = {
-                                if (!hasNotifPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                    notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                } else {
-                                    NotificationHelper.showPrayerNotification(
-                                        context = context,
-                                        notificationId = 1099,
-                                        title = "اختبار تنبيه الصلاة — سَدْف",
-                                        message = "الصلاة القادمة: ${liveCountdown.nextPrayerName} الساعة ${liveCountdown.nextPrayerTimeFormatted} (التنبيه المبكر: ${settings.prePrayerLeadMinutes} د)",
-                                        silent = settings.prayerAlertMode == "silent",
-                                        highPriority = settings.prayerAlertMode != "silent"
+                        // Respect Phone Silent / Vibrate Mode Toggle (Default ON, user-configurable)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "احترام الوضع الصامت للهاتف عند الأذان",
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 13.sp
+                                )
+                                Text(
+                                    text = if (settings.respectSilentModeForAthan) {
+                                        "إذا كان الهاتف صامتاً أو اهتزازاً يُكتفى بالإشعار دون صوت"
+                                    } else {
+                                        "يرفع الأذان بصوت المنبّه حتى لو كان الهاتف في الوضع الصامت"
+                                    },
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = settings.respectSilentModeForAthan,
+                                onCheckedChange = { userPrefs.setRespectSilentModeForAthan(it) },
+                                modifier = Modifier.testTag("prayer_respect_silent_switch")
+                            )
+                        }
+
+                        // Android 14+ Full-Screen Lock-Screen Alert Permission Shortcut
+                        val canUseFullScreen = remember(Build.VERSION.SDK_INT) {
+                            com.example.service.AthanPlaybackService.canUseFullScreenIntentCompat(context)
+                        }
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && !canUseFullScreen) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Surface(
+                                color = IslamicGoldLight,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = "فعّل «إشعارات ملء الشاشة» لظهور شاشة الأذان فوق القفل.",
+                                        fontSize = 11.5.sp,
+                                        color = IslamicGoldDark,
+                                        modifier = Modifier.weight(1f)
                                     )
-                                    Toast.makeText(context, "تم إرسال إشعار تجريبي وجدولة الصلاة القادمة ✓", Toast.LENGTH_SHORT).show()
+                                    TextButton(
+                                        onClick = {
+                                            runCatching {
+                                                val fsIntent = android.content.Intent(
+                                                    android.provider.Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
+                                                    android.net.Uri.parse("package:${context.packageName}")
+                                                )
+                                                context.startActivity(fsIntent)
+                                            }
+                                        },
+                                        modifier = Modifier.testTag("prayer_fullscreen_perm_btn")
+                                    ) {
+                                        Text("تفعيل", fontWeight = FontWeight.Bold, color = IslamicGreenPrimary)
+                                    }
                                 }
-                            },
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        // Instant Prayer Notification + Full-Screen Alert Preview Row
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    if (!hasNotifPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                        notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    } else {
+                                        NotificationHelper.showPrayerNotification(
+                                            context = context,
+                                            notificationId = 1099,
+                                            title = "اختبار تنبيه الصلاة — سَدْف",
+                                            message = "الصلاة القادمة: ${liveCountdown.nextPrayerName} الساعة ${liveCountdown.nextPrayerTimeFormatted} (التنبيه المبكر: ${settings.prePrayerLeadMinutes} د)",
+                                            silent = settings.prayerAlertMode == "silent",
+                                            highPriority = settings.prayerAlertMode != "silent"
+                                        )
+                                        Toast.makeText(context, "تم إرسال إشعار تجريبي وجدولة الصلاة القادمة ✓", Toast.LENGTH_SHORT).show()
+                                    }
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("prayer_test_alert_btn"),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Icon(Icons.Filled.NotificationsActive, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("اختبار الإشعار", fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
+                            }
+
+                            OutlinedButton(
+                                onClick = {
+                                    val alertIntent = android.content.Intent(
+                                        context,
+                                        com.example.ui.AthanAlertActivity::class.java
+                                    ).apply {
+                                        putExtra(com.example.service.AthanPlaybackService.EXTRA_PRAYER_NAME, liveCountdown.nextPrayerName)
+                                        putExtra(com.example.service.AthanPlaybackService.EXTRA_PRAYER_TIME, liveCountdown.nextPrayerTimeFormatted)
+                                        putExtra(com.example.service.AthanPlaybackService.EXTRA_CITY_NAME, selectedCity.nameArabic)
+                                        putExtra(com.example.service.AthanPlaybackService.EXTRA_MUADHIN_ID, currentMuadhin.id)
+                                    }
+                                    context.startActivity(alertIntent)
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("prayer_preview_fullscreen_btn"),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Icon(Icons.Filled.Mosque, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("شاشة الأذان", fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(14.dp))
+                        HorizontalDivider()
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        // Per-Prayer Official Time Calibration (-15..+15 min)
+                        var showAdjustments by remember { mutableStateOf(prayerAdjustments.hasAnyAdjustment) }
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .testTag("prayer_test_alert_btn"),
-                            shape = RoundedCornerShape(12.dp)
+                                .clickable { showAdjustments = !showAdjustments }
+                                .padding(vertical = 4.dp)
+                                .testTag("prayer_manual_adjustments_toggle"),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(Icons.Filled.NotificationsActive, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("اختبار إشعار الصلاة الآن", fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "تعديل يدوي بالدقائق (عند اختلاف المسجد)",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.sp
+                                )
+                                Text(
+                                    text = if (prayerAdjustments.hasAnyAdjustment) {
+                                        "مفعّل حالياً • اضغط للتعديل أو الإعادة للضبط الرسمي"
+                                    } else {
+                                        "الضبط الرسمي القياسي (0 دقيقة) • اضغط للتعديل عند الحاجة"
+                                    },
+                                    fontSize = 11.sp,
+                                    color = if (prayerAdjustments.hasAnyAdjustment) IslamicGreenPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Icon(
+                                imageVector = if (showAdjustments) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                                contentDescription = "إظهار التعديل اليدوي",
+                                tint = IslamicGreenPrimary
+                            )
+                        }
+
+                        if (showAdjustments) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            val adjustRows = listOf(
+                                Triple("fajr", "الفجر", settings.prayerAdjustFajr),
+                                Triple("sunrise", "الشروق", settings.prayerAdjustSunrise),
+                                Triple("dhuhr", "الظهر", settings.prayerAdjustDhuhr),
+                                Triple("asr", "العصر", settings.prayerAdjustAsr),
+                                Triple("maghrib", "المغرب", settings.prayerAdjustMaghrib),
+                                Triple("isha", "العشاء", settings.prayerAdjustIsha)
+                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                adjustRows.forEach { (key, label, value) ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 13.sp,
+                                            modifier = Modifier.width(64.dp)
+                                        )
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            IconButton(
+                                                onClick = { userPrefs.setPrayerAdjustment(key, value - 1) },
+                                                modifier = Modifier.testTag("prayer_adj_minus_$key")
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.Remove,
+                                                    contentDescription = "إنقاص دقيقة لصلاة $label",
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                            Text(
+                                                text = when {
+                                                    value > 0 -> "+$value د"
+                                                    value < 0 -> "$value د"
+                                                    else -> "0 د"
+                                                },
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 13.sp,
+                                                color = if (value != 0) IslamicGreenPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.width(48.dp),
+                                                textAlign = TextAlign.Center
+                                            )
+                                            IconButton(
+                                                onClick = { userPrefs.setPrayerAdjustment(key, value + 1) },
+                                                modifier = Modifier.testTag("prayer_adj_plus_$key")
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.Add,
+                                                    contentDescription = "زيادة دقيقة لصلاة $label",
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                                if (prayerAdjustments.hasAnyAdjustment) {
+                                    TextButton(
+                                        onClick = {
+                                            userPrefs.resetAllPrayerAdjustments()
+                                            Toast.makeText(context, "تمت الإعادة إلى التوقيت الرسمي ✓", Toast.LENGTH_SHORT).show()
+                                        },
+                                        modifier = Modifier
+                                            .align(Alignment.End)
+                                            .testTag("prayer_adj_reset_btn")
+                                    ) {
+                                        Text("إعادة الكل للضبط الرسمي (0)", fontWeight = FontWeight.Bold, color = IslamicGreenPrimary)
+                                    }
+                                }
+                            }
                         }
 
                         Spacer(modifier = Modifier.height(12.dp))
@@ -998,7 +1225,7 @@ fun PrayerTimesScreen(
                                         modifier = Modifier
                                             .clickable {
                                                 userPrefs.setSelectedMuadhin(muadhin.id)
-                                                athanController.stopAthan()
+                                                com.example.service.AthanPlaybackService.stopAthan(context)
                                                 showMuadhinDialog = false
                                             }
                                             .padding(vertical = 2.dp)

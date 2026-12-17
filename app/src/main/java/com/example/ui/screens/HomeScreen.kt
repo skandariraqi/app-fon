@@ -84,6 +84,7 @@ fun HomeScreen(
     onOpenIslamicQuiz: () -> Unit = {},
     onOpenHijriCalendar: (Int) -> Unit = {},
     onOpenPersonalDuas: () -> Unit = {},
+    onOpenQiyamMushaf: () -> Unit = {},
     onOpenSurah: (Int) -> Unit,
     onOpenPage: (Int) -> Unit = { page -> onOpenSurah(com.example.data.QuranData.getSurahForPage(page).id) },
     onOpenAdhkarCategory: (AdhkarCategory) -> Unit
@@ -121,12 +122,14 @@ fun HomeScreen(
     val currentDayOfYear = remember(nowMillis / 60_000L) {
         Calendar.getInstance().apply { timeInMillis = nowMillis }.get(Calendar.DAY_OF_YEAR)
     }
-    val schedule = remember(selectedCity, settings.calculationMethodId, settings.asrMadhabId, currentDayOfYear) {
+    val prayerAdjustments = settings.prayerTimeAdjustments()
+    val schedule = remember(selectedCity, settings.calculationMethodId, settings.asrMadhabId, prayerAdjustments, currentDayOfYear) {
         PrayerTimeCalculator.calculateTimes(
             city = selectedCity,
             date = Date(nowMillis),
             method = PrayerCalculationMethod.fromId(settings.calculationMethodId),
-            asrMadhab = AsrMadhab.fromId(settings.asrMadhabId)
+            asrMadhab = AsrMadhab.fromId(settings.asrMadhabId),
+            adjustments = prayerAdjustments
         )
     }
     val liveCountdown = remember(schedule, nowMillis) {
@@ -835,6 +838,7 @@ fun HomeScreen(
                     val lastPage = settings.bookmark?.pageNumber?.coerceIn(1, 604) ?: 1
                     onOpenPage(lastPage)
                 },
+                onOpenQiyamMushaf = onOpenQiyamMushaf,
                 onOpenTajweedCoach = onOpenTajweedCoach,
                 onOpenMaherVoice = onOpenMaherVoice,
                 onOpenHijriCalendar = { onOpenHijriCalendar(0) },

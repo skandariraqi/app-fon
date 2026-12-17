@@ -154,14 +154,35 @@ data class UserSettings(
     val maherSessionsCompleted: Int = 0,
     val maherBestAccuracy: Int = 0,
     val onboardingCompleted: Boolean = true,
-    val pinnedHomeShortcutIds: List<String> = DEFAULT_HOME_SHORTCUT_IDS
+    val pinnedHomeShortcutIds: List<String> = DEFAULT_HOME_SHORTCUT_IDS,
+    val respectSilentModeForAthan: Boolean = true,
+    val prayerAdjustFajr: Int = 0,
+    val prayerAdjustSunrise: Int = 0,
+    val prayerAdjustDhuhr: Int = 0,
+    val prayerAdjustAsr: Int = 0,
+    val prayerAdjustMaghrib: Int = 0,
+    val prayerAdjustIsha: Int = 0,
+    val qiyamSurahNumber: Int = 1,
+    val qiyamAyahIndex: Int = 0,
+    val qiyamScrollSpeed: Float = 1.0f,
+    val qiyamFontSizeSp: Int = 28,
+    val qiyamThemeId: String = "oled" // "oled", "emerald", "warm"
 ) {
+    fun prayerTimeAdjustments(): PrayerTimeAdjustments = PrayerTimeAdjustments(
+        fajr = prayerAdjustFajr,
+        sunrise = prayerAdjustSunrise,
+        dhuhr = prayerAdjustDhuhr,
+        asr = prayerAdjustAsr,
+        maghrib = prayerAdjustMaghrib,
+        isha = prayerAdjustIsha
+    )
+
     companion object {
         val DEFAULT_HOME_SHORTCUT_IDS: List<String> = listOf(
             "mushaf",
+            "qiyam",
             "tajweed",
             "maher",
-            "hijri",
             "prayer",
             "adhkar"
         )
@@ -375,7 +396,19 @@ class UserPreferencesRepository(context: Context) {
             maherSessionsCompleted = prefs.getInt("maher_sessions_completed", 0).coerceAtLeast(0),
             maherBestAccuracy = prefs.getInt("maher_best_accuracy", 0).coerceIn(0, 100),
             onboardingCompleted = resolveOnboardingCompleted(),
-            pinnedHomeShortcutIds = loadPinnedHomeShortcuts()
+            pinnedHomeShortcutIds = loadPinnedHomeShortcuts(),
+            respectSilentModeForAthan = prefs.getBoolean("respect_silent_mode_athan", true),
+            prayerAdjustFajr = prefs.getInt("prayer_adj_fajr", 0).coerceIn(-15, 15),
+            prayerAdjustSunrise = prefs.getInt("prayer_adj_sunrise", 0).coerceIn(-15, 15),
+            prayerAdjustDhuhr = prefs.getInt("prayer_adj_dhuhr", 0).coerceIn(-15, 15),
+            prayerAdjustAsr = prefs.getInt("prayer_adj_asr", 0).coerceIn(-15, 15),
+            prayerAdjustMaghrib = prefs.getInt("prayer_adj_maghrib", 0).coerceIn(-15, 15),
+            prayerAdjustIsha = prefs.getInt("prayer_adj_isha", 0).coerceIn(-15, 15),
+            qiyamSurahNumber = prefs.getInt("qiyam_surah_number", 1).coerceIn(1, 114),
+            qiyamAyahIndex = prefs.getInt("qiyam_ayah_index", 0).coerceAtLeast(0),
+            qiyamScrollSpeed = prefs.getFloat("qiyam_scroll_speed", 1.0f).coerceIn(0.4f, 2.5f),
+            qiyamFontSizeSp = prefs.getInt("qiyam_font_size_sp", 28).coerceIn(20, 42),
+            qiyamThemeId = prefs.getString("qiyam_theme_id", "oled")?.takeIf { it in listOf("oled", "emerald", "warm") } ?: "oled"
         )
     }
 
@@ -828,7 +861,8 @@ class UserPreferencesRepository(context: Context) {
                 latitude = current.autoLocationLat,
                 longitude = current.autoLocationLon,
                 timezoneOffset = current.autoLocationTzOffset,
-                countryCode = current.autoLocationCountryCode
+                countryCode = current.autoLocationCountryCode,
+                timeZoneId = java.util.TimeZone.getDefault().id
             )
         }
         return PrayerTimeCalculator.predefinedCities.find { it.id == current.selectedCityId }
@@ -926,6 +960,96 @@ class UserPreferencesRepository(context: Context) {
         prefs.edit().putString("prayer_alert_mode", safe).apply()
         _settings.value = _settings.value.copy(prayerAlertMode = safe)
         PrayerReminderScheduler.scheduleNextPrayerReminder(appContext)
+    }
+
+    fun setRespectSilentModeForAthan(respect: Boolean) {
+        prefs.edit().putBoolean("respect_silent_mode_athan", respect).apply()
+        _settings.value = _settings.value.copy(respectSilentModeForAthan = respect)
+        PrayerReminderScheduler.scheduleNextPrayerReminder(appContext)
+    }
+
+    fun setPrayerAdjustment(prayerKey: String, offsetMinutes: Int) {
+        val clamped = offsetMinutes.coerceIn(-15, 15)
+        when (prayerKey.lowercase()) {
+            "fajr", "الفجر" -> {
+                prefs.edit().putInt("prayer_adj_fajr", clamped).apply()
+                _settings.value = _settings.value.copy(prayerAdjustFajr = clamped)
+            }
+            "sunrise", "الشروق" -> {
+                prefs.edit().putInt("prayer_adj_sunrise", clamped).apply()
+                _settings.value = _settings.value.copy(prayerAdjustSunrise = clamped)
+            }
+            "dhuhr", "الظهر" -> {
+                prefs.edit().putInt("prayer_adj_dhuhr", clamped).apply()
+                _settings.value = _settings.value.copy(prayerAdjustDhuhr = clamped)
+            }
+            "asr", "العصر" -> {
+                prefs.edit().putInt("prayer_adj_asr", clamped).apply()
+                _settings.value = _settings.value.copy(prayerAdjustAsr = clamped)
+            }
+            "maghrib", "المغرب" -> {
+                prefs.edit().putInt("prayer_adj_maghrib", clamped).apply()
+                _settings.value = _settings.value.copy(prayerAdjustMaghrib = clamped)
+            }
+            "isha", "العشاء" -> {
+                prefs.edit().putInt("prayer_adj_isha", clamped).apply()
+                _settings.value = _settings.value.copy(prayerAdjustIsha = clamped)
+            }
+        }
+        PrayerReminderScheduler.scheduleNextPrayerReminder(appContext)
+        com.example.widget.SadafPrayerWidgetProvider.updateAllWidgets(appContext)
+    }
+
+    fun resetAllPrayerAdjustments() {
+        prefs.edit()
+            .putInt("prayer_adj_fajr", 0)
+            .putInt("prayer_adj_sunrise", 0)
+            .putInt("prayer_adj_dhuhr", 0)
+            .putInt("prayer_adj_asr", 0)
+            .putInt("prayer_adj_maghrib", 0)
+            .putInt("prayer_adj_isha", 0)
+            .apply()
+        _settings.value = _settings.value.copy(
+            prayerAdjustFajr = 0,
+            prayerAdjustSunrise = 0,
+            prayerAdjustDhuhr = 0,
+            prayerAdjustAsr = 0,
+            prayerAdjustMaghrib = 0,
+            prayerAdjustIsha = 0
+        )
+        PrayerReminderScheduler.scheduleNextPrayerReminder(appContext)
+        com.example.widget.SadafPrayerWidgetProvider.updateAllWidgets(appContext)
+    }
+
+    fun setQiyamPosition(surahNumber: Int, ayahIndex: Int) {
+        val safeSurah = surahNumber.coerceIn(1, 114)
+        val safeAyah = ayahIndex.coerceAtLeast(0)
+        prefs.edit()
+            .putInt("qiyam_surah_number", safeSurah)
+            .putInt("qiyam_ayah_index", safeAyah)
+            .apply()
+        _settings.value = _settings.value.copy(
+            qiyamSurahNumber = safeSurah,
+            qiyamAyahIndex = safeAyah
+        )
+    }
+
+    fun setQiyamScrollSpeed(speed: Float) {
+        val safe = speed.coerceIn(0.4f, 2.5f)
+        prefs.edit().putFloat("qiyam_scroll_speed", safe).apply()
+        _settings.value = _settings.value.copy(qiyamScrollSpeed = safe)
+    }
+
+    fun setQiyamFontSizeSp(sizeSp: Int) {
+        val safe = sizeSp.coerceIn(20, 42)
+        prefs.edit().putInt("qiyam_font_size_sp", safe).apply()
+        _settings.value = _settings.value.copy(qiyamFontSizeSp = safe)
+    }
+
+    fun setQiyamThemeId(themeId: String) {
+        val safe = if (themeId in listOf("oled", "emerald", "warm")) themeId else "oled"
+        prefs.edit().putString("qiyam_theme_id", safe).apply()
+        _settings.value = _settings.value.copy(qiyamThemeId = safe)
     }
 
     fun setThemeMode(mode: String) {
@@ -1329,7 +1453,14 @@ class UserPreferencesRepository(context: Context) {
         qadaIsha: Int = 0,
         hijriDayOffset: Int? = null,
         maherSessionsCompleted: Int = 0,
-        maherBestAccuracy: Int = 0
+        maherBestAccuracy: Int = 0,
+        calculationMethodId: String? = null,
+        respectSilentModeForAthan: Boolean? = null,
+        prayerAdjustments: PrayerTimeAdjustments? = null,
+        qiyamSurahNumber: Int? = null,
+        qiyamScrollSpeed: Float? = null,
+        mushafPaperTheme: String? = null,
+        pinnedHomeShortcutIds: List<String>? = null
     ) {
         val current = _settings.value
         val mergedReadPages = (current.mushafReadPages + readPages).filter { it in 1..604 }.toSet()
@@ -1364,6 +1495,17 @@ class UserPreferencesRepository(context: Context) {
         val mergedMaherSessions = maxOf(current.maherSessionsCompleted, maherSessionsCompleted.coerceAtLeast(0))
         val mergedMaherBest = maxOf(current.maherBestAccuracy, maherBestAccuracy.coerceIn(0, 100))
 
+        val resolvedMethod = calculationMethodId?.takeIf { it.isNotBlank() }
+            ?.let { PrayerCalculationMethod.fromId(it).id }
+            ?: current.calculationMethodId
+        val resolvedRespectSilent = respectSilentModeForAthan ?: current.respectSilentModeForAthan
+        val resolvedAdj = prayerAdjustments?.clamped() ?: current.prayerTimeAdjustments()
+        val resolvedQiyamSurah = qiyamSurahNumber?.coerceIn(1, 114) ?: current.qiyamSurahNumber
+        val resolvedQiyamSpeed = qiyamScrollSpeed?.coerceIn(0.4f, 2.5f) ?: current.qiyamScrollSpeed
+        val resolvedPaperTheme = mushafPaperTheme?.takeIf { it.isNotBlank() } ?: current.mushafPaperTheme
+        val resolvedShortcuts = pinnedHomeShortcutIds?.filter { it.isNotBlank() }?.distinct()?.take(8)
+            ?.takeIf { it.isNotEmpty() } ?: current.pinnedHomeShortcutIds
+
         prefs.edit()
             .putInt("khatmah_days", safeDays)
             .putInt("khatmah_pages_read", mergedPagesRead)
@@ -1386,6 +1528,18 @@ class UserPreferencesRepository(context: Context) {
             .putInt("hijri_day_offset", resolvedHijriOffset)
             .putInt("maher_sessions_completed", mergedMaherSessions)
             .putInt("maher_best_accuracy", mergedMaherBest)
+            .putString("prayer_calc_method", resolvedMethod)
+            .putBoolean("respect_silent_mode_athan", resolvedRespectSilent)
+            .putInt("prayer_adj_fajr", resolvedAdj.fajr)
+            .putInt("prayer_adj_sunrise", resolvedAdj.sunrise)
+            .putInt("prayer_adj_dhuhr", resolvedAdj.dhuhr)
+            .putInt("prayer_adj_asr", resolvedAdj.asr)
+            .putInt("prayer_adj_maghrib", resolvedAdj.maghrib)
+            .putInt("prayer_adj_isha", resolvedAdj.isha)
+            .putInt("qiyam_surah_number", resolvedQiyamSurah)
+            .putFloat("qiyam_scroll_speed", resolvedQiyamSpeed)
+            .putString("mushaf_paper_theme", resolvedPaperTheme)
+            .putString("pinned_home_shortcuts_v1", resolvedShortcuts.joinToString(","))
             .apply()
 
         _settings.value = current.copy(
@@ -1409,8 +1563,21 @@ class UserPreferencesRepository(context: Context) {
             qadaIsha = mergedQadaIsha,
             hijriDayOffset = resolvedHijriOffset,
             maherSessionsCompleted = mergedMaherSessions,
-            maherBestAccuracy = mergedMaherBest
+            maherBestAccuracy = mergedMaherBest,
+            calculationMethodId = resolvedMethod,
+            respectSilentModeForAthan = resolvedRespectSilent,
+            prayerAdjustFajr = resolvedAdj.fajr,
+            prayerAdjustSunrise = resolvedAdj.sunrise,
+            prayerAdjustDhuhr = resolvedAdj.dhuhr,
+            prayerAdjustAsr = resolvedAdj.asr,
+            prayerAdjustMaghrib = resolvedAdj.maghrib,
+            prayerAdjustIsha = resolvedAdj.isha,
+            qiyamSurahNumber = resolvedQiyamSurah,
+            qiyamScrollSpeed = resolvedQiyamSpeed,
+            mushafPaperTheme = resolvedPaperTheme,
+            pinnedHomeShortcutIds = resolvedShortcuts
         )
+        PrayerReminderScheduler.scheduleNextPrayerReminder(appContext)
     }
 
     /**

@@ -211,7 +211,7 @@ class KhushuSilentController {
     }
 
     private fun buildRestorePendingIntent(context: Context): PendingIntent {
-        val intent = Intent(context, PrayerReminderReceiver::class.java).apply {
+        val intent = Intent(context, PrayerAlarmReceiver::class.java).apply {
             action = PrayerReminderReceiver.ACTION_KHUSHU_RESTORE
         }
         return PendingIntent.getBroadcast(

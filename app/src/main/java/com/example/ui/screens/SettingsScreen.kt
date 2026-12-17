@@ -660,9 +660,9 @@ fun SettingsScreen(
                             FilledTonalIconButton(
                                 onClick = {
                                     if (isAthanPlaying && activeMuadhin.id == currentMuadhin.id) {
-                                        athanController.stopAthan()
+                                        com.example.service.AthanPlaybackService.stopAthan(context)
                                     } else {
-                                        athanController.playAthan(currentMuadhin)
+                                        athanController.playAthan(currentMuadhin, context.applicationContext)
                                     }
                                 }
                             ) {
@@ -673,6 +673,21 @@ fun SettingsScreen(
                                 )
                             }
                         }
+
+                        Spacer(modifier = Modifier.height(14.dp))
+                        HorizontalDivider()
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        SettingToggleRow(
+                            title = "احترام الوضع الصامت للهاتف عند الأذان",
+                            subtitle = if (settings.respectSilentModeForAthan) {
+                                "لا يصدح الأذان صوتياً إذا كان الهاتف صامتاً أو على الاهتزاز"
+                            } else {
+                                "يصدح الأذان كمنبّه حتى لو كان الهاتف صامتاً"
+                            },
+                            checked = settings.respectSilentModeForAthan,
+                            onCheckedChange = { userPrefs.setRespectSilentModeForAthan(it) }
+                        )
 
                         Spacer(modifier = Modifier.height(14.dp))
                         HorizontalDivider()
@@ -1840,7 +1855,7 @@ fun SettingsScreen(
                             },
                             modifier = Modifier.clickable {
                                 userPrefs.setSelectedMuadhin(m.id)
-                                athanController.stopAthan()
+                                com.example.service.AthanPlaybackService.stopAthan(context)
                                 showMuadhinDialog = false
                                 Toast.makeText(context, "تم اختيار مؤذن: ${m.name}", Toast.LENGTH_SHORT).show()
                             }

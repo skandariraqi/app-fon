@@ -67,7 +67,8 @@ class SadafPrayerWidgetProvider : AppWidgetProvider() {
             val schedule = PrayerTimeCalculator.calculateTimes(
                 city = city,
                 method = PrayerCalculationMethod.fromId(settings.calculationMethodId),
-                asrMadhab = AsrMadhab.fromId(settings.asrMadhabId)
+                asrMadhab = AsrMadhab.fromId(settings.asrMadhabId),
+                adjustments = settings.prayerTimeAdjustments()
             )
             val nextPrayer = listOf(
                 schedule.fajr,

@@ -285,11 +285,13 @@ fun SurahReaderScreen(
     ) {
         userPrefs.resolveActiveCity(settings)
     }
-    val prayerSchedule = remember(activeCity, settings.calculationMethodId, settings.asrMadhabId) {
+    val prayerAdjustments = settings.prayerTimeAdjustments()
+    val prayerSchedule = remember(activeCity, settings.calculationMethodId, settings.asrMadhabId, prayerAdjustments) {
         PrayerTimeCalculator.calculateTimes(
             city = activeCity,
             method = PrayerCalculationMethod.fromId(settings.calculationMethodId),
-            asrMadhab = AsrMadhab.fromId(settings.asrMadhabId)
+            asrMadhab = AsrMadhab.fromId(settings.asrMadhabId),
+            adjustments = prayerAdjustments
         )
     }
     var livePrayerCountdown by remember(prayerSchedule) {

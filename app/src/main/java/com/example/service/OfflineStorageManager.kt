@@ -137,15 +137,31 @@ object OfflineStorageManager {
         cancelRequested = true
     }
 
+    fun dismissError() {
+        val cur = _progress.value
+        if (!cur.isDownloading && cur.errorMessage != null) {
+            _progress.value = OfflineDownloadProgress()
+        }
+    }
+
     suspend fun downloadMushafPageRange(
         context: Context,
         label: String,
         startPage: Int,
         endPage: Int
-    ): Boolean = withContext(Dispatchers.IO) {
+    ): Boolean {
         val from = startPage.coerceIn(1, 604)
         val to = endPage.coerceIn(from, 604)
-        val pages = (from..to).toList()
+        return downloadMushafPages(context, label, (from..to).toList())
+    }
+
+    suspend fun downloadMushafPages(
+        context: Context,
+        label: String,
+        pageNumbers: List<Int>
+    ): Boolean = withContext(Dispatchers.IO) {
+        val pages = pageNumbers.map { it.coerceIn(1, 604) }.distinct().sorted()
+        if (pages.isEmpty()) return@withContext false
         cancelRequested = false
         _progress.value = OfflineDownloadProgress(
             isDownloading = true,
@@ -161,7 +177,7 @@ object OfflineStorageManager {
                 if (cancelRequested) {
                     _progress.value = OfflineDownloadProgress(
                         isDownloading = false,
-                        errorMessage = "تم إيقاف التحميل"
+                        errorMessage = "تم إيقاف التحميل (تم حفظ $successCount من ${pages.size} صفحة)"
                     )
                     refreshStats(context)
                     return@withContext false
@@ -175,6 +191,9 @@ object OfflineStorageManager {
                     if (ok) successCount++
                 }
                 _progress.value = _progress.value.copy(completedItems = idx + 1)
+                if ((idx + 1) % 5 == 0) {
+                    refreshStats(context)
+                }
             }
             refreshStats(context)
             _progress.value = OfflineDownloadProgress(
@@ -195,8 +214,14 @@ object OfflineStorageManager {
         }
     }
 
-    suspend fun deleteMushafPageRange(context: Context, startPage: Int, endPage: Int) = withContext(Dispatchers.IO) {
-        for (p in startPage.coerceIn(1, 604)..endPage.coerceIn(1, 604)) {
+    suspend fun deleteMushafPageRange(context: Context, startPage: Int, endPage: Int) {
+        val from = startPage.coerceIn(1, 604)
+        val to = endPage.coerceIn(from, 604)
+        deleteMushafPages(context, (from..to).toList())
+    }
+
+    suspend fun deleteMushafPages(context: Context, pageNumbers: List<Int>) = withContext(Dispatchers.IO) {
+        pageNumbers.map { it.coerceIn(1, 604) }.distinct().forEach { p ->
             val f = pageFilePath(context, p)
             if (f.exists()) f.delete()
         }
@@ -207,47 +232,99 @@ object OfflineStorageManager {
         context: Context,
         reciter: Reciter,
         surah: Surah
+    ): Boolean = downloadSurahsAudio(
+        context = context,
+        reciter = reciter,
+        surahs = listOf(surah),
+        labelPrefix = "تحميل سورة ${surah.nameArabic} • ${reciter.name}"
+    )
+
+    suspend fun downloadSurahsAudio(
+        context: Context,
+        reciter: Reciter,
+        surahs: List<Surah>,
+        labelPrefix: String? = null
     ): Boolean = withContext(Dispatchers.IO) {
+        val uniqueSurahs = surahs.distinctBy { it.id }.sortedBy { it.id }
+        if (uniqueSurahs.isEmpty()) return@withContext false
+
         cancelRequested = false
-        val target = audioFilePath(context, reciter.id, surah.id)
-        if (target.exists() && target.length() > 8192L) {
-            refreshStats(context)
-            return@withContext true
-        }
+        val total = uniqueSurahs.size
         _progress.value = OfflineDownloadProgress(
             isDownloading = true,
-            taskLabel = "تحميل سورة ${surah.nameArabic} • ${reciter.name}",
+            taskLabel = labelPrefix ?: "تحميل $total سورة • ${reciter.name}",
             completedItems = 0,
-            totalItems = 1,
+            totalItems = total,
             errorMessage = null
         )
+
+        var successCount = 0
+        var failedCount = 0
         try {
-            val ok = downloadUrlToFile(reciter.getSurahAudioUrl(surah.id), target)
-            refreshStats(context)
+            uniqueSurahs.forEachIndexed { idx, surah ->
+                if (cancelRequested) {
+                    refreshStats(context)
+                    _progress.value = OfflineDownloadProgress(
+                        isDownloading = false,
+                        errorMessage = "تم إيقاف التحميل (تم حفظ $successCount من $total سورة)"
+                    )
+                    return@withContext false
+                }
+                val target = audioFilePath(context, reciter.id, surah.id)
+                _progress.value = _progress.value.copy(
+                    taskLabel = if (total == 1) {
+                        labelPrefix ?: "تحميل سورة ${surah.nameArabic} • ${reciter.name}"
+                    } else {
+                        "جارٍ تحميل سورة ${surah.nameArabic} (${idx + 1}/$total) • ${reciter.name}"
+                    }
+                )
+                val ok = if (target.exists() && target.length() > 8192L) {
+                    true
+                } else {
+                    downloadUrlToFile(reciter.getSurahAudioUrl(surah.id), target)
+                }
+                if (ok) {
+                    successCount++
+                } else {
+                    failedCount++
+                    if (target.exists() && target.length() <= 8192L) target.delete()
+                }
+                _progress.value = _progress.value.copy(completedItems = idx + 1)
+                refreshStats(context)
+            }
+
             _progress.value = OfflineDownloadProgress(
                 isDownloading = false,
-                completedItems = if (ok) 1 else 0,
-                totalItems = 1,
-                errorMessage = if (!ok) "تعذر تحميل التلاوة الصوتية حالياً" else null
+                completedItems = successCount,
+                totalItems = total,
+                errorMessage = when {
+                    successCount == 0 -> "تعذر تحميل التلاوات الصوتية، تأكد من الاتصال بالإنترنت"
+                    failedCount > 0 -> "تم حفظ $successCount سورة وتعذر تحميل $failedCount سورة"
+                    else -> null
+                }
             )
-            ok
+            successCount > 0
         } catch (e: CancellationException) {
             _progress.value = OfflineDownloadProgress(isDownloading = false)
             throw e
         } catch (_: Exception) {
-            if (target.exists()) target.delete()
             refreshStats(context)
             _progress.value = OfflineDownloadProgress(
                 isDownloading = false,
-                errorMessage = "فشل تحميل التلاوة، تأكد من الاتصال بالإنترنت"
+                errorMessage = "فشل تحميل التلاوات، تأكد من الاتصال بالإنترنت"
             )
             false
         }
     }
 
-    suspend fun deleteSurahAudio(context: Context, reciterId: String, surahId: Int) = withContext(Dispatchers.IO) {
-        val f = audioFilePath(context, reciterId, surahId)
-        if (f.exists()) f.delete()
+    suspend fun deleteSurahAudio(context: Context, reciterId: String, surahId: Int) =
+        deleteSurahsAudio(context, reciterId, listOf(surahId))
+
+    suspend fun deleteSurahsAudio(context: Context, reciterId: String, surahIds: List<Int>) = withContext(Dispatchers.IO) {
+        surahIds.distinct().forEach { surahId ->
+            val f = audioFilePath(context, reciterId, surahId)
+            if (f.exists()) f.delete()
+        }
         refreshStats(context)
     }
 

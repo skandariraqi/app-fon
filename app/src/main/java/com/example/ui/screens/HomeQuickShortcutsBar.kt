@@ -51,6 +51,7 @@ fun HomeQuickShortcutsBar(
     remoteConfig: SadafAppConfig,
     onUpdatePinnedIds: (List<String>) -> Unit,
     onOpenMushaf: () -> Unit,
+    onOpenQiyamMushaf: () -> Unit = {},
     onOpenTajweedCoach: () -> Unit,
     onOpenMaherVoice: () -> Unit,
     onOpenHijriCalendar: () -> Unit,
@@ -68,6 +69,7 @@ fun HomeQuickShortcutsBar(
     val catalog = remember(remoteConfig) {
         listOf(
             HomeQuickShortcutItem("mushaf", "المصحف", Icons.Filled.AutoStories, false, true, onOpenMushaf),
+            HomeQuickShortcutItem("qiyam", "مصحف القيام", Icons.Filled.NightsStay, true, true, onOpenQiyamMushaf),
             HomeQuickShortcutItem("tajweed", "معلم التجويد", Icons.Filled.RecordVoiceOver, true, remoteConfig.enableTajweedCoach, onOpenTajweedCoach),
             HomeQuickShortcutItem("maher", "التسميع الصوتي", Icons.Filled.GraphicEq, false, remoteConfig.enableMaherVoice, onOpenMaherVoice),
             HomeQuickShortcutItem("hijri", "التقويم الهجري", Icons.Filled.CalendarMonth, true, remoteConfig.enableHijriCalendar, onOpenHijriCalendar),

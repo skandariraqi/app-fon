@@ -223,6 +223,7 @@ fun HijriCalendarScreen(
                     activeCity = activeCity,
                     calcMethod = calcMethod,
                     asrMadhab = asrMadhab,
+                    prayerAdjustments = settings.prayerTimeAdjustments(),
                     onPrevMonth = { goPrevMonth() },
                     onNextMonth = { goNextMonth() },
                     onJumpToRamadan = { jumpToRamadan() },
@@ -700,16 +701,17 @@ private fun HijriImsakiyaTab(
     activeCity: com.example.service.IslamicCity,
     calcMethod: PrayerCalculationMethod,
     asrMadhab: AsrMadhab,
+    prayerAdjustments: com.example.service.PrayerTimeAdjustments = com.example.service.PrayerTimeAdjustments(),
     onPrevMonth: () -> Unit,
     onNextMonth: () -> Unit,
     onJumpToRamadan: () -> Unit,
     onShareAsCard: ((text: String, source: String) -> Unit)? = null
 ) {
     val context = LocalContext.current
-    val schedules = remember(monthData, activeCity, calcMethod, asrMadhab) {
+    val schedules = remember(monthData, activeCity, calcMethod, asrMadhab, prayerAdjustments) {
         monthData.days.map { cell ->
             val d = Date.from(cell.gregorianDate.atStartOfDay(ZoneId.systemDefault()).toInstant())
-            cell to PrayerTimeCalculator.calculateTimes(activeCity, d, calcMethod, asrMadhab)
+            cell to PrayerTimeCalculator.calculateTimes(activeCity, d, calcMethod, asrMadhab, prayerAdjustments)
         }
     }
 

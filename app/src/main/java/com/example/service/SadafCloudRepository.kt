@@ -59,6 +59,18 @@ data class UserSyncProfile(
     val hijriDayOffset: Long = 0L,
     val maherSessionsCompleted: Long = 0L,
     val maherBestAccuracy: Long = 0L,
+    val calculationMethodId: String = "auto",
+    val respectSilentModeForAthan: Boolean = true,
+    val prayerAdjustFajr: Long = 0L,
+    val prayerAdjustSunrise: Long = 0L,
+    val prayerAdjustDhuhr: Long = 0L,
+    val prayerAdjustAsr: Long = 0L,
+    val prayerAdjustMaghrib: Long = 0L,
+    val prayerAdjustIsha: Long = 0L,
+    val qiyamSurahNumber: Long = 1L,
+    val qiyamScrollSpeedX10: Long = 10L,
+    val mushafPaperTheme: String = "parchment",
+    val pinnedHomeShortcutIds: List<String> = emptyList(),
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
@@ -190,6 +202,14 @@ class SadafCloudRepository(
             val safePersonalDuas = settings.personalDuas
                 .take(100)
                 .map { UserPreferencesRepository.serializePersonalDua(it).take(300) }
+            val safeShortcuts = settings.pinnedHomeShortcutIds
+                .map { it.trim().take(40) }
+                .filter { it.isNotBlank() }
+                .distinct()
+                .take(8)
+            val safeCalcMethod = PrayerCalculationMethod.fromId(settings.calculationMethodId).id
+            val safePaperTheme = settings.mushafPaperTheme.trim().take(32).ifBlank { "parchment" }
+            val safeQiyamSpeedX10 = (settings.qiyamScrollSpeed * 10f).toInt().coerceIn(4, 25).toLong()
 
             val docRef = db.collection("users").document(uid)
             val existingSnap = docRef.get().await()
@@ -217,6 +237,18 @@ class SadafCloudRepository(
                     "hijriDayOffset" to settings.hijriDayOffset.coerceIn(-2, 2).toLong(),
                     "maherSessionsCompleted" to settings.maherSessionsCompleted.coerceIn(0, 100000).toLong(),
                     "maherBestAccuracy" to settings.maherBestAccuracy.coerceIn(0, 100).toLong(),
+                    "calculationMethodId" to safeCalcMethod,
+                    "respectSilentModeForAthan" to settings.respectSilentModeForAthan,
+                    "prayerAdjustFajr" to settings.prayerAdjustFajr.coerceIn(-15, 15).toLong(),
+                    "prayerAdjustSunrise" to settings.prayerAdjustSunrise.coerceIn(-15, 15).toLong(),
+                    "prayerAdjustDhuhr" to settings.prayerAdjustDhuhr.coerceIn(-15, 15).toLong(),
+                    "prayerAdjustAsr" to settings.prayerAdjustAsr.coerceIn(-15, 15).toLong(),
+                    "prayerAdjustMaghrib" to settings.prayerAdjustMaghrib.coerceIn(-15, 15).toLong(),
+                    "prayerAdjustIsha" to settings.prayerAdjustIsha.coerceIn(-15, 15).toLong(),
+                    "qiyamSurahNumber" to settings.qiyamSurahNumber.coerceIn(1, 114).toLong(),
+                    "qiyamScrollSpeedX10" to safeQiyamSpeedX10,
+                    "mushafPaperTheme" to safePaperTheme,
+                    "pinnedHomeShortcutIds" to safeShortcuts,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
                 docRef.update(updatePayload).await()
@@ -245,6 +277,18 @@ class SadafCloudRepository(
                     "hijriDayOffset" to settings.hijriDayOffset.coerceIn(-2, 2).toLong(),
                     "maherSessionsCompleted" to settings.maherSessionsCompleted.coerceIn(0, 100000).toLong(),
                     "maherBestAccuracy" to settings.maherBestAccuracy.coerceIn(0, 100).toLong(),
+                    "calculationMethodId" to safeCalcMethod,
+                    "respectSilentModeForAthan" to settings.respectSilentModeForAthan,
+                    "prayerAdjustFajr" to settings.prayerAdjustFajr.coerceIn(-15, 15).toLong(),
+                    "prayerAdjustSunrise" to settings.prayerAdjustSunrise.coerceIn(-15, 15).toLong(),
+                    "prayerAdjustDhuhr" to settings.prayerAdjustDhuhr.coerceIn(-15, 15).toLong(),
+                    "prayerAdjustAsr" to settings.prayerAdjustAsr.coerceIn(-15, 15).toLong(),
+                    "prayerAdjustMaghrib" to settings.prayerAdjustMaghrib.coerceIn(-15, 15).toLong(),
+                    "prayerAdjustIsha" to settings.prayerAdjustIsha.coerceIn(-15, 15).toLong(),
+                    "qiyamSurahNumber" to settings.qiyamSurahNumber.coerceIn(1, 114).toLong(),
+                    "qiyamScrollSpeedX10" to safeQiyamSpeedX10,
+                    "mushafPaperTheme" to safePaperTheme,
+                    "pinnedHomeShortcutIds" to safeShortcuts,
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
@@ -569,9 +613,23 @@ class SadafCloudViewModel(
             qadaIsha = profile.qadaIsha.toInt(),
             hijriDayOffset = profile.hijriDayOffset.toInt(),
             maherSessionsCompleted = profile.maherSessionsCompleted.toInt(),
-            maherBestAccuracy = profile.maherBestAccuracy.toInt()
+            maherBestAccuracy = profile.maherBestAccuracy.toInt(),
+            calculationMethodId = profile.calculationMethodId,
+            respectSilentModeForAthan = profile.respectSilentModeForAthan,
+            prayerAdjustments = PrayerTimeAdjustments(
+                fajr = profile.prayerAdjustFajr.toInt(),
+                sunrise = profile.prayerAdjustSunrise.toInt(),
+                dhuhr = profile.prayerAdjustDhuhr.toInt(),
+                asr = profile.prayerAdjustAsr.toInt(),
+                maghrib = profile.prayerAdjustMaghrib.toInt(),
+                isha = profile.prayerAdjustIsha.toInt()
+            ),
+            qiyamSurahNumber = profile.qiyamSurahNumber.toInt(),
+            qiyamScrollSpeed = profile.qiyamScrollSpeedX10.toFloat() / 10f,
+            mushafPaperTheme = profile.mushafPaperTheme,
+            pinnedHomeShortcutIds = profile.pinnedHomeShortcutIds
         )
-        _syncMessage.value = "تم استعادة ختمتك وفواصلك وأدعيتك وسجل القضاء من السحابة بنجاح"
+        _syncMessage.value = "تم استعادة ختمتك وفواصلك وإعدادات المواقيت والقيام من السحابة بنجاح"
     }
 
     fun saveReflection(

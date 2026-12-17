@@ -47,6 +47,7 @@ fun QuranScreen(
     userPrefs: UserPreferencesRepository,
     onOpenSurah: (Int) -> Unit,
     onOpenPage: (Int) -> Unit = { page -> onOpenSurah(QuranData.getSurahForPage(page).id) },
+    onOpenQiyamMushaf: () -> Unit = {},
     onOpenOfflineDownloads: () -> Unit = {},
     onOpenTadabburJournal: () -> Unit = {},
     onOpenHifzStudio: () -> Unit = {},
@@ -73,6 +74,16 @@ fun QuranScreen(
                 )
             },
             actions = {
+                IconButton(
+                    onClick = onOpenQiyamMushaf,
+                    modifier = Modifier.testTag("quran_qiyam_top_btn")
+                ) {
+                    Icon(
+                        Icons.Filled.NightsStay,
+                        contentDescription = "مصحف القيام التلقائي",
+                        tint = IslamicGoldPrimary
+                    )
+                }
                 IconButton(
                     onClick = onOpenHifzStudio,
                     modifier = Modifier.testTag("quran_hifz_studio_btn")
@@ -138,6 +149,8 @@ fun QuranScreen(
                 bookmark = settings.bookmark,
                 mushafBookmarks = settings.mushafBookmarks,
                 readPagesCount = settings.mushafReadPages.size,
+                qiyamSurahNumber = settings.qiyamSurahNumber,
+                onOpenQiyamMushaf = onOpenQiyamMushaf,
                 onOpenSurah = onOpenSurah,
                 onOpenPage = onOpenPage,
                 onShareAsCard = onShareAsCard
@@ -165,6 +178,8 @@ fun QuranReadingTab(
     bookmark: com.example.service.Bookmark?,
     mushafBookmarks: List<com.example.service.MushafBookmark> = emptyList(),
     readPagesCount: Int = 0,
+    qiyamSurahNumber: Int = 1,
+    onOpenQiyamMushaf: () -> Unit = {},
     onOpenSurah: (Int) -> Unit,
     onOpenPage: (Int) -> Unit = { page -> onOpenSurah(QuranData.getSurahForPage(page).id) },
     onShareAsCard: (text: String, source: String) -> Unit = { _, _ -> }
@@ -226,6 +241,78 @@ fun QuranReadingTab(
                 shape = RoundedCornerShape(16.dp),
                 singleLine = true
             )
+
+            // Quick Entry Card for «مصحف القيام التلقائي»
+            Spacer(modifier = Modifier.height(10.dp))
+            val qiyamSurahName = remember(qiyamSurahNumber) {
+                QuranData.surahs.find { it.id == qiyamSurahNumber }?.nameArabic ?: "الفاتحة"
+            }
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onOpenQiyamMushaf() }
+                    .testTag("quran_qiyam_entry_card"),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = Color(0xFF0A2A22)
+                )
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clip(CircleShape)
+                                .background(IslamicGoldPrimary.copy(alpha = 0.2f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.NightsStay,
+                                contentDescription = null,
+                                tint = IslamicGoldPrimary,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        Column {
+                            Text(
+                                text = "مصحف القيام التلقائي",
+                                color = Color.White,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 14.5.sp
+                            )
+                            Text(
+                                text = "تحريك سلس بضغطة وإيقاف بضغطة • آخر موضع: سورة $qiyamSurahName",
+                                color = Color(0xFFE7D3A1),
+                                fontSize = 11.5.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = IslamicGoldPrimary
+                    ) {
+                        Text(
+                            text = "ابدأ",
+                            color = Color(0xFF082018),
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 12.sp,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+            }
 
             // Quick Resume & Khatmah Progress Card
             bookmark?.let { bm ->

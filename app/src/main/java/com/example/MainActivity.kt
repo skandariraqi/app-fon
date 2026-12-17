@@ -20,6 +20,9 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -136,7 +139,7 @@ class MainActivity : ComponentActivity() {
             if (!quranAudio.state.value.isPlaying) {
                 quranAudio.stop()
             }
-            com.example.service.AthanPlayerController.getInstance().stopAthan()
+            com.example.service.AthanPlaybackService.stopAthan(this)
             com.example.service.TajweedAudioPlayer.getInstance().stop()
             com.example.service.LibraryTtsController.shutdownIfInitialized()
         }
@@ -181,6 +184,7 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
     var isMaherVoiceOpen by rememberSaveable { mutableStateOf(false) }
     var isTajweedCoachOpen by rememberSaveable { mutableStateOf(false) }
     var tajweedCoachInitialRuleId by rememberSaveable { mutableStateOf<String?>(null) }
+    var isQiyamMushafOpen by rememberSaveable { mutableStateOf(false) }
     var isIslamicQuizOpen by rememberSaveable { mutableStateOf(false) }
     var activeWhatsNewDialog by remember { mutableStateOf<com.example.service.ReleaseNotesConfig?>(null) }
     var showDawnSplash by rememberSaveable { mutableStateOf(true) }
@@ -362,6 +366,7 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
     }
 
     val isAnySubScreenOpen = activeSurahForReading != null ||
+        isQiyamMushafOpen ||
         isPrayerTimesOpen ||
         isNearestMosqueOpen ||
         isKhatmahPlannerOpen ||
@@ -388,6 +393,9 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
                 isCardCreatorOpen = false
                 cardCreatorPrefillText = null
                 cardCreatorPrefillSource = null
+            }
+            isQiyamMushafOpen -> {
+                isQiyamMushafOpen = false
             }
             activeSurahForReading != null -> {
                 closeMushafAndRestoreParent()
@@ -533,7 +541,7 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
                         contentAlignment = Alignment.TopCenter
                     ) {
                         Box(
-                            modifier = if (activeSurahForReading != null) {
+                            modifier = if (activeSurahForReading != null || isQiyamMushafOpen) {
                                 Modifier.fillMaxSize()
                             } else {
                                 Modifier
@@ -543,6 +551,14 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
                             }
                         ) {
             when {
+                // Dedicated Qiyam al-Layl Auto-Scroll Mushaf Screen
+                isQiyamMushafOpen -> {
+                    QiyamMushafScreen(
+                        userPrefs = userPrefs,
+                        onBack = { isQiyamMushafOpen = false }
+                    )
+                }
+
                 // Custom Dawah & Visual Tadabbur Card Studio Screen (overlays Mushaf/Tadabbur cleanly)
                 isCardCreatorOpen -> {
                     DawahCardCreatorScreen(
@@ -836,6 +852,7 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
                                     adhkarOpenPersonalDuas = true
                                     navigateToDestination(MainDestination.ADHKAR)
                                 },
+                                onOpenQiyamMushaf = { isQiyamMushafOpen = true },
                                 onOpenSurah = { surahId ->
                                     returnToScreenAfterMushaf = null
                                     activePageForReading = null
@@ -867,6 +884,7 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
                                     activePageForReading = pageNum
                                     activeSurahForReading = surah.id
                                 },
+                                onOpenQiyamMushaf = { isQiyamMushafOpen = true },
                                 onOpenOfflineDownloads = { isOfflineDownloadsOpen = true },
                                 onOpenTadabburJournal = { isTadabburJournalOpen = true },
                                 onOpenHifzStudio = { isHifzStudioOpen = true },
@@ -932,7 +950,86 @@ fun IslamicMainApp(userPrefs: UserPreferencesRepository) {
             }
         }
         }
-    }
+        }
+
+        // Global Floating Stop-Athan Banner visible on ANY screen while Athan is playing
+        val athanController = remember { com.example.service.AthanPlayerController.getInstance() }
+        val isAthanPlayingGlobal by athanController.isPlaying.collectAsState()
+        val activeAthanPrayer by athanController.activePrayerName.collectAsState()
+        val activeAthanMuadhin by athanController.currentMuadhin.collectAsState()
+        AnimatedVisibility(
+            visible = isAthanPlayingGlobal,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(horizontal = 14.dp, vertical = 8.dp)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = Color(0xFF991B1B),
+                shadowElevation = 8.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 560.dp)
+                    .testTag("global_athan_stop_banner")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.NotificationsActive,
+                            contentDescription = null,
+                            tint = Color(0xFFFDE68A),
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Column {
+                            Text(
+                                text = if (activeAthanPrayer.isNotBlank()) "يُرفع الآن أذان $activeAthanPrayer" else "الأذان يعمل الآن",
+                                color = Color.White,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 13.5.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = activeAthanMuadhin.name,
+                                color = Color.White.copy(alpha = 0.85f),
+                                fontSize = 11.5.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    Button(
+                        onClick = { com.example.service.AthanPlaybackService.stopAthan(context) },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color.White,
+                            contentColor = Color(0xFF991B1B)
+                        ),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier.testTag("global_athan_stop_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Stop,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("إيقاف الأذان", fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
+                    }
+                }
+            }
+        }
 
     // First-run 3-step Onboarding Overlay for brand-new installs
     if (needsOnboarding && !showDawnSplash) {

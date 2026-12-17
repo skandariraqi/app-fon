@@ -27,11 +27,14 @@
 # Google Play Billing Library
 -keep class com.android.billingclient.** { *; }
 
-# Keep BroadcastReceivers, Services, and AppWidgets declared in AndroidManifest.xml
+# Keep BroadcastReceivers, Services, Activities, and AppWidgets declared in AndroidManifest.xml
 -keep class com.example.widget.SadafPrayerWidgetProvider { *; }
 -keep class com.example.service.PrayerReminderReceiver { *; }
+-keep class com.example.service.PrayerAlarmReceiver { *; }
+-keep class com.example.service.AthanStopReceiver { *; }
 -keep class com.example.service.QuranMediaNotificationService { *; }
 -keep class com.example.service.AthanPlaybackService { *; }
+-keep class com.example.ui.AthanAlertActivity { *; }
 
 # Firebase AI Logic, App Check (reCAPTCHA), Ktor, and Kotlinx Serialization
 -keep class com.google.firebase.ai.** { *; }

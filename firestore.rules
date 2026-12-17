@@ -94,6 +94,18 @@ service cloud.firestore {
         (!('hijriDayOffset' in data) || (data.hijriDayOffset is int && data.hijriDayOffset >= -2 && data.hijriDayOffset <= 2)) &&
         (!('maherSessionsCompleted' in data) || (data.maherSessionsCompleted is int && data.maherSessionsCompleted >= 0 && data.maherSessionsCompleted <= 100000)) &&
         (!('maherBestAccuracy' in data) || (data.maherBestAccuracy is int && data.maherBestAccuracy >= 0 && data.maherBestAccuracy <= 100)) &&
+        (!('calculationMethodId' in data) || (data.calculationMethodId is string && data.calculationMethodId.size() >= 1 && data.calculationMethodId.size() <= 32)) &&
+        (!('respectSilentModeForAthan' in data) || data.respectSilentModeForAthan is bool) &&
+        (!('prayerAdjustFajr' in data) || (data.prayerAdjustFajr is int && data.prayerAdjustFajr >= -15 && data.prayerAdjustFajr <= 15)) &&
+        (!('prayerAdjustSunrise' in data) || (data.prayerAdjustSunrise is int && data.prayerAdjustSunrise >= -15 && data.prayerAdjustSunrise <= 15)) &&
+        (!('prayerAdjustDhuhr' in data) || (data.prayerAdjustDhuhr is int && data.prayerAdjustDhuhr >= -15 && data.prayerAdjustDhuhr <= 15)) &&
+        (!('prayerAdjustAsr' in data) || (data.prayerAdjustAsr is int && data.prayerAdjustAsr >= -15 && data.prayerAdjustAsr <= 15)) &&
+        (!('prayerAdjustMaghrib' in data) || (data.prayerAdjustMaghrib is int && data.prayerAdjustMaghrib >= -15 && data.prayerAdjustMaghrib <= 15)) &&
+        (!('prayerAdjustIsha' in data) || (data.prayerAdjustIsha is int && data.prayerAdjustIsha >= -15 && data.prayerAdjustIsha <= 15)) &&
+        (!('qiyamSurahNumber' in data) || (data.qiyamSurahNumber is int && data.qiyamSurahNumber >= 1 && data.qiyamSurahNumber <= 114)) &&
+        (!('qiyamScrollSpeedX10' in data) || (data.qiyamScrollSpeedX10 is int && data.qiyamScrollSpeedX10 >= 4 && data.qiyamScrollSpeedX10 <= 25)) &&
+        (!('mushafPaperTheme' in data) || (data.mushafPaperTheme is string && data.mushafPaperTheme.size() >= 1 && data.mushafPaperTheme.size() <= 32)) &&
+        (!('pinnedHomeShortcutIds' in data) || isBoundedStringList(data.pinnedHomeShortcutIds, 8)) &&
         data.createdAt is timestamp && data.createdAt <= request.time &&
         data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
@@ -343,6 +355,11 @@ service cloud.firestore {
           'qadaFastingTotal', 'qadaFastingCompleted',
           'qadaFajr', 'qadaDhuhr', 'qadaAsr', 'qadaMaghrib', 'qadaIsha',
           'hijriDayOffset', 'maherSessionsCompleted', 'maherBestAccuracy',
+          'calculationMethodId', 'respectSilentModeForAthan',
+          'prayerAdjustFajr', 'prayerAdjustSunrise', 'prayerAdjustDhuhr',
+          'prayerAdjustAsr', 'prayerAdjustMaghrib', 'prayerAdjustIsha',
+          'qiyamSurahNumber', 'qiyamScrollSpeedX10',
+          'mushafPaperTheme', 'pinnedHomeShortcutIds',
           'createdAt', 'updatedAt'
         ]) &&
         isValidUserSyncProfile(incoming(), userId);
@@ -360,6 +377,11 @@ service cloud.firestore {
           'qadaFastingTotal', 'qadaFastingCompleted',
           'qadaFajr', 'qadaDhuhr', 'qadaAsr', 'qadaMaghrib', 'qadaIsha',
           'hijriDayOffset', 'maherSessionsCompleted', 'maherBestAccuracy',
+          'calculationMethodId', 'respectSilentModeForAthan',
+          'prayerAdjustFajr', 'prayerAdjustSunrise', 'prayerAdjustDhuhr',
+          'prayerAdjustAsr', 'prayerAdjustMaghrib', 'prayerAdjustIsha',
+          'qiyamSurahNumber', 'qiyamScrollSpeedX10',
+          'mushafPaperTheme', 'pinnedHomeShortcutIds',
           'updatedAt'
         ]);
 
